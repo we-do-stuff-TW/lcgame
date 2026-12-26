@@ -10,7 +10,7 @@
 所以不會長出「兩份各改各的」。靠函式名找邊界、不寫行號；找不到就停（同 design/fidelity/pull.py）。"""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = (ROOT / "docs/index.html").read_text()
+SRC = (ROOT / "docs/11-up-and-down/index.html").read_text()
 OUT = ROOT / "docs/mahjong/stage11.js"
 BLOCKS = [
     ("function mulberry32(a){",          "/* ================= 書房 ================= */"),
@@ -21,9 +21,9 @@ BLOCKS = [
 parts = []
 for a, b in BLOCKS:
     i = SRC.find(a); j = SRC.find(b, i + 1)
-    if i < 0 or j < 0: sys.exit(f"抄不到「{a if i < 0 else b}」——docs/index.html 改過了，邊界要跟著改")
+    if i < 0 or j < 0: sys.exit(f"抄不到「{a if i < 0 else b}」——docs/11-up-and-down/index.html 改過了，邊界要跟著改")
     parts.append(SRC[i:j].rstrip())
-HEAD = '''/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/index.html 抄出來，不要手改——改 11 那邊，再跑一次腳本。
+HEAD = '''/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/11-up-and-down/index.html 抄出來，不要手改——改 11 那邊，再跑一次腳本。
    裡面的 S 是「現在這個場景」、UD 是 11 的全域物件：這裡只給後處理用得到的那幾格。 */
 import * as THREE from "three";
 let S = null;
@@ -52,9 +52,9 @@ top = SRC.find("\n<style>\n", SRC.find("<body>")); sty = SRC[top:SRC.find("\n</s
 css = []
 for a, b in STYLES:
     i = sty.find(a); j = sty.find(b, i + 1)
-    if i < 0 or j < 0: sys.exit(f"抄不到樣式「{a if i < 0 else b}」——docs/index.html 改過了，邊界要跟著改")
+    if i < 0 or j < 0: sys.exit(f"抄不到樣式「{a if i < 0 else b}」——docs/11-up-and-down/index.html 改過了，邊界要跟著改")
     css.append(sty[i:j].rstrip())
-sheet = "/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/index.html 抄出來，不要手改。麻將自己的差別寫在 lobby.css、chat.css */\n" + "\n\n".join(css) + "\n"
+sheet = "/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/11-up-and-down/index.html 抄出來，不要手改。麻將自己的差別寫在 lobby.css、chat.css */\n" + "\n\n".join(css) + "\n"
 FILES = [(OUT, text, "書房"), (CSS, sheet, "大廳與房間的樣式")]
 if "--check" in sys.argv:
     for f, t, n in FILES:

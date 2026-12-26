@@ -4,7 +4,7 @@
    這支只管一件事：手上有一份「伺服器最新說的話」。room＝整桌都看得到的那一列，
    mine＝只給我的那一份（遮過的現況＋最近的事件）。怎麼演是 online.js 的事，長怎樣是 lobby.js／chat.js 的事。
 
-   做法照 11（docs/index.html 的 api／applyRow／chanStatus），那邊每一條都是出過事才長出來的：
+   做法照 11（docs/11-up-and-down/index.html 的 api／applyRow／chanStatus），那邊每一條都是出過事才長出來的：
    · 玩家按下去的那一下永遠排得上隊；背景的 state／tick 可以被它搶斷。
    · 一趟有逾時。fetch 掛著不回的時候，後面每一手都卡在它後面，看起來就是「牌亮著卻打不出去」。
    · 推播斷了要知道（心跳改 2 秒），接上的那一刻問一次漏掉的。

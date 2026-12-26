@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """_page.html ＋ _scene.js ＋ 三段抄過來的 .part → index.html（單檔，可直接開）
 
-    python3 pull.py      # 先從 docs/index.html 重抄一次（偶爾做）
+    python3 pull.py      # 先從 docs/11-up-and-down/index.html 重抄一次（偶爾做）
     python3 build.py     # 產生 index.html
 """
 import pathlib, sys

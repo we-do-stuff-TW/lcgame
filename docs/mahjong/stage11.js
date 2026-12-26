@@ -1,4 +1,4 @@
-/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/index.html 抄出來，不要手改——改 11 那邊，再跑一次腳本。
+/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/11-up-and-down/index.html 抄出來，不要手改——改 11 那邊，再跑一次腳本。
    裡面的 S 是「現在這個場景」、UD 是 11 的全域物件：這裡只給後處理用得到的那幾格。 */
 import * as THREE from "three";
 let S = null;

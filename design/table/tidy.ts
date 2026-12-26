@@ -1,7 +1,7 @@
 // 牌桌收乾淨的樣品截圖：立體牌桌上「別人的牌、牌庫、王牌、檯面那一墩、贏的墩、骰子」一起縮小，
 // 我的手牌不動（Francis 10-09：「牌桌太亂太雜，撲克牌等等需要大幅縮小，手牌不必」）。
 //
-// docs/index.html 一個字都不改：開頁時在記憶體裡把那份 HTML 打上 PATCHES，再端給無頭 Chrome。
+// docs/11-up-and-down/index.html 一個字都不改：開頁時在記憶體裡把那份 HTML 打上 PATCHES，再端給無頭 Chrome。
 // 每一條補丁都要在原檔裡剛好找到一次，找不到或找到兩次就整支停下來——原檔改過了，樣品就不准照舊拍。
 //
 //   deno run -A design/table/tidy.ts K=0.55 view=iphone        # K＝桌上東西縮成幾倍，1＝現在
@@ -10,7 +10,7 @@
 // 拍兩個時刻：叫墩（前兩家叫過、輪到我）、出牌（大家叫完、打了一墩、這一墩三家出過、輪到我）。
 // 輸出到 design/table/tidy/<view>-<bid|play>-k<K>.png
 //
-// ⚠️ 10-09 他挑了「手機七成」，已寫進 docs/index.html（PHONE_TABLE_S）。下面的補丁是對著改之前那份寫的，
+// ⚠️ 10-09 他挑了「手機七成」，已寫進 docs/11-up-and-down/index.html（PHONE_TABLE_S）。下面的補丁是對著改之前那份寫的，
 // 現在會在第一條就停下來——之後只剩 real=1（拍遊戲現在的樣子）能用：
 //   deno run -A design/table/tidy.ts real=1 view=iphone [n=10] [w=760] [anim=1]
 // anim=1 另外拍收墩與下一局發牌途中的幾格
@@ -70,7 +70,7 @@ const PATCHES: [string, string][] = [
   ["const off = (j - (cnt - 1) / 2) * .40;", "const off = (j - (cnt - 1) / 2) * .40 * DICE_S;"],
   ["const off = two ? (k ? .22 : -.22) : 0;", "const off = two ? (k ? .22 : -.22) * DICE_S : 0;"],
 ];
-/* real=1：不打補丁，拍 docs/index.html 現在的樣子（10-09 手機七成已寫進遊戲，之後驗收用這個） */
+/* real=1：不打補丁，拍 docs/11-up-and-down/index.html 現在的樣子（10-09 手機七成已寫進遊戲，之後驗收用這個） */
 const real = arg("real", "0") === "1";
 function patch(html: string): string {
   if (real) return html;

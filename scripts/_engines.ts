@@ -1,6 +1,6 @@
 // 把兩邊的規則引擎從原始檔裡「借」出來跑，不改動任何產品程式。
 //
-// 為什麼是用切的、不是 import：牌局引擎住在 docs/index.html 裡（那是刻意的——前端單檔、
+// 為什麼是用切的、不是 import：牌局引擎住在 docs/11-up-and-down/index.html 裡（那是刻意的——前端單檔、
 // 沒有建置流程），伺服器那份則跟 Deno.serve 綁在同一個檔。兩邊都沒有可以直接 import 的出口，
 // 但兩邊都有清楚的區段標記，所以這裡照標記切出「純計算」那一段，在沙箱裡求值。
 //
@@ -34,14 +34,14 @@ export type Card = { s: number; r: number; id: string };
 export type Engine = Record<string, any>;
 
 /**
- * 客端引擎（docs/index.html）。
+ * 客端引擎（docs/11-up-and-down/index.html）。
  * 回傳的東西以 UD.engine 那份名單為準——那是引擎唯一對外的窗口，
  * 名單上多了一支而這裡沒測到，engine_test 會當場說。
  */
 export async function loadClient(): Promise<
   { engine: Engine; exported: string[]; setRng: (f: () => number) => void }
 > {
-  const html = await read("docs/index.html");
+  const html = await read("docs/11-up-and-down/index.html");
 
   // 「牌」這個標記在 CSS 裡也有一個，所以從主程式那支 script 之後才開始找
   const scriptAt = html.indexOf("window.TUNE = TUNE;");

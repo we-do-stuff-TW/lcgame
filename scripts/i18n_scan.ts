@@ -32,7 +32,7 @@ const isDevLog = (src: string, at: number) =>
     src.slice(Math.max(0, at - 80), at).split("\n").pop() ?? "",
   );
 function staticCheck(): string[] {
-  const src = Deno.readTextFileSync("docs/index.html");
+  const src = Deno.readTextFileSync("docs/11-up-and-down/index.html");
   const dict = src.match(/window\.I18N_EN = \{[\s\S]*?\n\};/);
   if (!dict) throw new Error("找不到字典（window.I18N_EN）");
   // deno-lint-ignore no-explicit-any
@@ -71,7 +71,7 @@ function staticCheck(): string[] {
           const bad = segs.map((t) => t.replace(/^[\s"'>\/]+/, "").trim())
             .filter((t) => t && CJK.test(t) && !known.has(t) && !ALLOW.has(t));
           if (bad.length && !isDevLog(src, bufAt)) {
-            hits.push("docs/index.html:" + src.slice(0, bufAt).split("\n").length + "  " + bad.join(" ／ "));
+            hits.push("docs/11-up-and-down/index.html:" + src.slice(0, bufAt).split("\n").length + "  " + bad.join(" ／ "));
           }
         }
         mode = "code"; quote = ""; i++; continue;

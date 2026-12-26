@@ -17,7 +17,7 @@ for n in ("engine.js", "veil.js"):
     if "--check" in sys.argv:
         if not out.exists() or out.read_text() != src: bad.append(n)
     else: out.write_text(src)
-a, b, h = ((R / "docs" / n).read_text() for n in ("index.html", "mahjong/game.js", "mahjong/index.html"))
+a, b, h = ((R / "docs" / n).read_text() for n in ("11-up-and-down/index.html", "mahjong/game.js", "mahjong/index.html"))
 for what, rx, y in (("SB_URL", r'const SB_URL ?= ?"([^"]+)"', b), ("SB_KEY", r'const SB_KEY ?= ?"([^"]+)"', b), ("supabase-js", r'supabase-js@([\d.]+)', h)):
     m, n = re.search(rx, a), re.search(rx, y)
     if not m or not n or m[1] != n[1]: bad.append(what)

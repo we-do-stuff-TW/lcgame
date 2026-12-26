@@ -29,7 +29,7 @@ const LOBBY = `<div class="lb-mark"><b class="mk">台灣麻將</b></div>
 <p class="lb-err" id="lbErr" role="alert" hidden></p>
 <div class="lb-or" aria-hidden="true"><i></i><span>或者</span><i></i></div>
 <div class="lb-alt"><button class="lb-al" id="lbHost">開一桌</button><button class="lb-al" id="lbSolo">一個人打</button></div>
-<footer class="lb-ft"><a href="../games.html">換遊戲</a><i></i><button id="lbRules">規則</button><i></i><button id="lbPref">設定</button><i></i><button id="lbOut">登入</button></footer>`;
+<footer class="lb-ft"><a href="../">換遊戲</a><i></i><button id="lbRules">規則</button><i></i><button id="lbPref">設定</button><i></i><button id="lbOut">登入</button></footer>`;
 /* 座位先放四個空殼，各畫各的：第三家進來時，正在滑過的第二家不會被重畫 */
 const ROOM = `<header class="rm-top"><div class="rm-mk"><b class="mk">台灣麻將</b></div><div class="rm-right"><span class="rm-lost" id="rmLost" role="status"></span><button class="rm-ghost" data-do="leave">離開房間</button><button class="rm-id" id="rmMe" data-do="me"></button></div></header>
 <div class="rm-body"><section class="rm-plan" aria-label="座位"><div class="rm-dia sq" id="rmDia"><div class="rm-ring"></div>${[0, 1, 2, 3].map(r => `<span class="rm-tick k${r}"></span>`).join("")}<div class="rm-mid" id="rmMid"></div>${'<div class="rm-seat"></div>'.repeat(4)}</div></section>

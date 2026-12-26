@@ -130,7 +130,7 @@ try {
   await b.until(`__L.copied.length === 2`, "電腦上按分享連結之後剪貼簿沒收到東西");
   const link = await b.eval<string>(`return __L.copied[1]`);
   const origin = await b.eval<string>(`return location.origin`);
-  ok(link === origin + "/?room=AB2C", `電腦上複製的連結是「${link}」，應該是牌桌網址加 ?room=AB2C（自己的 lang、dim 不跟著傳）`);
+  ok(link === origin + "/11-up-and-down/?room=AB2C", `電腦上複製的連結是「${link}」，應該是牌桌網址加 ?room=AB2C（自己的 lang、dim 不跟著傳）`);
   ok((await view()).share === "複製好了", "按分享連結之後沒有在原地說複製好了");
   ok(await b.eval<number>(`return __L.shared.length`) === 0, "電腦上叫了系統分享選單");
 
@@ -138,7 +138,7 @@ try {
   await b.eval(`__L.phone(false); document.querySelector("#room [data-room=share]").click(); return 1`);
   await b.until(`__L.shared.length === 1`, "手機上按分享連結沒有叫系統分享選單");
   const sh = await b.eval<{ url: string; text: string }>(`return __L.shared[0]`);
-  ok(sh.url === origin + "/?room=AB2C", `手機分享出去的連結是「${sh.url}」`);
+  ok(sh.url === origin + "/11-up-and-down/?room=AB2C", `手機分享出去的連結是「${sh.url}」`);
   ok(/AB2C/.test(sh.text || ""), `手機分享的那句話沒帶房號（${sh.text}）——點不開連結的人要打得出來`);
   ok(await b.eval<number>(`return __L.copied.length`) === 2, "手機叫了分享選單又去複製");
   await b.eval(`__L.phone(true); document.querySelector("#room [data-room=share]").click(); return 1`);
@@ -193,7 +193,7 @@ try {
     `加入被拒，卻把別人那一桌收進來了（MODE=${refused.mode}、NET.code=${refused.net}）——心跳會每 10 秒去敲那一桌`);
 
   /* ── 七、接線：authBoot 有叫 linkRoom，而且排在 offerReturn 前面 ── */
-  const src = await Deno.readTextFile(new URL("../docs/index.html", import.meta.url));
+  const src = await Deno.readTextFile(new URL("../docs/11-up-and-down/index.html", import.meta.url));
   const boot = src.indexOf("async function authBoot(){");
   const bootEnd = src.indexOf("\n}\n", boot);
   ok(boot >= 0 && bootEnd > boot, "找不到 authBoot（改名了？這一段的掃描窗要跟著改）");
@@ -206,8 +206,8 @@ try {
   /* ── 八、換遊戲（plan 0010）：大廳 → 目錄 → 麻將，目錄 → 11，每一步真的按下去 ── */
   await b.open("?lang=zh");
   await b.eval(`document.getElementById("lbGames").click(); return 1`);
-  await b.until(`location.pathname.endsWith("/games.html") && !!document.getElementById("mj")`, "大廳按「換遊戲」沒有到目錄");
-  await b.eval(`document.querySelector('nav a[href="index.html"]').click(); return 1`);
+  await b.until(`location.pathname === "/" && !!document.getElementById("mj")`, "大廳按「換遊戲」沒有到目錄");
+  await b.eval(`document.querySelector('nav a[href="11-up-and-down/"]').click(); return 1`);
   await b.until(`!!(window.UD && UD.engine) && !document.getElementById("lobby").hidden`, "目錄按 11 沒有回到大廳");
   await b.eval(`document.getElementById("lbGames").click(); return 1`);
   await b.until(`!!document.getElementById("mj")`, "第二次按「換遊戲」沒有到目錄");

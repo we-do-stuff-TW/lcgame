@@ -3,7 +3,7 @@
 //
 // 這台機器沒有 Playwright，但 Node/Deno 內建 WebSocket，CDP 直接講就好。
 //
-// 頁面是原封不動的 docs/index.html，只插一個測試接縫：把 <head> 那道登入門禁關掉
+// 頁面是原封不動的 docs/11-up-and-down/index.html，只插一個測試接縫：把 <head> 那道登入門禁關掉
 // （不關的話會被轉去 login.html）。其餘一切照原樣跑——supabase-js 在離線環境載不進來，
 // authBoot() 本來就會安靜地退回單人模式，那正好是我們要測的狀態。
 
@@ -11,10 +11,10 @@ const ROOT = new URL("../", import.meta.url);
 const CHROME = Deno.env.get("CHROME") ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/** 把 docs/ 端起來，index.html 換成插了接縫的那一份 */
+/** 把 docs/ 端起來，11 那一頁換成插了接縫的那一份。目錄也照線上：/ 是選遊戲，結尾是 / 就給那一層的 index.html */
 async function serve(hooks: boolean): Promise<{ port: number; stop: () => Promise<void> }> {
   const docs = new URL("docs/", ROOT);
-  let html = await Deno.readTextFile(new URL("index.html", docs));
+  let html = await Deno.readTextFile(new URL("11-up-and-down/index.html", docs));
   // 接縫一：<head> 那道門禁不要把我們轉去 login.html
   const gate = "  if(has || returning) return;";
   // 接縫二：沒有 Google session 時 authBoot 會走 gotoLogin()，一樣會離開牌桌。
@@ -22,7 +22,7 @@ async function serve(hooks: boolean): Promise<{ port: number; stop: () => Promis
   const bounce = "function gotoLogin(stale){\n  if(bouncing) return;";
   for (const [what, seam] of [["門禁", gate], ["gotoLogin", bounce]] as [string, string][]) {
     if (!html.includes(seam)) {
-      throw new Error(`接縫插不進去：找不到${what}那一段（docs/index.html 改過了？）`);
+      throw new Error(`接縫插不進去：找不到${what}那一段（docs/11-up-and-down/index.html 改過了？）`);
     }
   }
   html = html.replace(gate, "  if(1) return;   /* 測試接縫：門禁關掉 */")
@@ -56,8 +56,9 @@ async function serve(hooks: boolean): Promise<{ port: number; stop: () => Promis
     jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
   };
   const srv = Deno.serve({ port: 0, onListen: () => {} }, async (req) => {
-    const path = new URL(req.url).pathname;
-    if (path === "/" || path === "/index.html") {
+    let path = new URL(req.url).pathname;
+    if (path.endsWith("/")) path += "index.html";
+    if (path === "/11-up-and-down/index.html") {
       return new Response(html, { headers: { "content-type": types.html } });
     }
     try {
@@ -144,7 +145,7 @@ export class Browser {
     this.#session = a.sessionId as string;
     await this.cdp("Page.enable");
     await this.cdp("Runtime.enable");
-    await this.cdp("Page.navigate", { url: `http://127.0.0.1:${this.port}/index.html${query}` });
+    await this.cdp("Page.navigate", { url: `http://127.0.0.1:${this.port}/11-up-and-down/index.html${query}` });
     await this.until("!!(window.UD && window.UD.engine)", "程式沒有起來");
   }
 

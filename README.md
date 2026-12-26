@@ -3,7 +3,7 @@
 叫墩撲克。局數從每人 1 張爬到 11 張再降回 1 張，共 21 局；每局翻一張王牌，
 用骰子宣告自己會贏幾墩，叫中才有分。
 
-- **玩**：https://we-do-stuff-tw.github.io/11-up-and-down/
+- **玩**：https://we-do-stuff-tw.github.io/lcgame/11-up-and-down/ （選遊戲在 https://we-do-stuff-tw.github.io/lcgame/ ，麻將在 `/lcgame/mahjong/`；網址分大小寫，一律小寫）
 - **計分**：預設叫 0 中得 5 分，叫 n 中得 10+n；沒叫中扣 |實際 − 叫的| 分。三段都可以在房間裡改。
 - **人數**：2～10 人。**不必先選**——幾個人進來就幾個人玩，人不夠房主可以加 AI 湊。
   牌不夠時階梯頂點自動下修：預設 64 張的話，6 人到 10 張、8 人到 7 張、10 人到 6 張。
@@ -52,12 +52,12 @@ CDP 的 `Runtime.evaluate` 只碰得到 `window.UD`。
 ## 結構
 
 ```
-docs/login.html                登入頁（Google）
-docs/index.html                前端（單檔，無建置流程）
-docs/games.html                遊戲目錄（11 大廳底列「換遊戲」）
+docs/index.html                選遊戲（最上層；兩個遊戲大廳底列的「換遊戲」回到這裡）
+docs/login.html                登入頁（Google），兩個遊戲共用
+docs/11-up-and-down/index.html 11 的前端（單檔，無建置流程）
 docs/mahjong/                  台灣麻將：engine.js 規則、veil.js 遮牌（每個座位只看得到自己的）、net.js 連線、online.js 照伺服器演、
                                table.js 牌桌、game.js 流程與介面、lobby.js 大廳與房間、chat.js 聊天；stage11.js／room11.css 由腳本從 index.html 抄
-docs/cards/                    J／Q／K 十二張人像（CC0 英式宮廷牌，已裁切重新配色；來源見裡面的 README）
+docs/11-up-and-down/cards/     J／Q／K 十二張人像（CC0 英式宮廷牌，已裁切重新配色；來源見裡面的 README）
 supabase/functions/game/       牌局伺服器：發牌、驗證出牌、規則、AI
 supabase/functions/mahjong/    麻將伺服器（engine.js／veil.js 由 scripts/mahjong_sync.py 從 docs/mahjong/ 複製，部署前跑一次）
 supabase/migrations/           資料表與 RLS
@@ -93,7 +93,7 @@ deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從�
 ```
 
 前兩支**不改也不需要任何產品程式配合**：它們照區段標記把「純計算」那一段從
-`docs/index.html` 與 `supabase/functions/game/index.ts` 切出來，在沙箱裡求值
+`docs/11-up-and-down/index.html` 與 `supabase/functions/game/index.ts` 切出來，在沙箱裡求值
 （`scripts/_engines.ts`）。切不到標記就直接報錯，不會安靜地少測一塊。
 
 - **`engine_test.ts`** 打 321 場完整牌局（288 種規則組合各一場、2–10 人各一場、牌組邊角 24 種），
@@ -154,7 +154,7 @@ deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從�
   輸出不要用 `tail` 截：漏翻可能是偶發的（有些字只在某個時刻出現在畫面上），失敗那一次印的
   「哪一段字、掛在哪個元素上」就是唯一的線索；失敗那一站的畫面會另外存成
   `design/i18n/_fail-*.png`（不進版控）。
-- 入口是 `window.UD.engine`（`docs/index.html`）。**在那份名單上加東西，`engine_test.ts` 會要求它也被測到。**
+- 入口是 `window.UD.engine`（`docs/11-up-and-down/index.html`）。**在那份名單上加東西，`engine_test.ts` 會要求它也被測到。**
 - **測試自己也要驗**：故意把規則或判斷改壞，看它抓不抓得到（這四支都這樣驗過，每一條都當場被抓）。
   改壞之前先 commit——還原時 `git checkout` 會把還沒存的修改一起帶走。
 
@@ -194,7 +194,7 @@ deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從�
 每套牌面在 `DECKS` 裡只描述材質——紙色、墨色、字型、角標位置（依字型 Q 尾巴長度分別給）、人像配色、邊框與中央裝飾、牌背。
 `faceSpec()` 把一張牌拆成 `art`（SVG 片段）與 `texts`（字），2D 的 `cardFace()` 直接組成 `<svg>`，
 3D 把 `art` 包成獨立 SVG 載成圖畫進貼圖、字再用 canvas 依牌面字型疊上去——因為外部字型進不了當成圖片載入的 SVG。
-J／Q／K 的人像是 `docs/cards/` 的英式雙頭人像，啟動時抓成文字、依牌面換色：2D 塞成頁面的 `<symbol>`，3D 包進每張牌的 SVG。
+J／Q／K 的人像是 `docs/11-up-and-down/cards/` 的英式雙頭人像，啟動時抓成文字、依牌面換色：2D 塞成頁面的 `<symbol>`，3D 包進每張牌的 SVG。
 牌背同理：底圖是各牌面 `back.art()` 的 SVG，「11」與 UP & DOWN 由 `.back` 的偽元素（2D）與 canvas（3D）各疊一次，
 垂直位置用 canvas 量過字型基線才設（`applyBackText()`）。
 
@@ -282,7 +282,7 @@ J／Q／K 的人像是 `docs/cards/` 的英式雙頭人像，啟動時抓成文�
 - **母線是一條混音鏈。** 乾聲與殘響匯進同一條匯流排，經 38Hz 高通、膠水壓縮、限幅、音量。
   十人局一輪發 110 張牌實測峰值 −19.7dB，沒有削波。
 
-音效層那一段是 `docs/index.html` 裡的一塊（`/* 11 Up & Down — 音效層 */` 到那個 `<script>` 結束為止），
+音效層那一段是 `docs/11-up-and-down/index.html` 裡的一塊（`/* 11 Up & Down — 音效層 */` 到那個 `<script>` 結束為止），
 只有這一份。
 
 要換成錄音（例如買了商用音效庫）不用重寫：
@@ -292,7 +292,7 @@ J／Q／K 的人像是 `docs/cards/` 的英式雙頭人像，啟動時抓成文�
 
 ## 登入
 
-身分是 Google 帳號（Supabase Auth）。`docs/login.html` 是唯一的入口，`docs/index.html`
+身分是 Google 帳號（Supabase Auth）。`docs/login.html` 是唯一的入口，`docs/11-up-and-down/index.html`
 在 `<head>` 就擋一次——**刻意不等 supabase-js 載完**，不然使用者會先看到一整張空牌桌閃一下。
 那一關只同步讀 localStorage 裡的 session 鍵決定要不要轉走；真正的驗證在 `authBoot()`
 與 edge function 那邊。從 Google 轉回來時網址上帶著 `?code=`，這種情況不能踢。
@@ -317,8 +317,8 @@ anon key 誰都有，那不叫身分。伺服器用 `auth.getUser(jwt)` 換出 `
    已授權的重新導向 URI 填 `https://psuchtzacdppdpltpglg.supabase.co/auth/v1/callback`
 2. Supabase → Authentication → Sign In / Providers → Google → 開啟，貼上 Client ID 與 Secret
 3. Supabase → Authentication → URL Configuration →
-   Site URL 填 `https://we-do-stuff-tw.github.io/11-up-and-down/`，
-   Redirect URLs 加 `https://we-do-stuff-tw.github.io/11-up-and-down/**`（本機開發再加 `http://localhost:*/**`）
+   Site URL 填 `https://we-do-stuff-tw.github.io/lcgame/`，
+   Redirect URLs 加 `https://we-do-stuff-tw.github.io/lcgame/**`（本機開發再加 `http://localhost:*/**`）
 
 沒開通的話登入頁那顆按鈕會說「Google 登入還沒開通」，不會靜靜失敗。
 

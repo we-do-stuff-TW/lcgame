@@ -190,7 +190,7 @@ REF="psuchtzacdppdpltpglg"
 SB="https://${REF}.supabase.co"
 ANON="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBzdWNodHphY2RwcGRwbHRwZ2xnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NjA5MTEsImV4cCI6MjEwNDUzNjkxMX0.BOjc9PB7iieZsfE07ia18Y0o3VDwmOgDFTQheeN-ezc"
 CALLBACK="${SB}/auth/v1/callback"
-SITE="https://we-do-stuff-tw.github.io/11-up-and-down/"
+SITE="https://we-do-stuff-tw.github.io/lcgame/"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # copy TEXT LABEL — 塞進剪貼簿，省得對著螢幕手打一長串網址

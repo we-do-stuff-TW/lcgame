@@ -1,8 +1,8 @@
 // 麻將連線的示範畫面：deno run -A design/mahjong/online/shoot.ts
-// 大廳、房間：comp.html ＋ 從 docs/index.html 現抄的 11.css。牌局：真的在跑的麻將桌，只往上疊朋友的名字、聊天、倒數。
+// 大廳、房間：comp.html ＋ 從 docs/11-up-and-down/index.html 現抄的 11.css。牌局：真的在跑的麻將桌，只往上疊朋友的名字、聊天、倒數。
 import { Page, sleep } from "../../../scripts/_mahjong.ts";
 const HERE = new URL(".", import.meta.url), OUT = new URL("shots/", HERE);
-const src = await Deno.readTextFile(new URL("../../../docs/index.html", HERE)), a = src.indexOf("\n<style>\n", src.indexOf("<body>")) + 9, b = src.indexOf("\n</style>", a);
+const src = await Deno.readTextFile(new URL("../../../docs/11-up-and-down/index.html", HERE)), a = src.indexOf("\n<style>\n", src.indexOf("<body>")) + 9, b = src.indexOf("\n</style>", a);
 if (a < 9 || b < a) throw new Error("找不到 11 的樣式");
 const css = await Deno.makeTempFile({ dir: "/private/tmp", suffix: ".css" }); await Deno.writeTextFile(css, src.slice(a, b));
 const extra = { "/c/": "../design/mahjong/online/comp.html", "/c/11.css": css };

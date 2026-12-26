@@ -1,4 +1,4 @@
-/* 色票、字、按鈕跟 11 同一套（docs/index.html 的 :root）；這裡只留麻將用得到的 */
+/* 色票、字、按鈕跟 11 同一套（docs/11-up-and-down/index.html 的 :root）；這裡只留麻將用得到的 */
 :root{
   --ink:oklch(.965 .014 92);--ink-2:oklch(.825 .017 92);--ink-3:oklch(.735 .016 92);
   --hair:oklch(.90 .02 92 / .16);--hair-2:oklch(.90 .02 92 / .08);

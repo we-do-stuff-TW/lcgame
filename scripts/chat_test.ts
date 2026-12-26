@@ -2,7 +2,7 @@
 //
 // 跑法：deno run -A scripts/chat_test.ts
 //
-// 無頭 Chrome 開真的 docs/index.html，伺服器換成假的（_browser.ts 的接縫：api 走 window.__call、聊天走 window.__chatCall），
+// 無頭 Chrome 開真的 docs/11-up-and-down/index.html，伺服器換成假的（_browser.ts 的接縫：api 走 window.__call、聊天走 window.__chatCall），
 // realtime 換成直接叫 chatIn()／chatStatus()——每一句什麼時候到、到幾次，都是這支說了算。
 // 守的是「兩段各自正確的程式對不上」的那幾種：
 //   · 斷線中別人講話 → 接回來補上、不重複、照順序（id 是全站流水號，自己那句的回話可能比別人更早那句先到）

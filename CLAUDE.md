@@ -13,7 +13,7 @@
 | 技術棧 / 系統怎麼組成 / 有什麼功能、沒什麼 | [`agent/ARCHITECTURE.md`](agent/ARCHITECTURE.md) |
 | ⚠️ **容易誤以為「有」、其實沒有的功能**(動手前先看,免做白工) | [`agent/ARCHITECTURE.md`](agent/ARCHITECTURE.md) §「架構不變量」 |
 | 改某功能的程式去哪 | [`agent/ARCHITECTURE.md`](agent/ARCHITECTURE.md) §「去哪改 X」 |
-| 怎麼跑 / 跑測試 / 常用指令 | [`README.md`](README.md)「測試」(前端是單檔 `docs/index.html`,無建置流程) |
+| 怎麼跑 / 跑測試 / 常用指令 | [`README.md`](README.md)「測試」(前端是單檔 `docs/11-up-and-down/index.html`,無建置流程) |
 | 為什麼這樣設計(產品定位) | [`agent/PRD.md`](agent/PRD.md)(凍結) |
 | 當初為什麼這樣決定(架構決策) | [`agent/adr/`](agent/adr/)(索引:[`agent/adr/README.md`](agent/adr/README.md)) |
 | 現在做到哪(哪些 ship 了 / 時間軸) | [`agent/PROGRESS.md`](agent/PROGRESS.md) |

@@ -1,4 +1,4 @@
-/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/index.html 抄出來，不要手改。麻將自己的差別寫在 lobby.css、chat.css */
+/* ⚠️ 由 scripts/mahjong_pull.py 從 docs/11-up-and-down/index.html 抄出來，不要手改。麻將自己的差別寫在 lobby.css、chat.css */
 /* ================= 大廳 =================
    身分不做成一個「面」，只是右上角幾行字加一條線——整頁只有中間那排牌位是亮的。 */
 body.in-lobby .app{display:none}

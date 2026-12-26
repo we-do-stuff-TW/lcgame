@@ -2,7 +2,7 @@
 //
 // 跑法：deno run --allow-read scripts/rules_test.ts
 //
-// 規則有兩份：畫面一份（docs/index.html）、伺服器一份（supabase/functions/game/index.ts），
+// 規則有兩份：畫面一份（docs/11-up-and-down/index.html）、伺服器一份（supabase/functions/game/index.ts），
 // 手抄的、沒有共用程式。這支把同樣的輸入餵給兩邊，比對輸出——改漏一邊，這裡會當場說。
 //
 // 不在比對範圍裡（伺服器刻意獨有的）：斷線 30 秒 AI 接手、把房主送上來的規則夾回合理範圍、

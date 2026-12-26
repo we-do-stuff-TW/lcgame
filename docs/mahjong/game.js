@@ -29,7 +29,7 @@ const RATE = {slow:.8, mid:1.1, fast:1.7};
 const savePref = () => store("mj.pref", pref);
 const save = () => { if(!AUTO) store("mj.save", M && !M.over ? {v:1, M, G} : null); };
 
-/* 連線。網址與公開金鑰跟 docs/index.html 同一組（mahjong_sync.py --check 會比對） */
+/* 連線。網址與公開金鑰跟 docs/11-up-and-down/index.html 同一組（mahjong_sync.py --check 會比對） */
 const SB_URL = "https://psuchtzacdppdpltpglg.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBzdWNodHphY2RwcGRwbHRwZ2xnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NjA5MTEsImV4cCI6MjEwNDUzNjkxMX0.BOjc9PB7iieZsfE07ia18Y0o3VDwmOgDFTQheeN-ezc";
 const keep = {get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k, v){ try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){ /* 無痕模式 */ } }};
