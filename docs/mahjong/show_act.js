@@ -16,6 +16,8 @@ const CSS = `.ak-kb{position:fixed;inset:0;z-index:26;pointer-events:none;transf
 export default K => {
   K.css(CSS); const grp = K.add('<div class="ak-kb"></div>'), cv = K.add('<canvas class="ink-act" aria-hidden="true"></canvas>', grp), ink = new Ink(K, cv); let run = () => {}, frame = 0;
   if(!ink.gl){ grp.remove(); return; }
+  /* 打字中按這幾個字不准搶走打字框的焦點：一搶鍵盤就收掉、整排跟著往下跳（chat.js 只擋得到看不見的 #act，擋不到這一層） */
+  grp.addEventListener("mousedown", e => e.preventDefault());
   /* 聊天開著（手機多半鍵盤也出來了）：字原本擺的地方被鍵盤和聊天卡蓋住，按不到、時間到就算過。chat.js 會掛 body.typing、把看不見的 #act 抬到卡片上面，
      這裡整排（畫布、實牌、按鈕、引信同在 .ak-kb 裡）照原樣搬到它的底線上；矮到放不下才一起縮，寧可蓋住頂列也不往下壓到卡片 */
   let move = () => {}; const act = document.getElementById("act"), mo = new MutationObserver(() => move()); K.on(() => mo.disconnect());
