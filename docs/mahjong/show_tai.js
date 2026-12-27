@@ -55,7 +55,7 @@ body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){p
 /* 右邊讓給誰：--chat＝連線時右下角的聊天鈕（chat.css），--flag＝我自己連莊的旗子 */
 .ta[data-m=ph]{left:12px;right:max(12px,var(--chat,0px),var(--flag,0px));gap:12px;align-items:center}
 .ta[data-m=ph] .ta-l{display:flex;gap:12px;align-items:center}
-.ta[data-m=ph] .ta-b{display:grid;justify-items:start;gap:3px;min-width:0;height:auto;margin:0;padding:0;background:none;box-shadow:none}.ta[data-m=ph] .ta-b.on::before{display:none}.ta[data-m=ph] .ta-b b{max-width:84px;overflow:hidden;text-overflow:ellipsis}
+.ta[data-m=ph] .ta-b{display:grid;justify-items:start;gap:3px;min-width:0;height:auto;margin:0;padding:8px 11px 9px}.ta[data-m=ph] .ta-b.on::before{display:none}.ta[data-m=ph] .ta-b b{max-width:84px;overflow:hidden;text-overflow:ellipsis}
 .ta[data-m=ph] .ta-p{flex:1;width:auto;min-width:0;min-height:var(--h);display:flex;flex-direction:column;justify-content:center;gap:7px;padding:8px 14px}
 .ta[data-m=ph].open .ta-b{display:none}
 .ta[data-m=ph] .ta-p ul{display:flex;flex-wrap:wrap;gap:0 16px;margin:0;padding:0;border:0}.ta[data-m=ph] .ta-p li{gap:6px;font-size:15px;line-height:24px}.ta[data-m=ph] .ta-p li b{font-size:16px;line-height:24px}

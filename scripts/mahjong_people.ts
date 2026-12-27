@@ -1,6 +1,6 @@
 // 桌邊坐著的人、結算列四家：MJ_PEOPLE=<素材資料夾> deno run -A scripts/mahjong_people.ts [存圖的資料夾]
 //   solo    一個人打：三家坐對人；邊打邊轉手機、整桌重擺、換局；沒有一張牌留在半空；離開之後一個不剩
-//   miss    三位裡有一位載不到、三位都載不到：照樣打，鏡頭照有沒有人決定
+//   miss    三位裡有一位載不到、三位都載不到：照樣打、椅子空著，鏡頭跟有人的時候一樣
 //   cut     喊吃碰槓胡：人切進來的時候離開椅子，那道漆退掉時要已經坐回去（不准看到空椅子）
 //   net     連線（本機假伺服器，兩個真人兩個電腦）：座位是誰就是誰、伺服器給的假編號翻開時手上的牌不跳
 //   match   電腦代打整整一圈，三個人從頭坐到尾，每一步對帳
@@ -55,8 +55,8 @@ const miss = async () => {
     // 右家那位的模型拿不到（別人都拿得到）
     await p.go("/mahjong/?ppl=/__ppl/&show=sit,win"); await p.until("window.MJ&&!document.getElementById('lobby').hidden", "大廳", 40000); await p.eval(`(()=>{const f=window.fetch;window.fetch=(u,o)=>(window.__no&&window.__no.some(c=>String(u).includes(c+".glb")))?Promise.resolve(new Response("",{status:404})):f(u,o);window.__no=${JSON.stringify(all.slice(9))}})()`);
     await p.eval("MJ.wish='p01';document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("MJ.TB.setRate(6);document.getElementById('go').click()"); await p.until("MJ.G&&MJ.mine", "照樣開局", 60000); await sleep(1500); let s = await p.eval<Any>(LOOK);
-    ok(s.ch.every((c: string, i: number) => c === (all.indexOf(s.want[i]) < 9 ? s.want[i] : "")), `拿不到的那幾位空著，別人照坐（${s.n} 位）`); ok(s.n ? s.shot > 1.02 : Math.abs(s.shot - 1) < 1e-6, "鏡頭照有沒有人決定"); await p.eval(GO); await calm(p, "少人的桌子");
-    await p.eval(`window.__no=${JSON.stringify(all)};document.getElementById('back').click()`); await p.until("!document.getElementById('lobby').hidden", "回大廳"); await p.eval("localStorage.removeItem('mj.save');document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); await p.until("MJ.G&&MJ.mine", "一個都拿不到也開局", 60000); await sleep(900); s = await p.eval<Any>(LOOK); ok(s.n === 0 && Math.abs(s.shot - 1) < 1e-6, "三位都拿不到：原本的牌桌、原本的鏡頭"); if (OUT) await p.shot(`${OUT}/miss.png`);
+    ok(s.ch.every((c: string, i: number) => c === (all.indexOf(s.want[i]) < 9 ? s.want[i] : "")), `拿不到的那幾位空著，別人照坐（${s.n} 位）`); const shot = s.shot; ok(shot > 1.02, `鏡頭退到坐得下人的位置（${shot.toFixed(3)}）`); await p.eval(GO); await calm(p, "少人的桌子");
+    await p.eval(`window.__no=${JSON.stringify(all)};document.getElementById('back').click()`); await p.until("!document.getElementById('lobby').hidden", "回大廳"); await p.eval("localStorage.removeItem('mj.save');document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); await p.until("MJ.G&&MJ.mine", "一個都拿不到也開局", 60000); await sleep(900); s = await p.eval<Any>(LOOK); ok(s.n === 0 && Math.abs(s.shot - shot) < 1e-6, `三位都拿不到：椅子空著，鏡頭跟有人的時候一樣、手牌不會滑（${s.n} 位、${s.shot.toFixed(3)}）`); if (OUT) await p.shot(`${OUT}/miss.png`);
     const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   await p.close();

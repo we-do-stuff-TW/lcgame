@@ -40,7 +40,7 @@ const num = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"), sig
 const signed = n => (n ? `<s>${n > 0 ? "+" : "−"}</s>` : "") + Math.abs(n).toLocaleString("en-US");
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));      /* 名字是別人給的字 */
 /* 平面小牌：跟 game.js 的 mini 同一種畫法，每種只畫一次 */
-const pics = {}, tile = k => { if(!pics[k]){ const c = document.createElement("canvas"); c.width = 150; c.height = 201; const g = c.getContext("2d"); g.scale(1.5, 1.5); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, k); pics[k] = c.toDataURL(); } return `<span class="t" role="img" aria-label="${KIND_NAME(k)}" style="background-image:url(${pics[k]});background-size:100% 100%"></span>`; };
+const pics = {}, tile = k => { if(!pics[k]){ const c = document.createElement("canvas"); c.width = 150; c.height = 201; const g = c.getContext("2d", {willReadFrequently:true} /* 畫完馬上要讀回來：放在顯示卡上的話，得等它把手上那幾格畫完才拿得到，整頁停住 */); g.scale(1.5, 1.5); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, k); pics[k] = c.toDataURL(); } return `<span class="t" role="img" aria-label="${KIND_NAME(k)}" style="background-image:url(${pics[k]});background-size:100% 100%"></span>`; };
 const set = (ids, cls) => ids.length ? `<div class="${cls || (ids.length > 12 ? "long" : "")}" style="--half:${Math.ceil(ids.length / 2)}">${ids.map(id => tile(kindOf(id))).join("")}</div>` : "";
 
 export default K => {

@@ -53,12 +53,15 @@ export async function actor(id, o){
   o = o || {}; const g = await model(id); if(!g) return null; const body = clone(g.scene), root = new THREE.Group(), B = {}, rest = {}, mats = dress(g, body);
   let mesh = null; body.traverse(n => { if(n.isBone) B[n.name] = n; if(n.isSkinnedMesh) mesh = mesh || n; if(n.isMesh){ n.frustumCulled = false; n.castShadow = !!o.shadow; n.receiveShadow = false; } });
   body.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(body), k = (o.tall || TALL) / (box.max.y - box.min.y); body.scale.multiplyScalar(k); body.updateMatrixWorld(true);
+  /* 身高有兩種量法。新做的模型：頭在做的時候就放大到 HEAD 那麼大了，脖子照著放大後的下巴接，所以不能再拿「從腳到頭頂」去除，頭大一圈身體就會縮一圈。
+     那種模型把頭還沒放大時站直多高寫在自己的檔裡（scene 的 extras.tall，用模型自己的單位），照它算。沒寫的是舊模型，照原本的量法 */
+  const made = body.userData.tall || 0, box = new THREE.Box3().setFromObject(body), k = (o.tall || TALL) / (made || box.max.y - box.min.y); body.scale.multiplyScalar(k); body.updateMatrixWorld(true);
   for(const n in B){ const b = B[n]; rest[n] = {p:b.getWorldPosition(V()), q:b.getWorldQuaternion(Q()), l:b.position.clone()}; }
   /* 頭那根骨頭到最高點（含頭髮、帽子）有多高：每一位不一樣，大頭公仔差很多，要量不能猜 */
   let skull = box.max.y * k - rest.Head.p.y;
-  /* 每一位的頭佔全身的比例要一樣：畫圖時有人頭大有人頭小，坐在同一桌就不像同一套。太小的放大到 HEAD，太大的不動 */
-  const grow = clamp(HEAD * (o.tall || TALL) / skull, 1, 1.4); B.Head.scale.multiplyScalar(grow); const share = skull / (o.tall || TALL); skull *= grow;
+  /* 每一位的頭佔全身的比例要一樣：畫圖時有人頭大有人頭小，坐在同一桌就不像同一套。太小的放大到 HEAD，太大的不動。
+     ⚠️ 只轉大頭骨、脖子不會跟著變粗，下巴底下就剩一截細的，所以新模型自己放大好了，這裡是 1 */
+  const grow = made ? 1 : clamp(HEAD * (o.tall || TALL) / skull, 1, 1.4); B.Head.scale.multiplyScalar(grow); const share = skull / (o.tall || TALL); skull *= grow;
   const up = ["Spine", "Chest", "UpperChest"].filter(n => B[n]), P = n => rest[n].p, len = (a, b) => P(a).distanceTo(P(b));
   /* 坐著：屁股移到原點，往上抬一點（大腿有厚度） */
   const seat = P("LeftUpperLeg").clone().add(P("RightUpperLeg")).multiplyScalar(.5), thick = .34 * k0(); function k0(){ return (o.tall || TALL) / 5.6; }
@@ -257,9 +260,10 @@ export async function actor(id, o){
       if(dt > 0) for(const n of ["x", "y", "z"]) vel[c + n] = clamp((cur[c + n] - was[c + n]) / dt, -.02, .02);
       o.T.set(cur[c + "x"], cur[c + "y"], cur[c + "z"]); swing(o, aimHand(s, c, qh), 24, dt); if(o.Hv.lengthSq() > .002) live = true; o.last.copy(o.ha.X);
     }
-    /* 只剩呼吸的時候一秒算二十五次就夠：看不出差別，手機省一半。A.gap＝這台吃力：呼吸一秒十次、動作一秒三十次 */
+    /* 只剩呼吸的時候一秒算二十五次就夠：看不出差別，手機省一半。A.gap＝這台吃力：呼吸一秒十次。動作不能省，少算一格手上那張牌就頓一下
+       A.along()＝桌子這一格本來就要畫（people.js 掛的）：反正要畫，人跟著動，不然牌在滑、人一拍一拍的 */
     /* A.beat＝幾個人一起呼吸：由外面數拍子，這一格輪到才算（桌邊三個人各數各的，加起來每一格都有人在動，桌子就停不下來）。沒給就自己數 */
-    if(!live && A.breathe && (A.beat === undefined ? quiet > (A.gap ? 100 : 40) : A.beat)) live = true; if(!live || A.gap && quiet < A.gap) return false; quiet = 0; pose(); dirty = false; if(dt > 0) for(const s of ["Left", "Right"]) S[s].v.subVectors(S[s].ha.X, S[s].last).multiplyScalar(1 / dt); if(A.after) A.after(dt); return true;
+    if(!live && A.breathe && (A.along && A.along() || (A.beat === undefined ? quiet > (A.gap ? 100 : 40) : A.beat))) live = true; if(!live) return false; quiet = 0; pose(); dirty = false; if(dt > 0) for(const s of ["Left", "Right"]) S[s].v.subVectors(S[s].ha.X, S[s].last).multiplyScalar(1 / dt); if(A.after) A.after(dt); return true;
   };
   const jump = () => { trk = {}; evs = []; A.acting = ""; chase = null; finish(true); for(const k of KEYS) vel[k] = 0; for(const s of ["Left", "Right"]){ const o = S[s], c = s === "Left" ? "l" : "r"; o.off.set(0, 0, 0); o.offv.set(0, 0, 0); o.Hv.set(0, 0, 0); o.T.set(cur[c + "x"], cur[c + "y"], cur[c + "z"]); aimHand(s, c, o.H); } dirty = true; };
   /* 這一局結束、桌面換掉了：不管做到哪，手放下坐好 */
