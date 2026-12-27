@@ -42,6 +42,8 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta-w b{font:700 27px/1 "Bodoni Moda",serif;color:var(--brass);font-variant-numeric:lining-nums tabular-nums}.ta-w b.r{color:var(--ink);font:500 16px/1 var(--mono)}
 .ta-w .no{opacity:.4}
 .ta-w+ul{margin-top:11px;padding-top:9px;border-top:1px solid var(--hair)}
+/* 桌邊沒有人、十六張鋪到最左邊：左邊擠不下，橫躺到手牌下面那一條 */
+.ta.thin .ta-l{display:flex;align-items:center;gap:8px}.ta.thin .ta-b{min-width:0;margin:0}
 .ta[data-m=land]{left:calc(8px + var(--sal))}
 .ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52)}
 .ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
@@ -121,8 +123,8 @@ export default K => {
      明細和聽牌表一律往上長（右邊是手牌和左家吃碰出去的牌）；左邊放得下就靠右對齊往左長，放不下就靠左對齊 */
   function dock(){
     const T = K.TB; if(box.dataset.m !== "mac" || !K.D) return;
-    const slot = (T.handTop(1).x - T.handTop(0).x) / 4, edge = T.handFoot().x - slot / 2, h = Math.max(66, Math.min(104, (edge - 30) / 1.52)), w = h * 1.52, x = Math.max(14, (T.rackLeft().x - w) * .26);
-    box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = "calc(14px + var(--sab))"; box.classList.add("up"); fit();
+    const slot = (T.handTop(1).x - T.handTop(0).x) / 4, edge = T.handFoot().x - slot / 2, thin = (edge - 30) / 1.52 < 58, h = thin ? Math.max(36, Math.min(60, innerHeight - T.handFoot().y - 16)) : Math.max(58, Math.min(104, (edge - 30) / 1.52)), w = h * 1.52, x = thin ? 14 : Math.max(14, (T.rackLeft().x - w) * .26);
+    box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = thin ? "calc(8px + var(--sab))" : "calc(14px + var(--sab))"; box.classList.add("up"); box.classList.toggle("thin", thin); fit();
   }
   function fit(){
     if(pan.hidden) return; const m = box.dataset.m, T = K.TB; pan.style.bottom = "";
@@ -138,7 +140,7 @@ export default K => {
   const own = () => { base.classList.toggle("on", me.classList.contains("on")); for(const q of ["b", "i"]){ const v = me.querySelector(q).textContent, o = base.querySelector(q); if(o.textContent !== v) o.textContent = v; } };
   const ob = new MutationObserver(own); ob.observe(me, {attributes:true, childList:true, subtree:true, characterData:true}); K.on(() => ob.disconnect()); own();
   const fit2 = () => {
-    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip"); box.classList.remove("slim"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); if(K.bag.right && K.bag.right.px) box.style.right = K.bag.right.px + "px"; box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
+    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); if(K.bag.right && K.bag.right.px) box.style.right = K.bag.right.px + "px"; box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
     if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; return; }
     dock();
   };
