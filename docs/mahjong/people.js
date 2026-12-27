@@ -20,6 +20,7 @@ const HEAD = 3.9;      /* 人還沒到的時候，先當他的頭頂在椅面上
 
 export function table(K){
   const S = K.S, P = {}, live = {}, want = {}, no = {1:0, 2:0, 3:0}, tries = {1:0, 2:0, 3:0}, v = new THREE.Vector3(); let key = "", shot = null, plate = null;
+  K.bag.people = P;      /* 喊牌、連莊的旗子要知道人在哪：{座位:{g, a, ch}}，還沒到的沒有 */
   K.on(() => { for(const r of [1, 2, 3]){ no[r]++; drop(r); } PPL.keepOnly([]); });      /* 離開牌桌：模型和貼圖都還給系統 */
   const port = () => S.rows === 2, cast = () => [1, 2, 3].filter(r => want[r]);
 
