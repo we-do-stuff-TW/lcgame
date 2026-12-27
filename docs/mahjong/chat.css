@@ -73,6 +73,8 @@
 .ch-sheet.tb .ch-dim{background:rgb(0 0 0/.5)}
 .ch-sheet.tb .ch-turn{background:oklch(.19 .008 90)}
 body.typing #act{top:auto!important;bottom:var(--actb)!important}
+/* 毛筆字跟著 #act 搬到卡片上面（show_act.js）：照手牌上緣裁的那一刀在新位置會裁掉字 */
+body.typing .ink-act{clip-path:none!important}
 /* 開房頁是石板灰，卡片跟著它的底 */
 .ch-sheet:not(.tb) .pad{background:var(--felt-deep);border:1px solid var(--glass-edge)}
 

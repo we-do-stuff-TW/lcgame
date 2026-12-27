@@ -65,7 +65,7 @@
   `mj-people/v1/`，執行時才拿，拿不到就退回原本的名牌、頭像與房間頁。
 - 打牌中別人的手牌、牌牆、暗槓**不會**送到網頁（`veil.js` 的 `cloakGame`／`cloakEvent`，寫成 -1）；打完了四家才一起攤開。
   網頁上別家的牌是假編號，翻開那一刻 `table.js` 換成真的，並發 `swap` 事件：把編號記在手上的演出要跟著換。
-- 麻將選角色、推薦牌開關**沒有**自己的資料表欄位：都在 `mj_rooms` 的 jsonb（`seats[].ch`、`cfg.tips`）。
+- 麻將選角色**沒有**自己的資料表欄位：在 `mj_rooms` 的 jsonb（`seats[].ch`）。
 - 麻將的 `stage11.js`、`room11.css` **不是**手寫的：由 `scripts/mahjong_pull.py` 從 11 抄來。
 
 ## 去哪改 X

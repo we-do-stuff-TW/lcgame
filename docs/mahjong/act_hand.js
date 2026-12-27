@@ -1,8 +1,7 @@
 /* 可以吃碰槓胡時，手牌裡用得到的那幾張抬起來提亮、其餘壓暗。指到某一顆按鈕只亮那一組，指到「過」全部不亮。
    不打光暈：只動抬起（want）跟壓暗（wdim，負的是提亮）。wglow 會在牌邊燒出一圈，被退過兩次。
    用法：const h = actHand(K, L, cut)（L＝act_lay.js read 出來的清單；cut＝有牌抬高低變了就叫，給抬著的那幾張），
-   h.hot(第幾顆, 指著沒)、h.press(第幾顆)、h.off()。
-   K.bag.quiet＝推薦你過：沒指著哪一顆的時候整手都不亮、不壓暗 */
+   h.hot(第幾顆, 指著沒)、h.press(第幾顆)、h.off()。 */
 import { isPass } from "./act_lay.js";
 
 const UP = .5, BRIGHT = -.1, SHADE = .42;
@@ -35,13 +34,13 @@ export default (K, L, cut) => {
   const per = L.map(of), all = [...new Set(per.flat())];
   /* want 跟牌桌共用：滑鼠滑過手牌、手指點牌時 game.js 會整排重寫（liftOnly），而且滑鼠一離開桌面移上按鈕就全部歸零。
      所以記住自己上一格寫了什麼，跟現在不一樣就是牌桌改的，那個值當「牌桌要的」；最後取兩邊高的那個，誰都不蓋掉誰。
-     wdim 只在自己要的值變了才寫：推薦那一題（show_hint.js）也在寫它，每格重寫會把推薦的提亮洗掉 */
+     wdim 只在自己要的值變了才寫：牌桌（table.js 的 shade）也在寫它，每格重寫會把牌桌壓的暗洗掉 */
   const game = new Map(), wrote = new Map(), dim = new Map(); for(const id of hand){ const t = K.tile(id); game.set(id, t.want); wrote.set(id, t.want); dim.set(id, 0); }
   let user = -1, pin = -1, live = true, high = "";
   const shade = (id, v) => { if(dim.get(id) !== v){ dim.set(id, v); K.tile(id).wdim = v; } };
   const tell = () => { if(!cut) return false; const up = hand.filter(id => K.tile(id).lift > .02), k = up.map(id => id + ":" + K.tile(id).lift.toFixed(2)).join(); if(k !== high){ high = k; cut(up); } return up.length > 0; };
   const apply = () => {
-    if(!live || K.dead) return; const i = pin >= 0 ? pin : user, lit = i < 0 ? K.bag.quiet ? [] : all : per[i] || [];
+    if(!live || K.dead) return; const i = pin >= 0 ? pin : user, lit = i < 0 ? all : per[i] || [];
     /* 輪到自己又可以槓（或自摸）時，沒指著按鈕就不壓暗別張：那幾張正要挑一張來打，壓暗會像不能打 */
     const down = !lit.length || me.own && i < 0 ? 0 : SHADE;
     for(const id of hand){ const t = K.tile(id), on = lit.includes(id); if(t.want !== wrote.get(id)) game.set(id, t.want); const w = Math.max(game.get(id), on ? UP : 0); t.want = w; wrote.set(id, w); shade(id, on ? BRIGHT : down); }

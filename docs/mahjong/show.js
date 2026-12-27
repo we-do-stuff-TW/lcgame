@@ -7,7 +7,6 @@ export const SHOWS = [
   {name:"lian", at:"table", load:() => import("./show_lian.js")},      /* 連莊 */
   {name:"tai", at:"table", load:() => import("./show_tai.js")},        /* 現在幾台 */
   {name:"act", at:"table", load:() => import("./show_act.js")},        /* 吃碰槓胡的按鈕 */
-  {name:"hint", at:"table", load:() => import("./show_hint.js")},      /* 推薦牌 */
   {name:"turn", at:"table", load:() => import("./show_turn.js")},      /* 換我出牌 */
   {name:"call", at:"table", load:() => import("./show_call.js")},      /* 喊牌 */
   {name:"win", at:"table", load:() => import("./show_win.js")},        /* 結算列四家的牌 */

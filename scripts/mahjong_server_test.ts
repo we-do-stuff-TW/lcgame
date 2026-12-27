@@ -204,12 +204,12 @@ if (part(8)) for (let g = 0; g < 2; g++) {
   ok(k < 3000, "有人斷斷續續的那一場打不完"); await ledger(code);
 }
 
-/* 十、角色、推薦牌的開關 */
+/* 十、角色；舊網頁還會送的 tips（現在的網頁沒有這一項了） */
 if (part(10)) {
   const cast = (R: Any) => R.seats.filter((s: Any) => s.kind !== "open").map((s: Any) => s.ch), good = (R: Any) => { const L = cast(R); return L.every(isCast) && new Set(L).size === L.length; };
   const { code, U } = await table(3, { rounds: 1, base: 100, unit: 20, tips: true }), out = await user(), pick = (i: number, ch: unknown) => hit(U[i], { action: "pick", code, ch }); let R = await room(code);
-  ok(good(R), "進房沒有角色，或兩個人同一個"); ok(R.cfg.tips === true, "推薦牌的開關沒存進去");
-  await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20 } }); R = await room(code); ok(R.cfg.rounds === 2 && R.cfg.tips === true, "舊網頁改圈數，把推薦牌的開關洗掉了"); await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20, tips: false } }); ok((await room(code)).cfg.tips === false, "推薦牌關不掉");
+  ok(good(R), "進房沒有角色，或兩個人同一個"); ok(R.cfg.tips === true, "舊網頁送的 tips 沒存進去");
+  await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20 } }); R = await room(code); ok(R.cfg.rounds === 2 && R.cfg.tips === true, "改規則沒帶 tips，把舊網頁存的洗掉了"); await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20, tips: false } }); ok((await room(code)).cfg.tips === false, "舊網頁的 tips 關不掉");
   // 三個人同時搶同一個，三十次：剛好一個人拿到
   for (let k = 0; k < 30; k++) { R = await room(code); const free = CAST.filter((c) => !cast(R).includes(c)), w = free[rnd() * free.length | 0], a = await Promise.all([0, 1, 2].map((i) => pick(i, w))); ok(a.filter((x) => x.status === 200).length === 1 && a.filter((x) => x.status === 409).length === 2, "同一個角色不是剛好一個人搶到"); R = await room(code); ok(good(R) && cast(R).includes(w), "搶完之後有人沒有角色，或兩個人同一個"); ok(a.every((x) => x.body.room), "搶輸的回應沒帶最新的房間"); }
   const mineCh = R.seats[0].ch, rev = R.rev; ok((await pick(0, mineCh)).status === 200 && (await room(code)).rev === rev, "選自己本來那個也動到房間"); ok((await pick(0, "nobody")).status === 400 && (await hit(out, { action: "pick", code, ch: CAST[0] })).status === 403, "名單外的角色、外人都不准");

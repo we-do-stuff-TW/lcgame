@@ -30,7 +30,7 @@ export default async K => {
     },
     boss:() => !!NET.room && D.boss, busy:() => D.busy("start"), msg:() => NET.lost ? "連不上，重連中" : D.err, talk:() => NET.chatOn(),
     wait(){ const R = NET.room; if(!R || R.phase !== "lobby") return "牌局進行中"; const h = R.seats.find(s => s.pid === R.host_pid); return h ? "等 " + h.name + " 開始" : "等房主開始"; },
-    rule(){ const c = D.cfg; return {brief:MAHJONG.show(c).map(([k, v], i) => i === 2 ? k + v : v), edit:D.boss, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
+    rule(){ const c = D.cfg; return {brief:MAHJONG.show(c).map(([, v]) => v), edit:D.boss, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
     async pick(ch){ if(D.err) D.say(""); const code = NET.code, d = await NET.api("pick", {ch}); if(code !== NET.code) return "x"; const no = d ? d.error || "" : "沒有送出去，再選一次"; if(no) D.say(no); return no; },
     ai:r => D.act("ai", (Math.max(0, NET.seat()) + r) % 4), kick:r => D.act("kick", (Math.max(0, NET.seat()) + r) % 4), start:() => D.act("start"), leave:() => D.act("leave"), records:() => D.act("me"),
     copy:f => D.copy(f), share:f => D.share(f), change:p => D.change(p),

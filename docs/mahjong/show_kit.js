@@ -74,7 +74,6 @@ export function createShow({game, list, only}){
     get M(){ return game.M; }
     get mine(){ return game.mine; }                  /* 有值＝正在等我選 */
     get net(){ return game.on; }                     /* 連線的桌子 */
-    get tips(){ return game.tips; }                  /* 這一桌開不開推薦牌 */
     get port(){ return innerWidth / innerHeight < 1.02; }
     get short(){ return innerHeight < 520; }
     get slow(){ return TB.fps().tier === "low"; }    /* 這台吃力：能省就省 */

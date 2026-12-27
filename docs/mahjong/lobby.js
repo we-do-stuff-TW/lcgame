@@ -283,9 +283,8 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
 /* 麻將自己的字與規則。show／sums＝右欄兩段 [左邊, 右邊]；picks＝設定側窗的每一題 [標題, 代號, [[值, 字, 選著嗎]…], 值 → 改哪幾項] */
 export const MAHJONG = {
   name:"台灣麻將", results:"mj_results", invite:"來打麻將，房號 ", first:{rounds:1, base:100, unit:20},
-  show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)], ["推薦牌", c.tips ? "開" : "關"]],
+  show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)]],
   sums:c => [["自摸 3 台", "三家各付 " + (c.base + c.unit * 3)], ["放槍 5 台", "一家付 " + (c.base + c.unit * 5)]],
   picks:c => [["打多久", "rounds", ROUNDS.map(([v, t]) => [v, t, v === c.rounds]), v => ({rounds:+v})],
-    ["底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === c.base && u === c.unit]), v => { const [base, unit] = v.split("/").map(Number); return {base, unit}; }],
-    ["推薦牌", "tips", [[1, "開", c.tips === true], [0, "關", !c.tips]], v => ({tips:v === "1"})]],
+    ["底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === c.base && u === c.unit]), v => { const [base, unit] = v.split("/").map(Number); return {base, unit}; }]],
 };
