@@ -1,2 +1,27 @@
-/* 誰在連莊、連幾次。還沒接上：空的就是照原本的樣子 */
-export default () => {};
+/* 連莊：莊家身邊立起戲台的旗子，連一次多開一幅。換人當莊就收掉。
+   三種布都接好了，換一種只改 WAY：a 廟裡的繡帳、b 戲台帥旗、c 藍染暖簾 */
+import { quick } from "./lian_kit.js";
+const WAY = "b", FILE = {a:() => import("./lian_flag_a.js"), b:() => import("./lian_flag_b.js"), c:() => import("./lian_flag_c.js")};
+
+export default K => {
+  const S = K.S; let T = null, who = -1, n = 0, seen = "", me = 0, timer = 0, make = null;
+  const goal = () => K.G && K.G.streak > 0 ? {who:K.G.dealer, n:K.G.streak} : null;
+  /* 站的位置跟著這些東西走：變了就重擺一次，直接擺好、不重演 */
+  const place = () => { const P = K.bag.people && K.bag.people[who]; return [innerWidth, innerHeight, K.port, P ? P.ch : "", K.port && who === 2 && K.D && K.D.melds[2].length > 3].join(); };
+  const still = () => Math.abs(S.now.d - S.shot.d) < .01 && Math.abs(S.now.cv - S.shot.cv) < .01;      /* 鏡頭走到定位了：位置是照畫面量的，走到一半量會歪 */
+  const fit = () => { if(!K.dead && K.bag.refit) K.bag.refit(); };      /* 直拿時我自己連莊：計台牌那一排要讓出旗子的寬 */
+  const drop = () => { if(!T) return; const old = T; T = null; who = -1; seen = ""; old.kill(); old.free(); K.wake(); fit(); };
+  async function sync(calm){
+    clearTimeout(timer); const g = goal(), turn = ++me; if(!g) return drop(); if(T && who !== g.who) drop();
+    if(!K.D) return; if(!still()){ timer = K.later(200, () => sync(calm)); return; }
+    if(!make) make = (await FILE[WAY]()).default; K.live(); if(turn !== me) return;
+    const moved = T && seen !== place(), old = T; if(T && !moved && n === g.n) return;
+    who = g.who; if(!T || moved){ seen = place(); const next = await make({K, who, people:K.bag.people || {}}); K.live(); if(turn !== me) return next.kill(), next.free(); T = next; }
+    n = g.n; fit(); if(old && moved){ old.kill(); old.free(); if(who === 0) fit(); } quick.on = !!(calm || moved); try{ await T.to(n, T !== old); }finally{ quick.on = false; }
+  }
+  K.hear("restore", () => sync(true)); K.hear("deal", () => sync(false)); K.hear("dealt", () => sync(false));
+  const soon = () => { clearTimeout(timer); timer = K.later(420, () => sync(true)); }; K.hear("size seats pong:done chi:done kong:done", () => { if(T || goal()) soon(); });
+  /* 人比牌局晚到：坐下來之後頭的高度才量得準。看幾次就好 */
+  const late = i => K.later(2500, () => { if(T && seen !== place()) soon(); if(i) late(i - 1); }); late(8);
+  K.on(drop);
+};

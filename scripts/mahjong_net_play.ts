@@ -130,7 +130,7 @@ async function play(i: number) {
           if (!p.mobile) await p.hit(a.x, a.y);
           else if (rnd() < .25) { const t = (type: string, y: number) => p.page.cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: a.x, y }] }); await t("touchStart", a.y); for (let d = 12; d <= 72; d += 12) { await t("touchMove", a.y - d); await sleep(8); } await t("touchEnd", 0); }   // 往上推
           else { await p.hit(a.x, a.y); await sleep(70); await p.hit(a.x, a.y); }
-        } else { await p.press(a.word, "#act", 1500); if (a.sub) { await sleep(60); await p.press(a.sub, "#act", 1500); } sent[i] = a.n; sentAt[i] = Date.now(); }
+        } else { await p.press(a.word, "#act,.ak", 1500); if (a.sub) { await sleep(60); await p.press(a.sub, "#act,.ak", 1500); } sent[i] = a.n; sentAt[i] = Date.now(); }
       } catch (e) { if (await gone(i, a.n).catch(() => true)) break; must(false, `${p.name} 要${a.word ?? "打 " + a.name}：${(e as Error).message}`); }
       for (const t = Date.now(); Date.now() - t < 900 && !(took = await gone(i, a.n).catch(() => true)); await sleep(25));
       if (!took) { sent[i] = -1; must(false, `${p.name} ${a.word ?? "打 " + a.name}（第 ${a.n} 件）按了沒反應，第 ${k + 1} 次；${await p.eval(`(() => { const x = ${p.at.x}, y = ${p.at.y}, e = document.elementFromPoint(x, y), r = document.getElementById("act").getBoundingClientRect(); return "按在 " + [x, y].map(Math.round) + "，現在那裡是 " + (e ? e.outerHTML.slice(0, 80) : "空的") + "，選項列 " + [r.left, r.top, r.width, r.height].map(Math.round); })()`).catch(String)}`); a = await p.eval(PLAN).catch(() => null) ?? a; }
