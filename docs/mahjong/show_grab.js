@@ -23,7 +23,7 @@ export default K => {
   /* 換了位子之後整場都從新的那一邊看，房間是轉過去的：留到下一次抓位、或離開牌桌才轉回來 */
   const left = [], tidy = () => { for(const f of left.splice(0).reverse()) f(); }; let last = null; K.on(tidy);
   K.gate("grab", ({grab:g, seats}) => {
-    if(last) last.end(); tidy(); const J = last = scope(K, f => left.push(f)), t0 = performance.now(), sit = K.bag.sit; let ok; const over = new Promise(r => { ok = r; }); J.on(ok);
+    if(last) last.end(); tidy(); if(K.bag.furl) K.bag.furl(); const J = last = scope(K, f => left.push(f)), t0 = performance.now(), sit = K.bag.sit; let ok; const over = new Promise(r => { ok = r; }); J.on(ok);
     /* 保險：演太久就自己收掉，收得比外面那道（50 秒整題拆掉）乾淨 */ J.later(47000, J.end);
     (async () => {
       document.getElementById("table").classList.add("gr-off"); J.on(() => document.getElementById("table").classList.remove("gr-off"));
