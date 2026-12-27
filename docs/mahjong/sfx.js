@@ -61,6 +61,37 @@ export const sfx = {
   tick:go((o, t) => { const b = bus(o, .28); pluck(b, t, [440, 494, 587, 659, 740, 880, 988, 1175][Math.min(7, o.i || 0)], .6, .5); }),
   sum:go((o, t) => { const b = bus(o, .4); pluck(b, t, 294, .7, 1.2); pluck(b, t + .012, 440, .6, 1.2); pluck(b, t + .024, 587, .6, 1.4); }),
   draw:go((o, t) => { const b = bus(o, .32); pluck(b, t, 370, .6, .8); pluck(b, t + .16, 294, .6, 1.1); }),
-  tap:go((o, t) => { const b = bus(o, .12); tone(b, t, 1200, .02, .4); hiss(b, t, .006, 3000, 1, .4); })
+  tap:go((o, t) => { const b = bus(o, .12); tone(b, t, 1200, .02, .4); hiss(b, t, .006, 3000, 1, .4); }),
+  /* ---- 表情動作 ---- 人聲用鋸齒波過兩個共振峰，聽得出是人在出聲就好，不學真人 */
+  gasp:go((o, t) => air(bus(o, .30), t, .26, 900, 2600, .5)),
+  /* 兩隻手掌拍在桌上：桌子肚子響一聲，全桌的牌跟著跳起來再落下 */
+  bang:go((o, t) => { const b = bus(o, 1); thump(b, t, 1.5, 96); thump(b, t + .016, 1.2, 128); hiss(b, t, .05, 1500, .6, 1.1); tone(b, t, 210, .14, .4, 120); for(let i = 0; i < 22; i++) tile(b, t + .05 + Math.pow(Math.random(), 1.5) * .34, R(.10, .45), R(.8, 1.2)); }),
+  rummage:go((o, t) => { const b = bus(o, .34); for(let i = 0; i < 6; i++){ air(b, t + i * .045 + R(0, .015), .05, R(700, 1600), R(1200, 2600), R(.3, .6)); } tile(b, t + .10, .3, .9); tile(b, t + .19, .25, 1.1); }),
+  pop:go((o, t) => { const b = bus(o, .5); tone(b, t, 260, .075, .8, 1050); hiss(b, t + .012, .012, 2400, 1, .5); }),
+  whoosh:go((o, t) => air(bus(o, .34), t, .22, 500, 1900, .6)),
+  /* 泡棉互相磨：嘰 */
+  squeak:go((o, t) => { const b = bus(o, .14); say(b, t, .07, 820 * R(.95, 1.05), 1260, 1900, 3200, .9); say(b, t + .085, .06, 1180, 900, 1900, 3200, .7); }),
+  /* 劃火柴，點著 */
+  strike:go((o, t) => { const b = bus(o, .34); air(b, t, .11, 3200, 5200, .7); hiss(b, t + .10, .30, 1500, .6, .5); }),
+  /* 銅磬 */
+  bell:go((o, t) => { const b = bus(o, .26); [[1, 1.5, .5], [2.02, 1.0, .26], [2.76, .8, .22], [4.1, .45, .12], [5.43, .3, .08]].forEach(([k, d, g]) => tone(b, t, 742 * k, d, g)); hiss(b, t, .008, 4200, 1, .4); }),
+  sob:go((o, t) => { const b = bus(o, .42); [0, .30, .62, .92, 1.24].forEach((d, i) => { say(b, t + d, .24, 330 - i * 14, 225 - i * 10, 760, 1180, .8, 9); }); }),
+  sniff:go((o, t) => { const b = bus(o, .26); air(b, t, .14, 1500, 3000, .6); air(b, t + .24, .18, 1600, 3300, .5); }),
+  haha:go((o, t) => { const b = bus(o, .5); [.04, .31, .56, .79, 1.0].forEach((d, i) => { hiss(b, t + d - .02, .05, 1400, .7, .28); say(b, t + d, .17, 262 - i * 8, 196 - i * 6, 820, 1240, 1); }); }),
+  /* 吸氣是震的，吐氣是哨音 */
+  snore:go((o, t) => { const b = bus(o, .40); for(let i = 0; i < 11; i++) say(b, t + i * .032, .034, 74 + i * 2, 70, 380, 900, .35 + i * .06); air(b, t, .36, 260, 620, .5); tone(b, t + .46, 880, .24, .05, 640); }),
+  /* 額頭撞桌子：空心的 */
+  bonk:go((o, t) => { const b = bus(o, .8); tone(b, t, 330, .11, .9, 215, "triangle"); thump(b, t, 1.2, 150); for(let i = 0; i < 7; i++) tile(b, t + .04 + R(0, .16), R(.08, .25), R(.9, 1.2)); }),
+  mwah:go((o, t) => { const b = bus(o, .46); say(b, t, .12, 240, 300, 320, 900, .5); tone(b, t + .12, 620, .05, .6, 1700); hiss(b, t + .125, .03, 2600, 1.2, .7); say(b, t + .15, .2, 330, 230, 760, 1200, .5); }),
+  /* 一張一張往外撥 */
+  cash:go((o, t) => { const b = bus(o, .22); for(let i = 0; i < 11; i++){ const x = t + i * .15; air(b, x, .05, 2200, 4600, .6); hiss(b, x + .05, .02, 5200, .8, .5); hiss(b, x + .085, .014, 3600, 1, .3); } })
 };
+/* 一口氣：從小到大再收，f1 掃到 f2 */
+function air(dst, t, dur, f1, f2, g){ const s = ac.createBufferSource(); s.buffer = noise; const f = ac.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.1; f.frequency.setValueAtTime(f1, t); f.frequency.exponentialRampToValueAtTime(f2, t + dur); const e = ac.createGain(); e.gain.setValueAtTime(.0004, t); e.gain.exponentialRampToValueAtTime(g, t + dur * .7); e.gain.exponentialRampToValueAtTime(.0004, t + dur); s.connect(f); f.connect(e); e.connect(dst); s.start(t, Math.random() * .5, dur + .02); }
+/* 出一聲：音高 f1 滑到 f2，嘴形是 a、b 兩個共振峰；wob＝抖（哭） */
+function say(dst, t, dur, f1, f2, a, b, g, wob){
+  const s = ac.createOscillator(), e = ac.createGain(); s.type = "sawtooth"; s.frequency.setValueAtTime(f1, t); s.frequency.exponentialRampToValueAtTime(f2, t + dur); e.gain.setValueAtTime(.0004, t); e.gain.exponentialRampToValueAtTime(g, t + Math.min(.03, dur * .3)); e.gain.exponentialRampToValueAtTime(.0006, t + dur);
+  if(wob){ const w = ac.createOscillator(), d = ac.createGain(); w.frequency.value = wob; d.gain.value = f1 * .05; w.connect(d); d.connect(s.frequency); w.start(t); w.stop(t + dur + .02); }
+  for(const [f, q, k] of [[a, 5, 1], [b, 7, .7], [2700, 6, .22]]){ const p = ac.createBiquadFilter(); p.type = "bandpass"; p.frequency.value = f; p.Q.value = q; const m = ac.createGain(); m.gain.value = k; s.connect(p); p.connect(m); m.connect(e); } e.connect(dst); s.start(t); s.stop(t + dur + .02);
+}
 function hum(dst, t, dur, g){ const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(110, t); f.frequency.linearRampToValueAtTime(260, t + dur * .6); f.frequency.linearRampToValueAtTime(140, t + dur); const e = ac.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(g * 2.2, t + dur * .25); e.gain.linearRampToValueAtTime(.0001, t + dur); s.connect(f); f.connect(e); e.connect(dst); s.start(t); s.stop(t + dur + .02); tone(dst, t, 58, dur, g * .5, 74); }

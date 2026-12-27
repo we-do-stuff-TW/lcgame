@@ -27,7 +27,7 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
     pid:null, code:null, room:null, mine:null,
     lost:false,                   /* 連不上：連著兩趟沒回話 */
     chat:[],                      /* {id, pid, name, body, mine, state:"sent"|"sending"|"fail"|"retry", seq} */
-    /* "room" 桌子變了／"hand" 我那份變了／"out" 我不在這桌了／"user" 登入登出／"link" 通不通／"chat" 有新話／"signin" 要去登入 */
+    /* "room" 桌子變了／"hand" 我那份變了／"out" 我不在這桌了／"user" 登入登出／"link" 通不通／"chat" 有新話／"emote" 有人做動作／"signin" 要去登入 */
     on(k, f){ (ears[k] = ears[k] || []).push(f); },
   };
 
@@ -131,7 +131,7 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   }
 
   /* ---- 推播 ---- */
-  let chan = null, talk = null, rt = "", deafAt = 0, beat = 0;
+  let chan = null, talk = null, talking = false, rt = "", deafAt = 0, beat = 0;
   function subscribe(){
     const code = N.code; unsubscribe(); deafAt = Date.now(); rt = "";
     /* ⚠️ 預設的 SUBSCRIBED 只代表頻道開了，資料庫那半還沒開始流：剛坐下那一兩秒開打，第一則就漏掉，要等十秒的心跳才補上。
@@ -143,9 +143,10 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
       .subscribe(st => { if(chan !== ch) return; rt = st; if(st === "SUBSCRIBED"){ again(); setTimeout(() => { if(chan === ch) again(); }, 2000); } else if(!deafAt) deafAt = Date.now(); if(st === "SUBSCRIBED") deafAt = 0; });
     /* 聊天自己一條：它訂不上，不准連累牌局 */
     const tk = talk = sb.channel(db + "-chat-" + code, WAIT);
-    tk.on("postgres_changes", {event:"INSERT", schema:"public", table:db + "_chat", filter:f}, p => { if(talk === tk && p && p.new) hear([p.new]); }).subscribe(st => { if(talk === tk && st === "SUBSCRIBED") N.chatFetch(); });
+    tk.on("postgres_changes", {event:"INSERT", schema:"public", table:db + "_chat", filter:f}, p => { if(talk === tk && p && p.new) hear([p.new]); })
+      .on("broadcast", {event:"emote"}, p => { if(talk === tk) feel(p && p.payload); }).subscribe(st => { if(talk !== tk) return; talking = st === "SUBSCRIBED"; if(talking) N.chatFetch(); });
   }
-  function unsubscribe(){ for(const c of [chan, talk]) if(c) try{ sb.removeChannel(c); }catch(e){ /* 已經斷了 */ } chan = talk = null; }
+  function unsubscribe(){ for(const c of [chan, talk]) if(c) try{ sb.removeChannel(c); }catch(e){ /* 已經斷了 */ } chan = talk = null; talking = false; }
   /* 心跳：我還在（30 秒沒消息，位子由電腦代打）。打牌中用 tick：順便替整桌看時間，專門敲的那個人不在了也有人敲 */
   const pulse = setInterval(() => {
     if(!N.code) return; const t = Date.now(), deaf = rt !== "SUBSCRIBED";
@@ -183,6 +184,16 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   N.around = () => { const me = Math.max(0, N.seat()), S = N.room.seats; return S.map((_, r) => S[(me + r) % S.length]); };
   /* 線上的真人照座位排，第一個負責敲 tick */
   N.rank = () => N.room ? N.room.seats.filter(s => N.live(s)).findIndex(s => s.pid === N.pid) : -1;
+
+  /* ================= 表情動作 =================
+     拍桌、比中指：在聊天那條頻道丟一則廣播，不進資料庫，掉了就算了。沒接上就不送（supabase-js 會改走另一條路，還在主控台抱怨）。
+     ⚠️ 伺服器不看廣播的內容，知道房號的誰都能丟。所以只認「這桌別的真人」、短的英文名字（表上有沒有是 show_emote.js 的事），同一個人不能洗 */
+  const felt = {};
+  N.emote = name => { if(talk && talking && N.seat() >= 0) talk.send({type:"broadcast", event:"emote", payload:{pid:N.pid, name}}); };
+  function feel(p){
+    if(!p || typeof p.name !== "string" || !/^[a-z]{1,12}$/.test(p.name) || p.pid === N.pid || !N.room || !N.room.seats.some(s => s.kind === "human" && s.pid === p.pid)) return;
+    const t = Date.now(), l = felt[p.pid] = (felt[p.pid] || []).filter(x => t - x < 10000); if(l.length > 7 || t - l[l.length - 1] < 900) return; l.push(t); tell("emote", {pid:p.pid, name:p.name});
+  }
 
   /* ================= 聊天 =================
      自己走一條路，不排進上面那條隊伍：一句話卡住不能連累出牌。規矩同 11 的聊天室 */

@@ -1,0 +1,36 @@
+/* 表情動作的入口與那一排。位置由 emote_bar.js 算，這裡只管長相。
+   a 煙玻璃：跟聊天鈕同一種底。b 毛筆：跟吃碰槓胡同一家，沒有底，筆畫後面一道漆墨 */
+.em-go{position:fixed;z-index:18;display:grid;place-items:center;width:48px;height:48px;color:var(--ink);touch-action:manipulation;transition:scale .18s var(--e-out),opacity .3s,background-color .18s}
+.em-go:active,.em-row button:active{scale:.94;transition-duration:.07s}
+.em-go.cool{opacity:.42}
+.em-row{position:fixed;z-index:19;display:grid;grid-template-columns:repeat(var(--c),var(--cw));grid-auto-rows:var(--ch);touch-action:manipulation;animation:em .22s var(--e-out)}
+.em-row button{display:grid;justify-items:center;align-content:center;gap:1px;border-radius:12px;transition:scale .18s var(--e-out),background-color .18s}
+.em-row span{font-size:12px;line-height:16px;letter-spacing:.04em}
+@keyframes em{from{opacity:0;transform:scale(.94)}}
+.em-go:focus-visible,.em-row button:focus-visible{outline-offset:-3px}
+
+.em-go.em-glass{border-radius:99px;background:var(--smoke)}
+.em-go.em-glass svg{width:24px;height:24px}
+.em-row.em-glass{border-radius:18px;background:oklch(.17 .008 90 / .88)}
+.em-row.em-glass svg{width:26px;height:26px}
+@media (hover:hover){.em-go.em-glass:hover{background:oklch(.27 .01 90/.86)}.em-row.em-glass button:hover{background:oklch(.98 .012 92/.09)}}
+
+.em-ink{color:#fff8e6}
+.em-ink path{fill:currentColor;stroke:#0d0b08;stroke-width:1.7;stroke-opacity:.72;stroke-linejoin:round;paint-order:stroke}
+.em-ink svg{overflow:visible}
+.em-ink .w{position:absolute;z-index:-1;color:#0d0b08}
+.em-ink .w path{stroke:none}
+.em-go.em-ink,.em-row.em-ink button{isolation:isolate}
+.em-go.em-ink svg{width:42px;height:42px}
+.em-go.em-ink .w{left:-3px;bottom:3px;width:54px;height:25px}
+.em-row.em-ink button{position:relative}
+.em-row.em-ink svg{width:35px;height:35px;margin-bottom:-1px;filter:drop-shadow(0 1px 2px rgb(0 0 0/.6))}
+.em-row.em-ink .w{left:50%;bottom:0;width:58px;height:24px;margin:0 0 0 -29px;filter:none}
+
+@media (max-height:520px){.em-go{width:44px;height:44px}}
+/* 直拿：手牌下面那一條，聊天字幕、聽牌表讓出這顆的寬。選吃碰胡的時候那幾個字站在這裡，先不見 */
+@media (max-aspect-ratio:51/50) and (min-height:521px){body:has(.em-go:not([hidden])){--chat:calc(max(66px,var(--em,0px)) + var(--sar))}body:has(.ak) .em-go{visibility:hidden}}
+/* 那一排站到右下角的時候，那裡的兩顆先收起來 */
+body:has(.em-row.swap:not([hidden])) :is(.em-go,.talk){visibility:hidden}
+/* 結算頁自己有自己的事 */
+body:has(.res:not([hidden])) :is(.em-go,.em-row){display:none}

@@ -10,6 +10,7 @@ export const SHOWS = [
   {name:"turn", at:"table", load:() => import("./show_turn.js")},      /* 換我出牌 */
   {name:"call", at:"table", load:() => import("./show_call.js")},      /* 喊牌 */
   {name:"win", at:"table", load:() => import("./show_win.js")},        /* 結算列四家的牌 */
+  {name:"emote", at:"table", load:() => import("./show_emote.js")},    /* 表情動作：拍桌、比中指 */
   {name:"room", at:"room", load:() => import("./show_room.js")},       /* 房間選角色 */
   {name:"start", at:"start", load:() => import("./show_start.js")},    /* 一個人打的開場選角色 */
 ];
