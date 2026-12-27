@@ -436,8 +436,9 @@ function insertDrawn(r){
 }
 /* 兩張蓋著的牌對調編號：連位置、還沒走完的路、亮不亮一起換，畫面上看不出來。
    連線時別人的牌本來就不知道是哪一張，先隨便擺；翻開來那一刻才把真的那張換到那個位置（veil.js uncover） */
+let onSwap = null; export const setOnSwap = f => { onSwap = f; };      /* 有人記著哪張牌在哪（手上拿著的）：編號換了要跟著換 */
 export function swap(a, b){
-  if(a === b) return; swapIds(D, a, b); const x = T(a), y = T(b);
+  if(a === b) return; swapIds(D, a, b); if(onSwap) onSwap(a, b); const x = T(a), y = T(b);
   for(const k of ["p", "q", "s", "seg", "goal", "lift", "want", "lv", "glow", "wglow", "dim", "wdim"]){ const v = x[k]; x[k] = y[k]; y[k] = v; }
   S.moved.add(x); S.moved.add(y); wake();
 }

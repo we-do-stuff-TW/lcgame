@@ -17,7 +17,7 @@
      ask({own, o, until, total})  輪到我選：own 出牌還是要不要吃碰；o 引擎給的選項；until 倒數到什麼時候　　answer({a}) 選了，或不用選了
      settle({…})  結算頁畫好、剛露出來　　settled() 結算頁關了　　final({box, btn}) 整場的結果
      seats([{r, ch, name, kind, away}…])  誰坐哪裡、叫什麼、誰斷線　　size() 視窗變了、牌桌重擺好了
-     names()      角色的名字載到了
+     names()      角色的名字載到了　　swap({a, b})  兩張蓋著的牌對調編號（連線時翻開別家的牌才有）：自己記著編號的要跟著換
    ============================================================ */
 import * as THREE from "three";
 import { GLYPH } from "./glyphs.js";
@@ -55,7 +55,7 @@ export function createShow({game, list, only}){
   const spin = () => { if(!raf){ last = 0; raf = requestAnimationFrame(loop); } };
   /* 牌桌一格裡先走牌、馬上就畫，K.tick 排在後面。要在「這一格畫出來之前」改東西（牌跟著手走）的掛 K.draw */
   TB.setOnDraw(t => { for(const k of kits.slice()) for(const f of [...k.draws]) safe(k, f, t); });
-  TB.setShot(h => H.ask("shot", h)); TB.setOnFit(() => H.emit("size"));
+  TB.setShot(h => H.ask("shot", h)); TB.setOnFit(() => H.emit("size")); if(TB.setOnSwap) TB.setOnSwap((a, b) => H.emit("swap", {a, b}));
 
   /* ---- 聲音 ---- 牌桌叫 sfx 的時候先問模組要不要接手。一支聲音只包一次，模組來來去去不動到原本那支 */
   const ears = {}, wrap = n => {
