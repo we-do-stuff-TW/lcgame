@@ -77,7 +77,7 @@ export function table(K){
   K.bag.sit = {
     /* 還有幾位在路上 */ missing:() => cast().filter(r => !P[r] && tries[r] === 0).length,
     /* got(r, {g, a, ch})：坐在 r 的那位到了；已經在的馬上叫。me＝還有誰的模型先別丟（我自己那一位） */
-    lend(got, me){ out = {got, me:[me], top:{}, key:"", now:false, late:null, done:false, who:[0, 1, 2, 3]}; for(const r of [1, 2, 3]){ delete live[r]; if(P[r]){ P[r].a.relax(); got(r, P[r]); } } settle(); },
+    lend(got, me){ out = {got, me:[me], top:{}, key:"", now:false, late:null, done:false, who:[0, 1, 2, 3]}; for(const r of [1, 2, 3]){ delete live[r]; if(P[r]){ P[r].a.beat = undefined; /* 桌邊三個人的呼吸是這裡一起數拍子的，借出去就讓他自己數，不然會停在半口氣 */ P[r].a.relax(); got(r, P[r]); } } settle(); },
     /* 換好位子之後的樣子先算出來：who[r]＝坐在 r 的是原本坐哪裡的。擺上去量好鏡頭，再把人放回現在的地方 */
     sit(who){
       if(!out || out.done || K.dead) return; out.done = true; out.who = who; const p0 = Object.assign({}, P), w0 = Object.assign({}, want), t0 = Object.assign({}, tries);
