@@ -117,7 +117,7 @@ export function watch(K, live){
       /* 碰：三張先聚到手掌下面的半空、一起拍下去、再推到右手邊的定位。拍在哪裡挑手搆得到的地方 */
       gather(ids){
         const d = right().clone(), to = ids.map(id => K.tile(id).goal), m = ids[1] === undefined ? 0 : 1; let k = 1.5, at_, best = 9; for(let i = 1.5; i < 7.6; i += .5){ const p = arr(loc(c.copy(to[m].p).addScaledVector(d, -i), c)), x = T.reach("Right", T.palm("Right", p, {p:12, w:6})), y = x.miss * 5 + x.b.lean * .012 + i * .05; if(y < best){ best = y; k = i; at_ = p; } }
-        const near = to.map((g, i) => ({p:g.p.clone().addScaledVector(d, -k + (i < 3 ? (i - 1) * -.1 : 0)), q:g.q.clone(), s:1})), hit = Math.max(260, T.ms(538 - 170)); let dead = false;
+        const near = to.map((g, i) => ({p:g.p.clone().addScaledVector(d, -k + (i < 3 ? (i - 1) * -.1 : 0)), q:g.q.clone(), s:1})), far = Math.max(...near.map((g, i) => vis(ids[i]).p.distanceTo(g.p))), hit = Math.max(260, T.ms(538 - 170), 75 + far * 10.5); /* 打得快也要等最遠那張飛到：被碰的那張可能在對面，不到兩百毫秒飛過半張桌子，一格會跳四張牌寬。10.5＝一格最多走三張寬 */ let dead = false;
         return {at:at_, to:arr(loc(to[m].p, c)), hit, lift(ms){ ids.forEach((id, i) => { go(id, ms - i * 12, {delay:i * 12, arc:.9, ease:"io", to:{p:near[i].p.clone().add(V(0, 1.15, 0)), q:near[i].q.clone().multiply(q.setFromAxisAngle(b.set(1, 0, 0), -.35)), s:1}}).own = rig; }); }, slam(ms){ ids.forEach((id, i) => go(id, ms, {to:near[i], ease:"in"})); }, push(ms){ dead = true; ids.forEach(id => go(id, ms, {ease:"out"})); }, done(){ if(!dead){ dead = true; ids.forEach(id => back(id, 110)); } }};
       }
     };
