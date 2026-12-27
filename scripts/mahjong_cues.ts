@@ -57,7 +57,22 @@ async function one(name: string, o: Any, seed: number, q: string, want = 3) {
   } catch (e) { ok(false, `${name}：${e}`); if (OUT) await p.shot(`${OUT}/${name}-fail.png`).catch(() => {}); }
   ok(!p.logs.some((l) => /^(例外|error|載不到)/.test(l)), `${name}：主控台零錯誤` + (p.logs.length ? "：" + [...new Set(p.logs)].join(" | ").slice(0, 400) : "")); await p.close();
 }
+/** 連莊的旗子：不管怎麼變過來的，最後都要跟「直接掛連 n」一模一樣（幾塊布、每塊上面畫什麼） */
+const HANG = `(() => { const c = [], h = new Map(); MJ.TB.debug().S.scene.traverse(o => { if(o.name === "lian") o.traverseVisible(m => { if(!m.isMesh) return; const i = m.material.map && m.material.map.image; if(i && !h.has(i)){ const d = i.getContext("2d").getImageData(0, 0, i.width, i.height).data; let a = 7; for(let k = 0; k < d.length; k += 97) a = a * 31 + d[k] | 0; h.set(i, a); } c.push(m.geometry.attributes.position.count + ":" + (i ? h.get(i) : "")); }); }); return c.sort().join(" "); })()`;
+const same = async (p: Page) => { let a = "", n = 0; for (let i = 0; i < 120 && n < 5; i++) { const b = await p.eval<string>(HANG); n = b === a ? n + 1 : 0; a = b; await sleep(200); } return a; };
+async function lian(name: string, o: Any) {
+  const p = await Page.start(o); await p.go("/mahjong/?seed=11" + (PPL ? "&ppl=/__ppl/" : "")); await p.until("MJ.G&&MJ.TB.debug().S", "開局", 60000); await p.until("MJ.mine", "輪到我", 60000); await sleep(1500);
+  const fresh = async (n: number) => { await p.eval("MJ.G.streak=0;MJ.SHOW.emit('restore',MJ.G)"); await sleep(400); await p.eval(`MJ.G.streak=${n};MJ.SHOW.emit('restore',MJ.G)`); await sleep(1200); return await same(p); };
+  for (const who of [2, 0]) {
+    await p.eval(`MJ.G.dealer=${who}`); const two = await fresh(2), four = await fresh(4), eleven = await fresh(11);
+    ok(two && four && eleven && new Set([two, four, eleven]).size === 3, `${name}：座位 ${who} 連二、連四、連十一掛出來不一樣`);
+    await fresh(4); await p.eval("MJ.G.streak=2;MJ.SHOW.emit('restore',MJ.G)"); await sleep(1200); ok(await same(p) === two, `${name}：座位 ${who} 連四變連二（斷線時莊輪了一圈又回到他），跟直接掛連二一樣`);
+    await fresh(1); for (const n of [2, 3, 5, 11]) { await p.eval(`MJ.G.streak=${n};MJ.SHOW.emit('deal',MJ.G)`); await sleep(90); } await sleep(1200); ok(await same(p) === eleven, `${name}：座位 ${who} 連著跳好幾次，最後跟直接掛連十一一樣`);
+  }
+  ok(!p.logs.some((l) => /^(例外|error|載不到)/.test(l)), `${name}旗子：主控台零錯誤`); await p.close();
+}
 if (OUT) await Deno.mkdir(OUT, { recursive: true });
 const jobs: [string, Any, number, string][] = [["電腦", { w: 1440, h: 900 }, 11, "seed=11"], ["直拿", { w: 393, h: 852, dpr: 2, mobile: true }, 12, "seed=12"], ["橫拿", { w: 844, h: 390, dpr: 2, mobile: true }, 13, "seed=13"]];
-await Promise.all(jobs.map(([n, o, s, q]) => PPL ? one(n + "有人", o, s + 20, `ppl=/__ppl/&seed=${s + 20}`) : one(n, o, s, q)));
+if (!Deno.env.get("ONLY") || Deno.env.get("ONLY") === "lian") for (const j of [0, 1]) await lian(jobs[j][0], jobs[j][1]);
+if (Deno.env.get("ONLY") !== "lian") await Promise.all(jobs.map(([n, o, s, q]) => PPL ? one(n + "有人", o, s + 20, `ppl=/__ppl/&seed=${s + 20}`) : one(n, o, s, q)));
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);
