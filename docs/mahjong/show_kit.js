@@ -31,6 +31,7 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 const all = Object.assign({}, GLYPH, GLYPH2);
 export const glyphPath = ch => all[ch][0];
 export const glyph = (ch, w) => `<svg viewBox="-520 -520 1040 1040" stroke-width="${w || 26}" stroke-linejoin="round" aria-hidden="true"><path d="${all[ch][0]}"/></svg>`;
+const LATE = ["seats", "menu", "restore", "draw", "ask"];      /* 半路掛上來要補的，照這個順序（Kit 的 late） */
 /* 已經拆掉的模組，等到一半的程式醒過來還想加東西：丟這個讓它停手。不是錯誤，不報 */
 export class Gone extends Error {}
 
@@ -117,11 +118,14 @@ export function createShow({game, list, only}){
     /* 聽事件。types 空格分開好幾個；"*"＝全部。f(內容, 哪一種)。掛上時已經成立的（牌在打、正在等我選）馬上補叫一次 */
     hear(types, f){
       this.live(); const L = types.split(" "); for(const t of L) (this.ears[t] = this.ears[t] || []).push(f);
-      for(const t of ["seats", "menu", "restore", "ask"]) if(L.includes(t) || L.includes("*")) queueMicrotask(() => { if(this.dead) return; const v = game.now(t); if(v) safe(this, f, v, t); });
-      return () => { for(const t of L) if(this.ears[t]) this.ears[t] = this.ears[t].filter(x => x !== f); };
+      let on = true; for(const t of LATE) if(t !== "draw" && (L.includes(t) || L.includes("*"))) this.late(t, () => { const v = on && game.now(t); if(v) safe(this, f, v, t); });
+      return () => { on = false; for(const t of L) if(this.ears[t]) this.ears[t] = this.ears[t].filter(x => x !== f); };
     }
+    /* 檔案比牌局晚到（慢網路、重新整理）：錯過的補講一次。要等這一題登記完，再照牌局真的發生的順序講：誰坐哪裡 → 整桌擺好了 → 它接手的那幾塊畫一次 → 正在等我選。
+       ⚠️ 以前是照登記的順序各講各的：先聽到「等我選」亮了燈、畫了字，才聽到「整桌擺好了」又收掉，「碰／過」整排不見，只能等時間到 */
+    late(t, f){ if(!this.owe){ this.owe = []; queueMicrotask(() => { const L = this.owe; this.owe = null; for(const w of LATE) for(const [k, g] of L) if(k === w && !this.dead) g(); }); } this.owe.push([t, f]); }
     /* 蓋掉某一塊的畫法。f 回 true（或要的值）＝我畫了；回空的＝這次不管，照原本的。有哪幾塊見 接口 */
-    over(slot, f){ this.live(); this.slots[slot] = f; if(slot === "shot") TB.reframe(500); else if(game.redraw) game.redraw(slot); return () => { if(this.slots[slot] !== f) return; delete this.slots[slot]; if(slot === "shot") TB.reframe(500); else if(game.redraw) game.redraw(slot); }; }
+    over(slot, f){ this.live(); this.slots[slot] = f; if(slot === "shot") TB.reframe(500); else this.late("draw", () => { if(this.slots[slot] === f && game.redraw) game.redraw(slot); }); return () => { if(this.slots[slot] !== f) return; delete this.slots[slot]; if(slot === "shot") TB.reframe(500); else if(game.redraw) game.redraw(slot); }; }
     /* 讓牌局等我一下：f(ctx) 回 Promise。⚠️ 要在第一個 await 之前掛好，不然那一次就不等 */
     gate(name, f){ this.live(); this.gates[name] = f; return () => { delete this.gates[name]; }; }
     sfx(n, f){ this.live(); const L = wrap(n), x = {k:this, f}; L.push(x); return this.own(() => { const i = L.indexOf(x); if(i >= 0) L.splice(i, 1); }); }
