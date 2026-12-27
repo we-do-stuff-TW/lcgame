@@ -33,6 +33,8 @@ export default K => {
     /* 只用一隻手的動作：左右兩家朝著牌桌坐、臉轉過來看你，用離你遠的那隻往桌子上面伸：靠你這隻會擋在自己臉前面；直拿的左右兩家用靠畫面中間那隻，伸到外面會壓到名牌、跑出畫面；自己也是。對家橫的時候名牌在畫面左邊，用右邊那隻 */
     const l = A.base.look, side = !r ? me.x > 0 ? -1 : 1 : K.port && r !== 2 ? r - 2 : r === 2 && !K.port ? 1 : Math.abs(l) > 14 ? -Math.sign(l) : -A.me.side;
     const F = {low, side, mute:false, last:null,
+      /* 自己：臉上那一點有沒有蓋到自己的牌面。牌頂那一條綠邊可以碰到；在牌後面的（沒有比胸口前面）被牌擋住，不算 */
+      over:p => p.z > FRONT && p.y - low - me.tan * (p.z - FRONT) < me.brim - .08,
       /* 手放在 a 的時候，要怎麼轉手背才正對著看的人（給 hand 的 p、w、r）。鏡頭在每一家的方向都不一樣，電腦、直拿、自己冒出來的那一位也不一樣，寫死一個角度只有一家看得懂 */
       show(h, a){ const c = A.root.worldToLocal(S.camera.position.clone()).sub(V(...a)), sg = h === "L" ? 1 : -1; return {p:-90 - Math.atan2(c.y, Math.hypot(c.x, c.z)) / deg, w:sg * (A.yaw(h === "L" ? "Left" : "Right", a[0], a[2]) - Math.atan2(c.x, c.z)) / deg, r:180}; },
       sound(k, g){ if(F.mute){ F.last = [k, g]; return; } const f = K.SND.sfx[k]; if(f) f({pan:PAN[r], far:FAR[r], gain:g}); },
@@ -51,11 +53,11 @@ export default K => {
   };
 
   /* ---- 做 ---- */
-  /* 系統開了減少動態：直接擺出最看得懂的那一格，停一下就收。只留一聲 */
+  /* 系統開了減少動態：直接擺出最看得懂的那一格，停一下就收。只留一聲。上一個還沒收就做下一個的話，上一個由這裡收，它自己醒來時不准動到新的 */
   const freeze = (r, A, name) => {
-    const F = A.fx, n = ACTS[name](A, {}).still; F.mute = true; A.go(name, {}); for(let t = 0; t < n; t += 20){ A.tick(20); X.step(20); } F.mute = false; if(F.last) F.sound(...F.last);
+    X.drop(r); loose(A); const F = A.fx, n = ACTS[name](A, {}).still; F.mute = true; A.go(name, {}); for(let t = 0; t < n; t += 20){ A.tick(20); X.step(20); } F.mute = false; if(F.last) F.sound(...F.last);
     const c = Object.assign({}, A.cur), still = {q:1, T:1500, b:{}, L:{}, R:{}}; for(const k in c){ const h = /^[lr][xyzopwrctkhf]$/.test(k) ? k[0] === "l" ? still.L : still.R : null; (h || still.b)[h ? k[1] : k] = [1, 1500].map(t => [t, h ? c[k] : c[k] - A.base[k]]); } A.set(c);
-    return A.play("still", still).then(cut => { X.drop(); loose(A); if(!cut) A.set(A.base); return cut; });
+    return A.play("still", still).then(cut => { if(A.fx === F){ X.drop(r); loose(A); } if(!cut) A.set(A.base); return cut; });
   };
   /* 手指和手的大小還給原本的動作：做完、被打斷、減少動態的定格，都要走這裡 */
   const loose = A => { const ms = reduced ? 0 : 160; if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, ms); A.fingers.swell(s, 1, ms); } };
@@ -78,9 +80,10 @@ export default K => {
       g.position.copy(V(0, low, FRONT).multiplyScalar(-k).applyQuaternion(g.quaternion)).add(V(x, L.y - .05 * Math.tan(th), L.z - .05)); g.updateMatrixWorld(true);
       a.rebase(Object.assign({}, H, {ly:low + .16, ry:low + .16}, i ? facing(g, a, S.camera) : {})); const c = on(a, {}, a.chin); low = Math.min(.66, c.y - s * (c.z - FRONT) - .04);
     }
-    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.at = g.position.clone(); me.drop = V(0, -(a.headTop() - low + .5) * k, -.12); me.x = x;
-    /* 牌口：背面那一邊開在看得到的地方，靠我這邊藏在牌後面 */
-    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .10) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = (z1 - z0) / U; me.hole.scale.x = 1.7 * k / U;
+    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.tan = s; { const h = .84 * S.hs * U / k, v = V(0, h * Math.sin(S.al), h * Math.cos(S.al)).applyQuaternion(q1.copy(g.quaternion).invert()); me.brim = v.y - s * v.z; }      /* brim＝牌頂那一條綠邊有多寬 */ me.at = g.position.clone(); me.lip = V(x, L.y - .05 * Math.tan(th), L.z - .05); me.k = k; me.x = x;
+    me.least = K.port ? .02 : .5; me.drop = K.port ? 0 : (a.headTop() - low + .5) * k;
+    /* 牌口（直拿不沉下去，不用）：背面那一邊開在看得到的地方，靠我這邊藏在牌後面。寬只比腰寬一點：再寬兩旁就露出一塊黑的方塊 */
+    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .03) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = K.port ? 0 : (z1 - z0) / U; me.hole.scale.x = 1.2 * k / U;
   }
   /* 挑一個不擋東西的地方：不准蓋到吃碰的字和名牌；自己攤出來的牌、打出去的牌能避就避 */
   const rects = () => [...document.querySelectorAll(".ak button,.ak-t,.pk .t,.seat,.ta-l,.talk button,.em-go")].map(n => n.getBoundingClientRect()).filter(q => q.width);
@@ -92,10 +95,12 @@ export default K => {
     for(const [t, arm] of wide ? [[1, 1], [.74, 1], [1, 0]] : [[1, 0], [.74, 0]]){ tight = t; let best = null, most = 1e9; (K.port ? [-1.7, 1.7, -1, 1, 0, -2.3, 2.3] : [-2.6, 2.6, -2.1, 2.1, -3.1, 3.1, -1.6, 1.6, 0, -3.4, 3.4]).forEach((x, i) => { const c = i * .4 + near(own, x, .95) * 1.5 + near(riv, x, .8) * .6; if(c < most && !covers(x, x > 0 ? -arm : arm)){ most = c; best = x; } }); if(best !== null) return best; } return null;
   };
 
-  /* ---- 自己的進出 ---- */
+  /* ---- 自己的進出 ---- 腰定在牌的上緣，人從那裡長出來、縮回去。電腦、橫拿的鏡頭斜斜看：邊縮邊沉到牌後面，縮一半是因為整個人沉下去會從桌子下緣露出來。
+     直拿的鏡頭幾乎從正上方看，往上升本來就只是變大；手牌跟牌牆中間又只有一條縫，整顆頭沉下去會被桌面、牌牆切成一塊一塊，所以只縮不沉 */
+  const rise = () => { const {g} = me, s = me.least + (1 - me.least) * up, k = me.k * s; g.scale.setScalar(k); g.position.set(0, -me.low, -FRONT).multiplyScalar(k).applyQuaternion(g.quaternion).add(me.lip); if(me.drop){ g.position.y -= me.drop * s * (1 - up); g.position.z -= .12 * (1 - up); } };
   function mine(name){
     const t = performance.now(); if(!me || t - last < COOL) return false; last = t; if(K.net) K.MJ.NET.emote(name); K.SND.unlock();
-    const turn = ++run; if(!high && up < .02){ spot = place(name === "finger"); if(spot === null){ others(0); return true; } stand(spot); } high = true; me.g.position.copy(me.at).addScaledVector(me.drop, 1 - up); me.g.visible = me.hole.visible = true; go(); others(0);
+    const turn = ++run; if(!high && up < .02){ spot = place(name === "finger"); if(spot === null){ others(0); return true; } stand(spot); } high = true; rise(); me.g.visible = me.hole.visible = true; go(); others(0);
     play(0, me.a, name, me.low).then(() => { if(turn === run) sink(); }); return true;
   }
   const sink = fast => { if(!high) return; run++; high = false; if(me.a.acting) me.a.relax(); if(fast) vel = Math.min(vel, -3); go(); };
@@ -104,7 +109,7 @@ export default K => {
     const d = dt * 1000; let busy = false;
     if(me && (high || up > .001 || me.g.visible)){
       busy = true; if(reduced){ up = high ? 1 : -1; vel = 0; } const om = high ? 15 : 19, to = high ? 1 : -.04, h = d / 1000, E = Math.exp(-om * h), z = up - to, k = vel + om * z; up = to + (z + k * h) * E; vel = (vel - om * k * h) * E; if(!high && up < 0){ up = 0; vel = 0; me.g.visible = me.hole.visible = false; me.a.set(me.a.base); }
-      me.g.position.copy(me.at).addScaledVector(me.drop, 1 - up); me.hole.scale.y = Math.max(.001, me.hole.userData.d * Math.min(1, up * 3.2)); me.a.tick(d);
+      rise(); me.hole.scale.y = Math.max(.001, me.hole.userData.d * Math.min(1, up * 3.2)); me.a.tick(d);
     }
     if(X.any()){ busy = true; if(!reduced) X.step(d); }      /* 人先動、道具再跟：倒過來會慢一格，手跟泡棉手分開 */
     if(!busy){ off(); off = null; return false; }
@@ -133,7 +138,7 @@ export default K => {
   const ui = bar(K, {list:EMOTES, cool:COOL, go:name => act(0, name)});
   const set = on_ => { over = !on_; ui.set(on_ && !!me); if(over){ sink(true); } };
   K.hear("seats", () => { const ch = K.seat(0).ch || ""; if(ch === want) return; want = ch; come(ch); });
-  K.hear("restore", () => set(K.G && K.G.phase !== "over")); K.hear("turn", () => { if(over && K.G.phase !== "over") set(true); }); K.hear("deal over settle final", () => set(false));
+  K.hear("restore", () => set(K.G && K.G.phase !== "over")); K.hear("turn", () => { if(over && K.G.phase !== "over") set(true); }); K.hear("deal take sort over settle final", () => set(false));      /* take sort：發牌發到一半才掛上來（重新整理）會先收到 restore，那時手牌還在排 */
   /* 直接換到別的牌面、視窗變了：站的地方不對了，先下去 */
   K.hear("size restore", () => sink(true));
   /* 吃碰的字出來、自己攤牌：站的地方會擋到就讓開 */

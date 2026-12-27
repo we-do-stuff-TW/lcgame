@@ -24,12 +24,20 @@
 .em-go.em-ink svg{width:42px;height:42px}
 .em-go.em-ink .w{left:-3px;bottom:3px;width:54px;height:25px}
 .em-row.em-ink button{position:relative}
-.em-row.em-ink svg{width:35px;height:35px;margin-bottom:-1px;filter:drop-shadow(0 1px 2px rgb(0 0 0/.6))}
+/* 列矮的時候圖跟著小，不疊到上一列的名字 */
+.em-row.em-ink svg{width:min(35px,calc(var(--ch) - 17px));height:min(35px,calc(var(--ch) - 17px));margin-bottom:-1px;filter:drop-shadow(0 1px 2px rgb(0 0 0/.6))}
 .em-row.em-ink .w{left:50%;bottom:0;width:58px;height:24px;margin:0 0 0 -29px;filter:none}
 
 @media (max-height:520px){.em-go{width:44px;height:44px}}
-/* 直拿：手牌下面那一條，聊天字幕、聽牌表讓出這顆的寬。選吃碰胡的時候那幾個字站在這裡，先不見 */
-@media (max-aspect-ratio:51/50) and (min-height:521px){body:has(.em-go:not([hidden])){--chat:calc(max(66px,var(--em,0px)) + var(--sar))}body:has(.ak) .em-go{visibility:hidden}}
+/* 直拿：手牌下面那一條，聽牌表讓出這顆的寬（多一個 html：show_sit.js、chat.css 也在寫 --chat，那兩份只認得聊天鈕）。選吃碰胡的時候那幾個字站在這裡，先不見 */
+@media (max-aspect-ratio:51/50) and (min-height:521px){html body:has(.em-go:not([hidden])){--chat:calc(max(66px,var(--em,0px)) + var(--sar))}body:has(.ak) .em-go{visibility:hidden}body.em-low .talk{bottom:4px}
+  /* 自己跟電腦打沒有聊天鈕，聽牌表一樣窄了 54：照 show_tai.js 有聊天鈕那一套縮，聽兩張才放得下 */
+  body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-p{padding-inline:11px}body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w{gap:11px}body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w div{column-gap:5px}body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w .t{--w:33px!important}
+  /* 自己連莊的旗子也站在那裡的話更窄：再縮，聽一張看得到全部，更多張往左滑 */
+  body:has(.em-go:not([hidden])) .ta.flag[data-m=ph]:not(.slim) .ta-p{padding-inline:8px}body:has(.em-go:not([hidden])) .ta.flag[data-m=ph]:not(.slim) .ta-w div{column-gap:3px}body:has(.em-go:not([hidden])) .ta.flag[data-m=ph]:not(.slim) .ta-w .t{--w:30px!important}
+  /* 窄的手機連一張都放不下：這種時候聽牌表要緊，這顆讓 */
+  @media (max-width:385px){html body:has(.ta.flag.open):not(:has(.talk:not([hidden]))){--chat:0px}body:has(.ta.flag.open):not(:has(.talk:not([hidden]))) .em-go{visibility:hidden}}
+  @media (max-width:370px){body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-p{padding-inline:9px}body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w{gap:8px}body:has(.em-go:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w div{column-gap:3px}}}
 /* 那一排站到右下角的時候，那裡的兩顆先收起來 */
 body:has(.em-row.swap:not([hidden])) :is(.em-go,.talk){visibility:hidden}
 /* 結算頁自己有自己的事 */
