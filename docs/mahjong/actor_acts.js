@@ -44,9 +44,10 @@ export const ACTS = {
     const t1 = a.miss > 0 ? 235 : 255, t2 = t1 + 225, via = [mid(r, a.w, .45)[0], top + .50, Math.min(a.w[2], r[2] + .5)];
     return {q:1, T:t2 + 560, b:body([[30, a.b], [t1, a.b, {shrug:.1}], [t1 + 90, c.b, {lean:-2}], [t2 + 60, c.b], [t2 + 470, {lean:0, side:0, turn:0, push:0, shrug:0}]]),
       R:hand([[135, via, {p:6, c:.02, t:-.1, f:1}], [t1, a.w, {p:16, w:-4, r:0, c:.14, t:.05, o:.2}], [t1 + 50, null, {c:.5, t:.55}], [(t1 + t2) / 2, up(mid(a.w, c.w, .5), .12, .40, -.12), {p:22}], [t2, c.w, {p:36, w:2, r:0, c:.5, t:.5}], [t2 + 90, null, {c:.08, t:-.05}], [t2 + 130, up(c.w, .06, .20, -.05), {f:1}], ...back(A, "r", c.w, t2 + 130, t2 + 520)]),
-      e:[[0, eye(P, .62, t1 - 20)], [0, () => T.take(x.id, "Right", a.miss > 0 ? {delay:30, ms:t1 - 10, arc:.5} : {delay:t1 - 25, ms:45, arc:0})], [t1, () => T.touch("grab", .8)], [t1 + 15, () => T.turn(x.id, T.goalQ(x.id), t2 - t1 - 40)], [t1 + 30, eye(G, .6, 500)], [t2 + 10, () => T.put(x.id, 85, {ease:"in", end:() => T.touch("stand", .8)})]]};
+      e:[[0, eye(P, .62, t1 - 20)], [0, () => T.take(x.id, "Right", a.miss > 0 ? {delay:30, ms:t1 - 10, arc:.5} : {delay:t1 - 25, ms:45, arc:0})], [t1, () => T.touch("grab", .8)], [t1 + 15, () => T.turn(x.id, T.goalQ(x.id), t2 - t1 - 40)], [t1 + 30, eye(G, .6, 500)], [t2 - 60, () => T.put(x.id, 130, {ease:"in", end:() => T.touch("stand", .8)})]]};
   },
 
+  /* ⚠️ 下面每一個「放開」都排在手停下來之前幾十毫秒：等手停了才放，牌會在半空頓一格再走 */
   /* 出牌：從牌排裡抽一張（牌背都一樣，抽手搆得到的那一格），往前一送，牌自己滑出去落在河裡。
      手臂沒有牌那麼長，伸不到河，所以是「丟」不是「放」。丟完手回來把那排牌推攏 */
   discard:(A, x) => {
@@ -54,15 +55,15 @@ export const ACTS = {
     const s = T.pick(x.id, x.drawn), G = T.goal(x.id), g = T.reach("Right", T.grip("Right", s.at, s.q, {p:38, w:2, r:0})), t1 = s.held ? 30 : s.far ? 290 : 270;
     const out = T.reach("Right", [cap(G[0] * .34 - .25, -.9, .45), Math.max(top + .34, A.desk + .62), zAt(A, 0) + .62]), t2 = t1 + 195, t3 = Math.max(t2 + 125, T.ms(432)), e0 = T.reach("Right", T.end(1)), e1 = T.reach("Right", up(T.end(1), .38, 0, .02)), t4 = t3 + 190;
     return {q:1, T:t4 + 640, b:body([[30, g.b], [t1 + 20, out.b, {lean:2 + 2 * A.me.m, turn:5}], [t2 + 40, out.b, {lean:3, turn:6}], [t3 + 60, e0.b, {lean:2}], [t4 + 170, e0.b], [t4 + 560, {lean:0, side:0, turn:0, push:0}]]),
-      R:hand([...(s.held ? [] : [...over_(A, "r", g.w, t1, {p:38}), [t1, g.w, {p:38, w:2, r:0, c:.22, t:.1, f:1}], [t1 + 40, null, {c:.5, t:.55}]]), [t1 + 85, up(mid(s.held ? A.v2(A.hand("Right")) : g.w, out.w, .32), -.03, .36, -.05), {p:46}], [t2, out.w, {p:4, w:6, r:0, c:.45, t:.5}], [t2 + 45, null, {c:-.2, t:-.2}], [t2 + 95, up(out.w, .05, -.16, .13), {p:22}], [t4 - 40, up(e0.w, -.04, .02, 0), {p:12, w:20, r:8, c:.1, t:0}], [t4 + 150, e1.w, {p:14, w:16, f:1}], ...back(A, "r", e1.w, t4 + 170, t4 + 600)]),
-      e:[[0, eye(s.at, .55, t1 + 40)], ...(s.held ? [] : [[Math.max(0, t1 - 40), () => T.take(x.id, "Right", {ms:55})], [t1, () => T.touch("grab", .5)]]), [t1 + 60, () => T.turn(x.id, T.goalQ(x.id), 150)], [t1 + 70, eye(G, .6, 520)], [t2 + 15, () => T.toss(x.id, t3 - t2 - 15, .55, () => T.touch("discard", 1))], [t4 - 35, () => T.close(175)]], end:() => T.close(110)};
+      R:hand([...(s.held ? [] : [...over_(A, "r", g.w, t1, {p:38}), [t1, g.w, {p:38, w:2, r:0, c:.22, t:.1, f:1}], [t1 + 40, null, {c:.5, t:.55}]]), [t1 + 85, up(mid(s.held ? A.v2(A.hand("Right")) : g.w, out.w, .32), -.03, .36, -.05), {p:46}], [t2, out.w, {p:4, w:6, r:0, c:.35, t:.4}], [t2 + 25, null, {c:-.2, t:-.2}], [t2 + 95, up(out.w, .05, -.16, .13), {p:22}], [t4 - 40, up(e0.w, -.04, .02, 0), {p:12, w:20, r:8, c:.1, t:0}], [t4 + 150, e1.w, {p:14, w:16, f:1}], ...back(A, "r", e1.w, t4 + 170, t4 + 600)]),
+      e:[[0, eye(s.at, .55, t1 + 40)], ...(s.held ? [] : [[Math.max(0, t1 - 40), () => T.take(x.id, "Right", {ms:55})], [t1, () => T.touch("grab", .5)]]), [t1 + 60, () => T.turn(x.id, T.goalQ(x.id), 150)], [t1 + 70, eye(G, .6, 520)], [t2 - 55, () => T.toss(x.id, t3 - t2 + 55, .55, () => T.land(x.id, "discard", 1, .035, 1.9))], [t4 - 35, () => T.close(175)]], end:() => T.close(110)};
   },
 
   /* 補花：摸到花直接往左手邊放，馬上要再摸一張，所以很短 */
   flower:(A, x) => {
     const T = A.T; if(!T || x.id === undefined) return ACTS.draw(A, {}); const s = T.pick(x.id, true, true), G = T.goal(x.id), t1 = s.held ? 20 : 220, g = T.reach("Right", T.grip("Right", s.at, s.q, {p:36, w:2, r:0})), out = T.reach("Right", [cap(G[0] * .5, -.2, .9), rack(A).top + .40, zAt(A, .4) + .35]), t2 = t1 + 150;
-    return {q:1, T:t2 + 700, b:body([[30, out.b, {turn:6}], [t2 + 60, out.b, {turn:8}], [t2 + 560, {lean:0, side:0, turn:0, push:0}]]), R:hand([...(s.held ? [] : [...over_(A, "r", g.w, t1, {p:36}), [t1, g.w, {p:36, c:.45, t:.5, f:1}]]), [t2, out.w, {p:12, w:30, c:.45, t:.5, f:1}], [t2 + 45, null, {c:-.15, t:-.1}], [t2 + 100, up(out.w, .1, -.12, .08)], ...back(A, "r", out.w, t2 + 120, t2 + 620)]),
-      e:[[0, eye(G, .6, 520)], ...(s.held ? [] : [[t1 - 40, () => T.take(x.id, "Right", {ms:50})]]), [t1 + 10, () => T.turn(x.id, T.goalQ(x.id), 130)], [t2 + 10, () => T.toss(x.id, Math.min(280, 100 + 34 * Math.hypot(G[0] - out.w[0], G[2] - out.w[2])), .3, () => T.touch("place", .8))]]};
+    return {q:1, T:t2 + 700, b:body([[30, out.b, {turn:6}], [t2 + 60, out.b, {turn:8}], [t2 + 560, {lean:0, side:0, turn:0, push:0}]]), R:hand([...(s.held ? [] : [...over_(A, "r", g.w, t1, {p:36}), [t1, g.w, {p:36, c:.45, t:.5, f:1}]]), [t2, out.w, {p:12, w:30, c:.35, t:.4, f:1}], [t2 + 25, null, {c:-.15, t:-.1}], [t2 + 100, up(out.w, .1, -.12, .08)], ...back(A, "r", out.w, t2 + 120, t2 + 620)]),
+      e:[[0, eye(G, .6, 520)], ...(s.held ? [] : [[t1 - 40, () => T.take(x.id, "Right", {ms:50})]]), [t1 + 10, () => T.turn(x.id, T.goalQ(x.id), 130)], [t2 - 45, () => T.toss(x.id, Math.min(330, 155 + 34 * Math.hypot(G[0] - out.w[0], G[2] - out.w[2])), .3, () => T.land(x.id, "place", .8, .02, 1.5))]]};
   },
 
   /* 喊出來的那一刻：看那張牌、手抬起來。接著就是 call，兩段中間不停 */
@@ -73,7 +74,7 @@ export const ACTS = {
     const p = T.gather(x.ids), t1 = p.hit, ha = {p:12, w:6, r:0}, hb = {p:12, w:-10, r:0}, c = T.reach("Right", T.palm("Right", p.at, ha)), f = T.reach("Right", T.palm("Right", p.to, hb)), h = up(c.w, .10, .62, -.30), t2 = t1 + 85, t3 = t2 + 210;
     return {q:1, T:t3 + 560, b:body([[0, {lean:-4, shrug:.8, nod:-4}], [t1 - 130, c.b, {shrug:.3}], [t1, c.b, {lean:3, shrug:-.2, nod:4}], [t2, c.b, {lean:2, nod:2}], [t3, f.b, {nod:0}], [t3 + 480, {lean:0, side:0, turn:0, push:0, nod:0}]]),
       R:hand([[t1 - 105, h, {p:-26, w:6, r:0, c:.0, t:-.1, o:.1, f:1}], [t1, c.w, {...ha, c:-.12, t:-.1}, 1], [t2, c.w, {p:ha.p}], [t3, f.w, {...hb, c:-.05}], [t3 + 60, up(f.w, .03, .14, -.05), {f:1}], ...back(A, "r", f.w, t3 + 80, t3 + 520)]),
-      e:[[0, eye(p.at, .4, t1 + 260)], [0, () => p.lift(t1 - 75)], [t1 - 75, () => p.slam(75)], [t1, () => { T.touch("place", 1); T.play("slam", .55); }], [t2, () => p.push(t3 - t2)], [t3, () => T.touch("clack", .8)]], end:() => p.done()};
+      e:[[0, eye(p.at, .4, t1 + 260)], [0, () => p.lift(t1 - 75)], [t1 - 75, () => p.slam(75)], [t1, () => { T.land(x.ids[1], "place", 1, .05, 3); T.play("slam", .55); }], [t2, () => p.push(t3 - t2)], [t3, () => T.touch("clack", .8)]], end:() => p.done()};
   },
 
   /* 理牌：抽一張出來，越過旁邊幾張，插到另一格，兩手再從兩邊推齊 */

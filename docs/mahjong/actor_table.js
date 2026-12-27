@@ -7,8 +7,9 @@
    連線的時候別家的牌是假的編號，翻開來那一刻牌桌會把兩張的編號對調（swap 事件），這裡記著的也要跟著換。
    系統開了減少動態、手機直拿的左右兩家（牌不在他們面前）：只看、只比動作，不拿牌。 */
 import { THREE, U, reduced } from "./show_kit.js";
+import * as W from "./motion.js";
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), HX = .5, HY = .67, HZ = .42;
-const EASE = {io:k => k * k * (3 - 2 * k), out:k => 1 - (1 - k) * (1 - k), in:k => k * k, fly:k => 1 - Math.pow(1 - k, 1.35)};
+const io = k => k * k * k * (10 - 15 * k + 6 * k * k), tx = [0, 0, 0], ty = [0], tv = [0, 0, 0], tw = [0], xyz = v => [v.x, v.y, v.z];
 const PAN = [0, .55, 0, -.55], FAR = [0, .35, .6, .35];
 
 export function watch(K, live){
@@ -16,24 +17,34 @@ export function watch(K, live){
   let paused = false, now = 0, last = 0, rate = 1, clk = K.TB.clock(), at = 0, view = K.D, idle = 3500 + Math.random() * 3000, over = false, beatAt = 0, still = 0;      /* still＝牌局停著的時候已經動過幾次：在等人想牌，大家越來越不動 */
 
   /* ---- 蓋掉的那一層 ---- */
-  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = o.met = false; o.ease = EASE.io; return o; };
+  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1, tt:V(), was:V(), v:[0, 0, 0], vt:0}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); o.v = t.v.slice(); o.vt = now; } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = o.met = false; o.ease = "io"; o.path = null; return o; };
   const free = id => { if(ov.delete(id)) S.moved.add(K.tile(id)); };
   /* 走到某個位置；沒給位置就是牌桌自己要它去的地方，到了就交還 */
-  const go = (id, ms, k) => { const o = hold(id); k = k || {}; o.mode = "to"; o.ms = Math.max(1, ms); o.delay = k.delay || 0; o.arc = k.arc || 0; o.ease = EASE[k.ease || "io"]; o.end = k.end || null; o.aim = false; if(k.to){ o.tp.copy(k.to.p); o.tq.copy(k.to.q); o.ts = k.to.s || 1; } else o.goal = true; return o; };
+  const go = (id, ms, k) => { const o = hold(id); k = k || {}; o.mode = "to"; o.ms = Math.max(1, ms); o.delay = k.delay || 0; o.arc = k.arc || 0; o.ease = k.ease || "io"; o.end = k.end || null; if(k.to){ o.tp.copy(k.to.p); o.tq.copy(k.to.q); o.ts = k.to.s || 1; } else o.goal = true; return o; };
   /* 動作做到一半被打斷（剛離手就被碰走、還在半路就要打下一張）：牌可能離要去的地方很遠，照距離給時間，不要一格飛過半張桌子 */
   const pace = (from, to, ms) => Math.max(ms, Math.min(340, 90 + from.distanceTo(to) * 13));
   const back = (id, ms) => { const o = ov.get(id), t = K.tile(id); return go(id, o && t.goal ? pace(o.p, t.goal.p, ms) : ms); };
+  /* 從現在的位置、現在的速度算一條路到 tp（motion.js）：手放開的那一刻牌帶著手的速度飛出去，不會先頓一下。
+     ease：in 越來越快、拍下去；fly 丟出去、落地時還在往前；其他＝到了慢慢停 */
+  const plan = (o, ms) => {
+    const A = xyz(o.p), B = xyz(o.tp), d = B.map((x, i) => (x - A[i]) / ms), hit = o.ease === "in" ? d.map(x => x * 2) : o.ease === "fly" ? [d[0] * .35, 0, d[2] * .35] : null;
+    o.path = W.spline([0, ms], [A, B], o.v, null, hit); o.up = o.arc ? W.spline([0, ms * .42, ms], [[0], [o.arc], [0]], [0], [0], [o.ease === "io" ? 0 : -o.arc * 3.4 / ms]) : null; o.arc = 0; o.pt = now - o.vt < 60 ? o.vt : now; /* 位置是上一格的，時間也從上一格算起，不然換手的那一格牌會原地停一下 */ o.pms = ms; o.tt.copy(o.tp); o.q0.copy(o.q); o.s0 = o.s;
+  };
   const step = o => {
-    const t = K.tile(o.id); if(o.mode === "stay") return;
-    /* 還在路上，牌桌又要它去別的地方（剛打出去就被碰走、剛摸進來就打掉）：從現在這裡重新出發。照舊的進度算，一格就跳過去了 */
-    if(o.goal && t.goal){ if(o.aim && o.tp.distanceToSquared(t.goal.p) > .04){ o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.ms = pace(o.p, t.goal.p, o.t0 + o.delay + o.ms - now); o.t0 = now; o.delay = 0; o.arc = 0; o.ease = EASE.io; } o.aim = true; }
-    const k = Math.min(1, Math.max(0, (now - o.t0 - o.delay) / o.ms)), h = o.ease(k);
-    if(o.mode === "hand"){ if(o.rt){ const g = Math.min(1, (now - o.rt) / o.rms); o.q.slerpQuaternions(o.q1, o.tq, EASE.io(g)); } grasp(o.rig, o.side, o.q, a);
+    const t = K.tile(o.id); if(o.mode === "stay"){ o.v = [0, 0, 0]; o.vt = now; return; }
+    if(o.mode === "hand"){
+      const k = Math.min(1, Math.max(0, (now - o.t0 - o.delay) / o.ms)), h = io(k); o.was.copy(o.p); if(o.rt){ const g = Math.min(1, (now - o.rt) / o.rms); o.q.slerpQuaternions(o.q1, o.tq, io(g)); } grasp(o.rig, o.side, o.q, a);
       /* 手還沒到、牌還離得遠（連線打得快的時候）：照距離給時間，不要一格吸進手裡 */
       if(k > 0 && !o.met){ o.met = true; const d = o.p0.distanceTo(a); if(d > 2.5 && 40 + d * 13 > o.ms){ o.ms = 40 + d * 13; o.p.copy(o.p0); return; } }
-      o.p.lerpVectors(o.p0, a, h); if(o.arc) o.p.y += Math.sin(k * Math.PI) * o.arc; o.s = 1; o.on = k >= 1; return; }
+      o.p.lerpVectors(o.p0, a, h); if(o.arc) o.p.y += Math.sin(k * Math.PI) * o.arc; o.s = 1; o.on = k >= 1;
+      const dt = now - o.vt; if(dt > 0){ const w = 1 - Math.exp(-dt / 14); o.v = [(o.p.x - o.was.x) / dt, (o.p.y - o.was.y) / dt, (o.p.z - o.was.z) / dt].map((x, i) => o.v[i] + (x - o.v[i]) * w); o.vt = now; } return;
+    }
     if(o.goal){ const g = t.goal; if(!g){ free(o.id); return; } o.tp.copy(g.p); o.tq.copy(g.q); o.ts = g.s || 1; }
-    o.p.lerpVectors(o.p0, o.tp, h); o.q.slerpQuaternions(o.q0, o.tq, Math.min(1, h * 1.25)); o.s = o.s0 + (o.ts - o.s0) * h; if(o.arc) o.p.y += 4 * k * (1 - k) * o.arc;
+    if(now < o.t0 + o.delay){ o.v = [0, 0, 0]; o.vt = now; return; }
+    /* 還在路上，牌桌又要它去別的地方（剛打出去就被碰走、剛摸進來就打掉、整排又往旁邊讓一格）：從現在的速度轉過去 */
+    if(!o.path) plan(o, o.ms); else if(o.tt.distanceToSquared(o.tp) > 1e-6){ const far = o.tt.distanceToSquared(o.tp) > .04; if(far) o.ease = "io"; plan(o, far ? pace(o.p, o.tp, o.pt + o.pms - now) : Math.max(60, o.pt + o.pms - now)); }
+    const u = Math.min(o.pms, now - o.pt), k = u / o.pms; o.path.at(u, tx, tv); o.p.set(tx[0], tx[1], tx[2]); if(o.up){ o.up.at(u, ty, tw); o.p.y += ty[0]; tv[1] += tw[0]; } o.v = tv.slice(); o.vt = now;
+    const h = io(Math.min(1, k * 1.2)); o.q.slerpQuaternions(o.q0, o.tq, h); o.s = o.s0 + (o.ts - o.s0) * io(k);
     if(k >= 1){ if(o.end){ const x = o.end; o.end = null; x(); } if(o.goal && (!t.busy || t.p.distanceToSquared(o.tp) < 1e-4)) free(o.id); }
   };
   /* 牌桌一格裡先走牌、馬上畫，之後才輪到我們的 K.tick。等到那時才接手，牌桌自己的「抽起來」會先被看到一格（牌往上跳、旁邊一道黑縫），下一格又被蓋回去。所以畫之前先認一次 */
@@ -56,6 +67,8 @@ export function watch(K, live){
   /* ---- 聲音：牌桌照自己的時間叫，牌還在手上的先收著，真的碰到那一格才放 ---- */
   const seatOf = o => !o || o.pan === undefined ? -1 : o.pan > .1 ? 1 : o.pan < -.1 ? 3 : o.far > .3 ? 2 : 0; let ours = false;
   for(const k of ["grab", "stand", "discard", "place", "clack"]) K.sfx(k, (o, next) => { const g = ours ? null : rigs[seatOf(o)], m = g && g.mute[k]; if(m === 1){ g.mute[k] = 2; return; } if(m === 3){ g.mute[k] = 0; return; } if(g && g.carry()){ g.mute[k] = 2; return; } return next(o); });
+  /* 牌還在人手上、還在飛：牌桌以為落地的那一下先不要震，真的碰到才震 */
+  K.TB.setCarried(id => ov.has(id)); K.on(() => K.TB.setCarried(null));
   const sound = (r, k, g) => { const h = K.SND.sfx[k]; if(!h) return; ours = true; try{ h({pan:PAN[r], far:FAR[r], gain:g === undefined ? 1 : g}); }finally{ ours = false; } };
 
   /* ---- 一個座位：動作從這裡問牌在哪、拿牌、放牌。位置一律是那個人自己的座標 ---- */
@@ -81,6 +94,8 @@ export function watch(K, live){
       take(id, side, k){ if(!T.mine(id)) return; const o = hold(id); o.mode = "hand"; o.rig = rig; o.side = side; o.ms = k.ms || 60; o.delay = k.delay || 0; o.arc = k.arc || 0; },
       turn(id, qw, ms){ const o = ov.get(id); if(!o || o.mode !== "hand") return; o.q1.copy(o.q); o.tq.copy(qw); o.rt = now; o.rms = ms; },
       put(id, ms, k){ if(ov.has(id) && T.mine(id)) go(id, ms, k); }, toss(id, ms, arc, end){ const o = ov.get(id), g = K.tile(id).goal; if(!o || !T.mine(id)) return end(); go(id, g && o.p.distanceTo(g.p) > 11 ? pace(o.p, g.p, ms) : ms, {arc, ease:"fly", end}); },
+      /* 牌真的碰到桌子：聲音、旁邊的牌跟著一震 */
+      land(id, k, g, h, reach){ const o = vis(id); T.touch(k, g); K.TB.jolt({p:o.p, h, reach, but:id}); },
       touch(k, g){ const m = rig.mute[k]; rig.mute[k] = m === 1 ? 3 : 0; if(m) sound(r, k, g); }, play:(k, g) => sound(r, k, g),
       /* 出哪一格：摸什麼打什麼就拿最右邊那張，其他時候從手邊抽 */
       pick(id, drawn, only){

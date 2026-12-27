@@ -24,6 +24,7 @@ import { freshDb, loadMahjong, PG } from "./_mjserver.ts";
 import { robbed } from "./_mjhands.mjs";
 import * as E0 from "../docs/mahjong/engine.js";
 import * as V0 from "../docs/mahjong/veil.js";
+import * as MOVE from "../docs/mahjong/motion.js";
 const E = E0 as Any, V = V0 as Any, env = (k: string) => Deno.env.get(k);
 const ROOT = new URL("../", import.meta.url), SRC = env("SRC") ? new URL("file://" + env("SRC")!.replace(/\/?$/, "/")) : new URL("docs/mahjong/", ROOT);
 const TRACE = env("TRACE") === "1", KEEP = Number(env("LOG") ?? 40);
@@ -360,9 +361,9 @@ export async function realTable(change: [string, string][] = [], pose = false): 
   let body = src.replace(/^import .*$/gm, "").replace(/\bexport (?=const|let|async|function|class)/g, "");
   for (const [a, b] of [[/^let S = null;/m, "let S = Z;"], [/^const after = .*$/m, "const after = (ms, fn) => K.after(ms, fn);"], [/^function anim\(.*$/m, "function anim(dur, fn, o){ return new Promise(r => K.after((o && o.delay || 0) + Math.max(1, dur), r)); }"]] as [RegExp, string][]) { if (!body.match(a)) throw new Error("table.js 的寫法變了，對不起來：" + a); body = body.replace(a, () => b); }
   /* pose＝連「每張牌擺在哪、哪一面朝上」都記：把 at() 換成記數字的，牌換成只記終點的 */
-  if (pose) for (const [a, b] of [[/^let S = Z;/m, "let S = new Proxy({hs:1, mz:14.5, rows:1, rv:1, al:.5, tier:0, tz:0, tiles:Array.from({length:144}, (_, id) => ({id, p:spot(0, 0, 0), q:Z, s:1, seg:[], goal:null, busy:false, put(o){ this.goal = o; }, go(o){ this.goal = o; }}))}, {get:(o, k) => k in o ? o[k] : Z});"],
-    [/^function at\([\s\S]*?^}/m, "function spot(x, y, z){ return {x, y, z, clone(){ return spot(x, this.y, z); }, add(){ return this; }, lerp(){ return this; }, distanceTo(b){ return Math.hypot(x - b.x, this.y - b.y, z - b.z); }}; }\nfunction at(r, x, y, z, tilt, spin, s){ return {p:spot(x, y, z), q:Z, s:s || 1, r, tilt}; }"]] as [RegExp, string][]) { if (!body.match(a)) throw new Error("table.js 的寫法變了，對不起來：" + a); body = body.replace(a, () => b); }
-  const K = new Sim(); return { K, real: new Function("Z", "K", "THREE", "X", "GLYPH", "drawFace", "FACE_W", "FACE_H", "kindOf", "isFlower", "swapIds", "matchMedia", "document", "ResizeObserver", "Path2D", body + "\nreturn {view, newHand, restore, play, swap, audit, reseat, tiles:S.tiles};")(Z, K, Z, Z, Z, Z, 1, 1, E.kindOf, E.isFlower, V.swapIds, () => ({ matches: false }), Z, Z, Z) };
+  if (pose) for (const [a, b] of [[/^let S = Z;/m, "let S = new Proxy({hs:1, mz:14.5, rows:1, rv:1, al:.5, tier:0, tz:0, tiles:Array.from({length:144}, (_, id) => ({id, p:spot(0, 0, 0), q:Z, s:1, goal:null, busy:false, put(o){ this.goal = o; }, go(o){ this.goal = o; }, grab(){}, jump(){}}))}, {get:(o, k) => k in o ? o[k] : Z});"],
+    [/^function at\([\s\S]*?^}/m, "function spot(x, y, z){ return {x, y, z, clone(){ return spot(x, this.y, z); }, add(){ return this; }, sub(){ return this; }, applyQuaternion(){ return this; }, lerp(){ return this; }, distanceTo(b){ return Math.hypot(x - b.x, this.y - b.y, z - b.z); }}; }\nfunction at(r, x, y, z, tilt, spin, s){ return {p:spot(x, y, z), q:Z, s:s || 1, r, tilt}; }"]] as [RegExp, string][]) { if (!body.match(a)) throw new Error("table.js 的寫法變了，對不起來：" + a); body = body.replace(a, () => b); }
+  const K = new Sim(); return { K, real: new Function("Z", "K", "THREE", "X", "GLYPH", "drawFace", "FACE_W", "FACE_H", "kindOf", "isFlower", "swapIds", "matchMedia", "document", "ResizeObserver", "Path2D", "W", body + "\nreturn {view, newHand, restore, play, swap, audit, reseat, tiles:S.tiles};")(Z, K, Z, Z, Z, Z, 1, 1, E.kindOf, E.isFlower, V.swapIds, () => ({ matches: false }), Z, Z, Z, MOVE) };
 }
 /** 演到一半整桌重擺，沒演完的那一件會不會跑回來改新的桌面？真的牌桌演一次看看 */
 export async function lateness(change?: [string, string][]): Promise<"run" | "drop"> {

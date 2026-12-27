@@ -18,6 +18,7 @@ import { drawFace, FACE_W, FACE_H } from "./faces.js";
 import { GLYPH } from "./glyphs.js";
 import { kindOf, isFlower } from "./engine.js";
 import { swapIds } from "./veil.js";
+import * as W from "./motion.js";
 
 export const U = .36;
 export const TW = 1, TH = 1.34, TD = .84;             /* 台灣牌 36 號的比例：寬 : 高 : 厚 */
@@ -58,50 +59,73 @@ export function anim(dur, fn, o){ o = o || {}; return new Promise(r => { anims.p
 function wake(){ if(S) S.dirty = Math.max(S.dirty, 2); }
 
 /* ================= 牌 ================= */
-/* 每張牌：p 位置、q 姿勢、s 大小（都是 U 座標）；seg 是排隊要走的幾段路；goal 是最後會停的地方 */
+/* 每張牌：p 位置、q 姿勢、s 大小（都是 U 座標）；leg 是正在走的這一段、next 是排隊的；goal 是最後會停的地方。
+   v／a 是現在的速度與加速度，e／de 是「離要轉到的姿勢還差多少」和它的變化率：半路改主意就從這裡接著走（motion.js），不會先停一下 */
+const NIL = [0, 0, 0], arr = v => [v.x, v.y, v.z], arq = q => [q.x, q.y, q.z, q.w], quick = v => Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 1e-5;
+const tx = [0, 0, 0], tv = [0, 0, 0], ta = [0, 0, 0], ry = [0], rv = [0], ra = [0], UPY = V(0, 1, 0);
 class Tile{
   constructor(id){
-    this.id = id; this.p = V(0, -4, 0); this.q = new THREE.Quaternion(); this.s = 1; this.seg = []; this.goal = null;
-    this.lift = 0; this.want = 0; this.lv = 0; this.glow = 0; this.wglow = 0; this.dim = 0; this.wdim = 0;
+    this.id = id; this.p = V(0, -4, 0); this.q = new THREE.Quaternion(); this.s = 1; this.leg = null; this.next = []; this.goal = null; this.v = [0, 0, 0]; this.a = [0, 0, 0]; this.e = [0, 0, 0]; this.de = [0, 0, 0];
+    this.lift = 0; this.want = 0; this.lv = 0; this.glow = 0; this.wglow = 0; this.dim = 0; this.wdim = 0; this.hop = null;
   }
-  put(o){ this.seg.length = 0; this.p.copy(o.p); this.q.copy(o.q); this.s = o.s || 1; this.goal = o; S.moved.add(this); wake(); }
-  /* 排一段路。沒給 chain 就是「現在改主意」：清掉還沒走的，從眼前的位置出發 */
+  rest(){ this.v = [0, 0, 0]; this.a = [0, 0, 0]; this.e = [0, 0, 0]; this.de = [0, 0, 0]; }
+  put(o){ this.leg = null; this.next.length = 0; this.rest(); this.p.copy(o.p); this.q.copy(o.q); this.s = o.s || 1; this.goal = o; this.hop = null; S.moved.add(this); wake(); }
+  /* 去某個地方。沒給 chain 就是「現在改主意」：還沒走的不走了，正在走的走到新的這一段起步為止，速度接著用。
+       dur       多久          delay／gap 晚多久起步／離上一段多久
+       move      [從, 到]      橫著移動只在這一段時間裡（先提起來再走、到了上面再放下）
+       via       [[毫秒, 位置]…] 中間經過哪裡，不停
+       rise,axis [[毫秒, 高度]…] 另外往上提多少（axis 沒給就是桌面往上），頭尾都是 0；drop＝落地那一刻往下的速度，帶著速度到就是「拍下去」
+       turn      [從, 到]，或一串 [從, 到, 姿勢]：什麼時候轉
+       fall      越來越快、到了當場停（推倒）      spring 用彈簧走（true 或快慢） */
   go(o, k){
-    k = k || {};
-    let t0 = clk + (k.delay || 0);
-    if(k.chain && this.seg.length) t0 = Math.max(t0, this.seg[this.seg.length - 1].t1 + (k.gap || 0)); else if(!k.chain) this.seg.length = 0;
-    const dur = Math.max(1, REDUCED ? Math.min(k.dur || 300, 120) : k.dur || 300);
-    this.seg.push({t0, t1:t0 + dur, dur, to:o, a:null, ease:k.ease || E.io, re:k.re || k.ease || E.io, arc:REDUCED ? 0 : k.arc || 0, on:k.on, end:k.end, wob:k.wob || 0});
-    this.goal = o; wake();
-    return t0 + dur;
+    k = k || {}; const last = this.next.length ? this.next[this.next.length - 1] : this.leg; let t0 = clk + (k.delay || 0);
+    if(k.chain && last) t0 = Math.max(t0, last.t1 + (k.gap || 0)); else if(!k.chain) this.next.length = 0;
+    if(REDUCED) k = {dur:Math.min(k.dur || 300, 120), on:k.on, end:k.end};
+    const dur = k.spring ? 9 / (k.spring === true ? W.STIFF : k.spring) : Math.max(1, k.dur || 300);
+    this.next.push({t0, t1:t0 + dur, dur, to:o, k}); this.goal = o; wake(); return t0 + dur;
   }
-  get busy(){ return this.seg.length > 0; }
-  step(){
+  get busy(){ return this.leg !== null || this.next.length > 0; }
+  /* 起步：從現在的位置、姿勢、速度把整條路算好 */
+  start(g){
+    const k = g.k, from = arr(this.p), to = arr(g.to.p), w = k.spring === true ? W.STIFF : k.spring, D = g.dur;
+    if(this.leg && this.leg.rot) this.e = W.log(W.mul(arq(this.q), W.inv(this.leg.rot.q)));
+    if(w) g.path = W.spring(from, to, this.v, w);
+    else{ let [a, b] = k.move || [0, D]; if(quick(this.v)) a = 0; g.a = a; const T = [0], X = [from]; for(const [t, p] of k.via || []) if(t - a > 20){ T.push(t - a); X.push(arr(p)); } T.push(b - a); X.push(to); g.path = W.spline(T, X, this.v, this.a, k.fall ? to.map((x, i) => (x - from[i]) * 2 / (b - a)) : k.hit || NIL); }
+    g.up = k.rise ? W.lift([0, ...k.rise.map(x => x[0]), D], [0, ...k.rise.map(x => x[1]), 0], k.drop) : null; g.ax = k.axis || UPY;
+    g.turns = w ? [[0, D, g.to.q]] : !k.turn ? [[0, D, g.to.q]] : (typeof k.turn[0] === "number" ? [k.turn] : k.turn).map(([a, b, q]) => [a, b, q || g.to.q]); g.w = w; g.s0 = this.s; g.rot = this.leg ? this.leg.rot : null; this.leg = g; if(k.on) k.on();
+  }
+  /* 換到下一個要轉到的姿勢：轉速照舊 */
+  face(g, a, b, q){ const to = arq(q), [e, de] = g.rot && quick(this.de) ? W.spin(this.e, this.de, g.rot.q, to) : [W.log(W.mul(arq(this.q), W.inv(to))), NIL]; g.rot = {q:to, t0:a, f:g.w ? W.spring(e, NIL, de, g.w) : W.spline([0, b - a], [e, NIL], de, NIL, g.k.fall ? e.map(x => -x * 2 / (b - a)) : NIL)}; }
+  walk(g, t){
+    g.path.at(Math.max(0, t - (g.a || 0)), tx, tv, ta); if(t < (g.a || 0)) tv.fill(0), ta.fill(0); this.p.set(tx[0], tx[1], tx[2]);
+    if(g.up){ g.up.at(t, ry, rv, ra); this.p.addScaledVector(g.ax, ry[0]); const x = g.ax; tv[0] += x.x * rv[0]; tv[1] += x.y * rv[0]; tv[2] += x.z * rv[0]; ta[0] += x.x * ra[0]; ta[1] += x.y * ra[0]; ta[2] += x.z * ra[0]; }
+    for(let i = 0; i < 3; i++){ this.v[i] = tv[i]; this.a[i] = ta[i]; }
+    while(g.turns.length && (t >= g.turns[0][0] || quick(this.de))){ const [a, b, q] = g.turns.shift(); this.face(g, Math.min(a, t), Math.max(b, t + 1), q); }
+    if(g.rot){ g.rot.f.at(t - g.rot.t0, tx, tv); for(let i = 0; i < 3; i++){ this.e[i] = tx[i]; this.de[i] = tv[i]; } const q = W.mul(W.exp(this.e), g.rot.q); this.q.set(q[0], q[1], q[2], q[3]).normalize(); }
+    const k = Math.min(1, t / g.dur); this.s = g.s0 + ((g.to.s || 1) - g.s0) * k * k * (3 - 2 * k);
+  }
+  /* 這一格走到哪。dt＝螢幕真的過了幾毫秒：手指底下的反應不跟著牌局的快慢 */
+  step(dt){
     let moved = false;
-    while(this.seg.length){
-      const g = this.seg[0];
-      if(clk < g.t0) break;
-      if(!g.a){ g.a = {p:this.p.clone(), q:this.q.clone(), s:this.s}; if(g.on) g.on(); }
-      const k = Math.min(1, (clk - g.t0) / g.dur), e = g.ease(k);
-      this.p.lerpVectors(g.a.p, g.to.p, e);
-      this.q.slerpQuaternions(g.a.q, g.to.q, Math.min(1, Math.max(0, g.re(k))));
-      this.s = g.a.s + ((g.to.s || 1) - g.a.s) * e;
-      if(g.arc) this.p.y += Math.sin(k * Math.PI) * g.arc;
-      if(g.wob) this.q.multiply(qOf(Math.sin(k * Math.PI * 2) * g.wob * (1 - k), 0, Math.sin(k * Math.PI * 3) * g.wob * .6 * (1 - k)));
-      moved = true;
-      if(k < 1) break;
-      this.seg.shift(); if(g.end) g.end();
+    for(;;){
+      if(this.next.length && clk >= this.next[0].t0){ if(this.leg){ if(this.leg.t1 <= this.next[0].t0 + 1) this.done(); else this.walk(this.leg, this.next[0].t0 - this.leg.t0); } this.start(this.next.shift()); moved = true; }
+      const g = this.leg; if(!g) break; moved = true; if(clk < g.t1){ this.walk(g, clk - g.t0); break; }
+      this.done(); if(!this.next.length || clk < this.next[0].t0) break;
     }
     /* 抬起（滑過、選中）是彈簧不是補間：手指進進出出時從眼前的位置接著走 */
     if(this.want !== this.lift || this.lv){
-      const h = .016; this.lv += ((this.want - this.lift) * 335 - this.lv * 36.6) * h; this.lift += this.lv * h;
-      if(Math.abs(this.want - this.lift) < .002 && Math.abs(this.lv) < .02){ this.lift = this.want; this.lv = 0; }
-      moved = true;
+      [this.lift, this.lv] = W.follow(this.lift, this.lv, this.want, dt); if(Math.abs(this.want - this.lift) < .002 && Math.abs(this.lv) < .00002){ this.lift = this.want; this.lv = 0; } moved = true;
     }
-    for(const [a, b, sp] of [["glow", "wglow", .12], ["dim", "wdim", .1]]) if(this[a] !== this[b]){
-      this[a] += (this[b] - this[a]) * sp; if(Math.abs(this[a] - this[b]) < .004) this[a] = this[b]; moved = true; }
+    if(this.glow !== this.wglow){ this.glow += (this.wglow - this.glow) * (1 - Math.exp(-dt / 130)); if(Math.abs(this.glow - this.wglow) < .004) this.glow = this.wglow; moved = true; }
+    if(this.dim !== this.wdim){ this.dim += (this.wdim - this.dim) * (1 - Math.exp(-dt / 160)); if(Math.abs(this.dim - this.wdim) < .004) this.dim = this.wdim; moved = true; }
+    if(this.hop){ moved = true; if(clk > this.hop.t0 + this.hop.T * 1.5) this.hop = null; }
     return moved;
   }
+  done(){ const g = this.leg; if(!g) return; this.leg = null; this.rest(); this.p.copy(g.to.p); this.q.copy(g.to.q); this.s = g.to.s || 1; if(g.k.end) g.k.end(); }
+  /* 抬著的牌要拿走了：抬起的高度併進位置，從眼睛看到的地方出發 */
+  grab(){ if(this.lift){ this.p.copy(seen(this)); this.lift = 0; this.lv = 0; } this.want = 0; }
+  /* 原地跳一下（旁邊有東西拍在桌上）：跳起來、落下、再小小彈一次。疊在位置上面，不算在移動，牌局的帳不受影響 */
+  jump(h, delay, rx, rz){ if(this.hop && this.hop.h > h && clk < this.hop.t0 + this.hop.T) return; this.hop = {t0:clk + (delay || 0), h, T:70 + 250 * Math.sqrt(h), rx:rx || 0, rz:rz || 0}; wake(); }
 }
 
 /* 幾何：圓角方塊。part 告訴著色器這個頂點要讀圖集的哪一格：1 正面（牌面）、2 背面（竹絲）、0 側面（空白） */
@@ -417,16 +441,27 @@ let sfx = { };                                           /* 聲音：由外面�
 export const setSfx = o => { sfx = o; };
 const snd = (n, r, g) => { if(sfx[n]) sfx[n]({pan:[0, .55, 0, -.55][r || 0], far:[0, .35, .6, .35][r || 0], gain:g === undefined ? 1 : g}); };
 
-/* 手牌重排：該挪的才挪。hop＝換位置的時候跳過隔壁那張 */
+/* 從自己那排牌往外抽、往裡插的方向：我的牌往後靠著，是斜的 */
+const rackUp = r => r ? V(0, 1, 0) : V(0, Math.cos(S.al), -Math.sin(S.al)), size = r => r ? 1 : S.hs;
+/* 直拿的手機我的牌分兩排，後排架得高：前排的牌要出去、進來都得從後排頭頂上過，多高才過得去 */
+const hurdle = (r, y) => r || S.rows !== 2 ? y : Math.max(y, S.tier + TH + .12);
+/* 一張牌提起來、越過旁邊那幾張、從上面插進它的位置。要提到比牌還高，不然會從別張牌中間穿過去 */
+function slot(r, id, g, delay){
+  const t = T(id), n = Math.abs(t.p.clone().sub(g.p).applyQuaternion(SEATQ[r].clone().invert()).x) / STEP / size(r), row = Math.abs(t.p.y - g.p.y) > .2;
+  if(n < 1.3 && !row){ t.go(g, {delay, spring:true}); return; }      /* 就在旁邊：滑過去就好 */
+  const w = W.slotIn(n, size(r), TH); t.go(g, {delay, ...w, turn:[0, w.rise[1][0]], axis:rackUp(r), end:() => { snd("stand", r, .55); beside(r, id, .012); }});
+}
+/* 插進去那一下，左右兩張跟著輕輕動一下 */
+function beside(r, id, h){ if(REDUCED) return; const l = D.hand[r], i = l.indexOf(id); for(const j of [i - 1, i + 1]) if(l[j] !== undefined && !T(l[j]).busy) T(l[j]).jump(h * size(r), 0, 0, (j - i) * -.008); }
+/* 手牌重排：該挪的才挪，像用手推著一整排，離空位近的先動。o.put＝要插進去的那一張；o.from＝空位在第幾格 */
 function lay(r, o){
-  o = o || {};
-  const h = D.hand[r]; let i = 0;
-  h.forEach((id, k) => {
-    const g = handPose(r, k, h.length, false), t = T(id), far = t.goal && t.goal.p.distanceTo(g.p);
-    if(t.goal && far < .004 && !o.force) return;
-    t.go(g, {dur:o.dur || 220, delay:(o.delay || 0) + (o.stagger || 0) * i++, ease:E.io, arc:o.hop && far > STEP * 1.5 ? .5 * S.hs : 0});
-  });
-  const d = D.drawn[r]; if(d !== null && !o.skipDrawn) T(d).go(handPose(r, h.length, h.length, true), {dur:o.dur || 220});
+  o = o || {}; const h = D.hand[r], d = D.drawn[r], base = o.delay || 0;
+  const move = (id, k, drawn) => {
+    const g = handPose(r, k, h.length, drawn), t = T(id), far = t.goal && t.goal.p.distanceTo(g.p); if(t.goal && far < .004 && !o.force) return;
+    const wait = base + Math.min(9, Math.abs(k - (o.from === undefined ? k : o.from))) * 13;
+    if(id === o.put || far > STEP * 2.4 * size(r)) slot(r, id, g, id === o.put ? base : wait); else t.go(g, {delay:wait, spring:o.spring || true});
+  };
+  h.forEach((id, k) => move(id, k, false)); if(d !== null && !o.skipDrawn) move(d, h.length, true);
 }
 function insertDrawn(r){
   const d = D.drawn[r]; if(d === null) return;
@@ -439,7 +474,7 @@ function insertDrawn(r){
 let onSwap = null; export const setOnSwap = f => { onSwap = f; };      /* 有人記著哪張牌在哪（手上拿著的）：編號換了要跟著換 */
 export function swap(a, b){
   if(a === b) return; swapIds(D, a, b); if(onSwap) onSwap(a, b); const x = T(a), y = T(b);
-  for(const k of ["p", "q", "s", "seg", "goal", "lift", "want", "lv", "glow", "wglow", "dim", "wdim"]){ const v = x[k]; x[k] = y[k]; y[k] = v; }
+  for(const k of ["p", "q", "s", "leg", "next", "goal", "v", "a", "e", "de", "hop", "lift", "want", "lv", "glow", "wglow", "dim", "wdim"]){ const v = x[k]; x[k] = y[k]; y[k] = v; }
   S.moved.add(x); S.moved.add(y); wake();
 }
 const isHand = (r, id) => D.hand[r].indexOf(id);
@@ -479,7 +514,7 @@ export async function newHand(G, o){
   if(o.instant || calm){ D.wall.forEach((id, i) => T(id).put(wallPose(i))); if(!calm) return; wake(); if(fade){ await wait(60); cv.style.opacity = 1; await wait(170); } await roll(G.dice); note("dealt", G); return; }
   /* 牌牆從桌面升上來，四邊錯開一點 */
   S.slots.forEach((m, r) => { m.visible = true; anim(90, k => { m.scale.y = Math.max(.001, k); }, {delay:r * 40}); });
-  D.wall.forEach((id, i) => { const g = wallPose(i), a = {p:g.p.clone(), q:g.q, s:1}; a.p.y -= 2 * TD + .06; const t = T(id), r = (4 - ((((i >> 1) + D.start) % 72) / 18 | 0)) % 4; t.put(a); t.go(g, {delay:60 + r * 40, dur:680, ease:E.out}); });
+  D.wall.forEach((id, i) => { const g = wallPose(i), a = {p:g.p.clone(), q:g.q, s:1}; a.p.y -= 2 * TD + .06; const t = T(id), r = (4 - ((((i >> 1) + D.start) % 72) / 18 | 0)) % 4; t.put(a); t.go(g, {delay:60 + r * 40, spring:.0135}); });
   after(50, () => snd("rise", 0)); after(760, () => snd("seat", 0));
   await wait(860);
   S.slots.forEach(m => { anim(160, k => { m.scale.y = Math.max(.001, 1 - k); }).then(() => { m.visible = false; }); });
@@ -518,8 +553,9 @@ async function sweep(){
     const d = Math.hypot(t.p.x, t.p.z), a = Math.atan2(t.p.x, t.p.z), dl = 170 + d * 24 + (jit(t.id, 21) + 1) * 90, sw = .55 + jit(t.id, 22) * .25;
     const mid = {p:V(Math.sin(a + sw) * 2.0, TD / 2 + .1 + (jit(t.id, 23) + 1) * .3, Math.cos(a + sw) * 2.0), q:qOf(jit(t.id, 24) * 1.4 - Q, jit(t.id, 25) * 3, jit(t.id, 26) * .7), s:1};
     /* 立著的（四家手牌）先往桌心推倒、平貼在桌布上，再一起滑進去；不從牌尺直接飛 */
-    const up = laid.get(t.id); if(up) t.go(up.g, {delay:60 + Math.abs(up.x) * 12, dur:260, ease:E.io, re:E.sine});
-    t.go(mid, {chain:!!up, delay:dl, dur:340 + d * 12, ease:E.in2, re:E.io}); const end = {p:V(mid.p.x * .55, -3.2, mid.p.z * .55), q:qOf(jit(t.id, 27) * 3, 1, 1), s:1}; t.go(end, {chain:true, dur:190, ease:E.in2, on:i % 3 ? null : () => snd("tumble", 0, .5)});
+    const up = laid.get(t.id); if(up) t.go(up.g, {delay:60 + Math.abs(up.x) * 12, dur:260, fall:true});
+    /* 滑到洞邊不停，直接翻下去 */
+    const m = 340 + d * 12, end = {p:V(mid.p.x * .55, -3.2, mid.p.z * .55), q:qOf(jit(t.id, 27) * 3, 1, 1), s:1}; t.go(end, {chain:!!up, delay:dl, dur:m + 190, via:[[m, mid.p]], hit:[0, -.03, 0], turn:[[0, m - 60, mid.q], [m - 60, m + 190]]}); if(i % 3 === 0) after(dl + m, () => snd("tumble", 0, .5));
   });
   await wait(1230); anim(320, k => { con.position.y = UP * (1 - k); S.hole.scale.setScalar(2.95 * (1 - k) + .001); }, {ease:E.io}).then(() => { S.hole.visible = S.post.visible = false; snd("seat", 0, .6); });
   snd("shuffle", 0); await wait(560);
@@ -569,83 +605,98 @@ async function act(ev){
   const r = ev.seat;
   switch(ev.e){
     case "take": {
-      const base = D.hand[r].length;
+      const base = D.hand[r].length, h = size(r);
       ev.tiles.forEach((_, i) => { const id = fromWall(false), k = base + i; D.hand[r].push(id);
-        const t = T(id), g = handPose(r, k, 0, ev.round === 4), up = {p:t.p.clone().lerp(g.p, .32), q:t.q.clone(), s:1}; up.p.y = 2.6 + (i & 1 ? 0 : TD);
-        /* 四張一墩一起拿：先一起離開牌牆，到了自己面前才一張張立起來 */
-        t.go(up, {dur:170, ease:E.out}); t.go(g, {chain:true, dur:260 + i * 22, ease:E.io, re:E.sine, end:i === 1 || ev.tiles.length === 1 ? () => snd("stand", r, .7) : null}); });
+        /* 四張一墩一起拿：一起離開牌牆，飛到自己面前的半空才一張張立起來，從上面落進牌架 */
+        const g = handPose(r, k, 0, ev.round === 4), dur = 410 + i * 24; T(id).go(g, {dur, move:[20, dur - 50], turn:[110, dur - 60], rise:[[150, 1.9 + (i & 1 ? 0 : .3)], [dur - 120, hurdle(r, .62) * h]], drop:-.003 * h, end:i === 1 || ev.tiles.length === 1 ? () => snd("stand", r, .7) : null}); });
       snd("grab", r, .8);
       if(ev.round === 4){ D.drawn[r] = D.hand[r].pop(); }
       await wait(ev.round === 4 ? 420 : 128); return;
     }
     case "sort": {
+      /* 每張在自己那一格往前翻一圈，從左到右像一道浪；全部背面朝我的那一刻換位置，翻回來就是排好的。
+         ⚠️ 十六張不能真的走過去：同時換位一定有牌從別張中間穿過去，錯開高低還是糊成一團。翻的時候每張都不離開自己那一直行 */
+      const n = D.hand[0].length, roll = (k, a) => { const g = handPose(0, k, 0, false); return {p:g.p, q:g.q.clone().multiply(qOf(a, 0, 0)), s:g.s}; }, up = rackUp(0);
+      /* 半圈有兩個方向可以轉，先指到四分之一圈，才會每一張都往前翻 */
+      if(!REDUCED) D.hand[0].forEach((id, k) => T(id).go(roll(k, Math.PI), {delay:k * 90 / n, dur:168, turn:[[0, 120, roll(k, Q * .9).q], [55, 168]], axis:up, rise:[[84, .34 * S.hs]]}));
       await wait(260); const h = D.hand[0];
       if(D.drawn[0] !== null){ h.push(D.drawn[0]); D.drawn[0] = h.pop(); }
-      const was = h.slice(); h.sort(order);
-      h.forEach((id, k) => { const g = handPose(0, k, 0, false), d = Math.abs(was.indexOf(id) - k); T(id).go(g, {delay:k * 16, dur:300 + d * 9, ease:E.io, arc:d ? (.35 + (k % 2) * .5) * S.hs : 0}); });
+      h.sort(order);
+      h.forEach((id, k) => { const g = handPose(0, k, 0, false); if(REDUCED){ T(id).go(g); return; } T(id).put(roll(k, Math.PI));
+        T(id).go(g, {delay:k * 290 / n, dur:300, turn:[[0, 200, roll(k, Math.PI + Q * .9).q], [85, 292]], axis:up, rise:[[130, .46 * S.hs]], drop:-.002 * S.hs, end:k % 4 ? null : () => snd("stand", 0, .35)}); });
       snd("sort", 0); await wait(620); return;
     }
     case "flower": {
-      call(r, "補");
+      call(r, "補"); const h = size(r), H = D.hand[r];
       ev.tiles.forEach((id, i) => {
-        const own = pull(r, id), n = D.flowers[r].length; D.flowers[r].push(id);
-        const g = flowerPose(r, n, id), hi = {p:g.p.clone(), q:g.q.clone(), s:1}; hi.p.y += 1.1;
-        T(id).go(hi, {delay:i * 90, dur:280, ease:E.io, arc:.7}); T(id).go(g, {chain:true, dur:110, ease:E.in2, end:() => snd("place", r, .8)});
-        void own;
+        pull(r, id); const n = D.flowers[r].length, t = T(id), g = flowerPose(r, n, id); D.flowers[r].push(id); t.grab();
+        t.go(g, {delay:i * 90, dur:380, move:[50, 320], turn:[40, 290], rise:[[120, hurdle(r, .9) * h], [300, .5]], drop:-.009, end:() => { snd("place", r, .8); knock(id, {p:g.p, h:.02, reach:1.5}); }});
       });
       await wait(240 + ev.tiles.length * 90);
-      const single = !ev.initial;
-      ev.got.forEach((_, i) => { const id = fromWall(true); if(single) D.drawn[r] = id; else D.hand[r].push(id); if(!single && r === 0) D.hand[0].sort(order);
-        const t = T(id), up = {p:t.p.clone(), q:t.q.clone(), s:1}; up.p.y += 1.6; t.go(up, {delay:i * 90, dur:150, ease:E.out, on:() => snd("grab", r, .7)}); });
+      const single = !ev.initial, got = [];
+      ev.got.forEach(() => { const id = fromWall(true); got.push(id); if(single) D.drawn[r] = id; else H.push(id); if(!single && r === 0) H.sort(order); });
       /* 開局補花時莊家那第 17 張可能被抽走：手牌與另外放的那張要重新數 */
-      if(!single && r === D.dealer && D.drawn[r] === null && D.hand[r].length === 17){ D.drawn[r] = D.hand[r].pop(); }
-      const h = D.hand[r]; await wait(150 + ev.got.length * 90);
-      h.forEach((id, k) => { const g = handPose(r, k, 0, false), t = T(id); if(!t.goal || t.goal.p.distanceTo(g.p) > .004) t.go(g, {dur:300, ease:E.io, re:E.sine, arc:t.p.y > 2 * S.hs + .6 ? .3 : 0}); });
-      if(D.drawn[r] !== null) T(D.drawn[r]).go(handPose(r, h.length, 0, true), {dur:300, ease:E.io, re:E.sine, end:() => snd("stand", r, .7)});
-      await wait(ev.initial ? 260 : 330); return;
+      if(!single && r === D.dealer && D.drawn[r] === null && H.length === 17){ D.drawn[r] = H.pop(); }
+      /* 補進來的從牌牆尾巴一路飛到位置上，中間不停；手上的往旁邊讓 */
+      const come = (id, g) => { const i = got.indexOf(id), t = T(id); if(i < 0){ if(!t.goal || t.goal.p.distanceTo(g.p) > .004) t.go(g, {delay:120, spring:true}); return; }
+        t.go(g, {delay:i * 90, dur:440, move:[20, 390], turn:[110, 380], rise:[[140, 1.5], [320, hurdle(r, .7) * h]], drop:-.003 * h, on:() => snd("grab", r, .7), end:i === got.length - 1 ? () => snd("stand", r, .7) : null}); };
+      H.forEach((id, k) => come(id, handPose(r, k, 0, false))); if(D.drawn[r] !== null) come(D.drawn[r], handPose(r, H.length, 0, true));
+      await wait(150 + ev.got.length * 90); await wait(ev.initial ? 260 : 330); return;
     }
     case "draw": {
-      const id = fromWall(ev.replace), t = T(id), g = handPose(r, D.hand[r].length, 0, true); D.drawn[r] = id;
-      const up = {p:t.p.clone().lerp(g.p, .12), q:t.q.clone(), s:1}; up.p.y += 1.5;
-      t.go(up, {dur:130, ease:E.out, on:() => snd("grab", r, .7)});
-      t.go(g, {chain:true, dur:270, ease:E.io, re:E.sine, arc:.5, end:() => snd("stand", r, .8)});
+      const id = fromWall(ev.replace), g = handPose(r, D.hand[r].length, 0, true), h = size(r), dur = r ? 400 : 420; D.drawn[r] = id;
+      /* 從牌牆提起來 → 邊飛邊立起來 → 從上面落在手牌旁邊。一條路走完，中間不停 */
+      T(id).go(g, {dur, move:[15, dur - 55], turn:[70, dur - 70], rise:[[125, 1.35], [dur - 120, hurdle(r, .66) * h]], drop:-.0032 * h, on:() => snd("grab", r, .7), end:() => snd("stand", r, .8)});
       await wait(r ? 330 : 390); return;
     }
     case "turn": turnLight(r); return;
     case "discard": {
-      const t = T(ev.id), was = pull(r, ev.id), n = D.river[r].length; D.river[r].push(ev.id); D.last = ev.id; void was;
-      const g = riverPose(r, n, ev.id), hi = {p:g.p.clone(), q:SEATQ[r].clone().multiply(qOf(0, jit(ev.id, 6) * .035, 0)).multiply(qOf(-Q + .34, 0, 0)), s:g.s};
-      hi.p.y = 1.25 * g.s; hi.p.add(V(0, 0, .55).applyQuaternion(SEATQ[r]));
-      /* 抽出來 → 帶著斜角送到定點上空 → 拍下去 → 很小地顫一下 */
-      t.want = 0; const a = {p:t.p.clone().add(V(0, 1.15 * (r ? 1 : S.hs), 0)), q:t.q.clone(), s:t.s};
-      t.go(a, {dur:r ? 110 : 70, ease:E.out}); t.go(hi, {chain:true, dur:r ? 250 : 215, ease:E.io, re:E.sine, arc:.35});
-      t.go(g, {chain:true, dur:72, ease:E.in2, end:() => { snd("discard", r); thud(g.p); }}); t.go(g, {chain:true, dur:120, wob:.018});
-      await wait(150); insertDrawn(r); lay(r, {hop:true, dur:240}); await wait(r ? 330 : 270); return;
+      const t = T(ev.id), from = isHand(r, ev.id), put = from < 0 ? null : D.drawn[r], n = D.river[r].length; pull(r, ev.id); D.river[r].push(ev.id); D.last = ev.id;
+      /* 抽出來 → 斜斜地送到定點上空 → 帶著速度下去，靠自己這一邊的牌邊先碰到桌子 → 啪，整張貼平。前面是一條路，中間不停；只有碰到桌子那一下是硬的 */
+      const g = riverPose(r, n, ev.id), sl = .17, lean = a => SEATQ[r].clone().multiply(qOf(0, jit(ev.id, 6) * .035, 0)).multiply(qOf(-Q + a, 0, 0)), hit = {p:g.p.clone(), q:lean(sl), s:g.s}, h = size(r), dur = r ? 392 : 335;
+      hit.p.y = (Math.sin(sl) * TH / 2 + Math.cos(sl) * TD / 2) * g.s; t.grab();
+      t.go(hit, {dur, move:[r || S.rows !== 2 ? 34 : 60, dur - 12], turn:[[22, dur - 95, lean(.40)], [dur - 95, dur]], rise:[[92, hurdle(r, 1.12) * h], [dur - 78, .62 * g.s]], drop:-.0105 * g.s});
+      t.go(g, {chain:true, dur:46, fall:true, end:() => { snd("discard", r); t.jump(.016, 0, .01, jit(ev.id, 31) * .01); knock(ev.id, {p:g.p, h:.035, reach:1.9, but:ev.id}); }});
+      /* 牌一離手，剛摸的那張就提起來插進去，其他的往空位靠攏 */
+      await wait(150); insertDrawn(r); lay(r, {put, from:from < 0 ? undefined : from}); await wait(r ? 330 : 270); return;
     }
     case "chi": case "pong": case "kong": {
       const word = {chi:"吃", pong:"碰", kong:"槓"}[ev.e]; call(r, word); snd("call", r); 
       const M = D.melds[r]; await wait(170);
       if(ev.t === "addkong"){
-        const id = ev.tiles[0]; if(!pull(r, id)) insertDrawn(r); M[ev.meld].push(id); const g = meldPose(r, ev.meld, 3, id, false), hi = {p:g.p.clone(), q:g.q.clone(), s:1}; hi.p.y += .9;
-        T(id).go(hi, {dur:300, ease:E.io, arc:.6}); T(id).go(g, {chain:true, dur:90, ease:E.in2, end:() => snd("place", r)}); lay(r, {delay:80, hop:true}); await wait(420); return;
+        const id = ev.tiles[0]; if(!pull(r, id)) insertDrawn(r); M[ev.meld].push(id); const g = meldPose(r, ev.meld, 3, id, false); T(id).grab();
+        T(id).go(g, {dur:380, move:[40, 330], turn:[40, 300], rise:[[125, hurdle(r, 1.1) * size(r)], [305, .8]], drop:-.012, end:() => { snd("place", r); knock(id, {p:g.p, h:.03, reach:2}); }}); lay(r, {delay:80}); await wait(420); return;
       }
       if(ev.got !== undefined){ const f = D.river[ev.from]; if(f[f.length - 1] === ev.got) f.pop(); D.last = null; }
+      /* 要放左邊的那張現在在右邊，飛過去就會交叉、從對方中間穿過。同花色的長得一模一樣，出發前先對調 */
+      if(r === 0){ const m = ev.tiles.filter(id => id !== ev.got); for(let i = 0; i < m.length; i++) for(let j = i + 1; j < m.length; j++) if(kindOf(m[i]) === kindOf(m[j]) && T(m[i]).p.x > T(m[j]).p.x) swap(m[i], m[j]); }
       const closed = ev.t === "ankong"; ev.tiles.forEach(id => { if(id !== ev.got) pull(r, id); });
       if(D.drawn[r] !== null) insertDrawn(r);
       M.push(ev.tiles.slice()); const mi = M.length - 1;
-      /* 手上那幾張先往前倒、跟拿進來的那張在門前靠攏，再一起推到右邊定位 */
-      const cx = MELD_X - .5 - STEP - mi * (3 * STEP + .16);
+      /* 三張在門前的半空聚攏、一起拍下去，停一下，再推到右邊定位 */
+      /* 離定點近的先起步，不然遠的那張會從後面追上來疊在一起 */
+      const goal0 = meldPose(r, mi, 1, ev.tiles[0], false).p, turnOf = ev.tiles.filter(id => id !== ev.got).sort((a, b) => T(a).p.distanceTo(goal0) - T(b).p.distanceTo(goal0));
       ev.tiles.forEach((id, n) => {
-        const g = meldPose(r, mi, n, id, closed && !(r === 0 && n === 3)), gap = n === 3 ? 0 : (n - 1) * .22, near = {p:g.p.clone().add(V(-1.5 + gap, n === 3 ? .5 : 0, -.1).applyQuaternion(SEATQ[r])), q:g.q.clone(), s:1}, t = T(id); t.wglow = 0;
-        t.go(near, {delay:n * 34, dur:300, ease:E.io, re:E.sine, arc:id === ev.got ? .9 : .45, end:n === 1 ? () => snd("place", r, .9) : null}); t.go(g, {chain:true, gap:Math.max(0, (2 - n) * 34) + 40, dur:210, ease:E.out, end:n === 2 ? () => snd("clack", r) : null});
+        const g = meldPose(r, mi, n, id, closed && !(r === 0 && n === 3)), gap = n === 3 ? 0 : (n - 1) * .07, near = {p:g.p.clone().add(V(-1.5 + gap, 0, -.1).applyQuaternion(SEATQ[r])), q:g.q.clone(), s:1}, t = T(id), late = id === ev.got ? 0 : turnOf.indexOf(id) * 26; t.wglow = 0; t.grab();
+        t.go(near, {delay:late, dur:300 - late, move:[16, 236 - late], turn:[14, 226 - late], rise:[[115, id === ev.got ? 1.25 : hurdle(r, .95) * size(r)], [230 - late, .85 + (n === 3 ? .3 : 0)]], drop:-.0165, end:n === 1 ? () => { snd("place", r, .9); knock(id, {p:near.p, h:.05, reach:3}); } : null});
+        t.go(g, {chain:true, gap:46, dur:225, end:n === 2 ? () => { snd("clack", r); if(mi) for(const x of M[mi - 1]) T(x).jump(.012, 0, 0, .012); } : null});
       });
-      void cx; lay(r, {delay:240, dur:300}); await wait(640); return;
+      lay(r, {delay:240}); await wait(640); return;
     }
     case "over": return over(ev.result, (ev.show || []).map(s => s.seat));
   }
 }
-/* 拍桌的那一下：旁邊剛打出來的幾張跟著微微一震 */
-function thud(p){ if(REDUCED) return; for(const t of S.tiles) if(!t.busy && t.goal && t.p.y < 1 && t.p.y > 0){ const d = t.p.distanceTo(p); if(d > .1 && d < 1.9){ const g = t.goal; t.go(g, {dur:120, arc:.035 * (1 - d / 1.9), wob:.006}); } } }
+/* 有東西拍在桌上：附近的牌跟著跳一下，近的跳得高、遠的晚一點。
+   p＝拍在哪（牌桌座標），或 r＝哪一家在自己面前拍桌、power＝多用力（1＝整桌的牌都跳）。h＝最近的跳多高、reach＝傳多遠、but＝哪一張不跳 */
+/* 有人用手拿著這張（actor_table.js）：碰到桌子的時刻由手那邊說，這裡不震 */
+let carried = null; export const setCarried = f => { carried = f; };
+const knock = (id, o) => { if(!(carried && carried(id))) jolt(o); };
+export function jolt(o){
+  if(REDUCED || !S || !D) return; const slam = o.p === undefined, w = o.power === undefined ? 1 : o.power, p = slam ? at(o.r || 0, 0, 0, 11).p : o.p, h = slam ? .62 * w : o.h, reach = slam ? 34 : o.reach;
+  for(const t of S.tiles){ if(t.busy || t.id === o.but || !t.goal || t.p.y < 0 || t.p.y > 4) continue; const d = Math.hypot(t.p.x - p.x, t.p.z - p.z); if(d > reach) continue; const k = 1 - d / reach, y = h * (slam ? .22 + .78 * k * k : k);
+    /* 疊在上面的那張要跳得比下面高，不然會陷進去 */
+    t.jump(y * (t.p.y > 1 && t.p.y < 2 ? 1.12 : 1), d * (slam ? 8 : 7), slam ? jit(t.id, 40) * .10 * w * k : 0, slam ? jit(t.id, 41) * .10 * w * k : jit(t.id, 42) * .01); }
+}
 
 /* 胡的那張是別人打的（或搶槓搶來的）：不在贏家的手牌裡，另外記著。自摸的那張在 D.drawn */
 const wonOf = res => { const w = res && res.wins.find(x => !x.self && x.id !== undefined && x.id !== null); return w ? {r:w.seat, id:w.id} : null; };
@@ -658,12 +709,12 @@ function lieOrStand(r, idle){
   if(d !== null) put(d, open ? lastPose(r, n) : handPose(r, n, 0, true)); else if(open && D.won && D.won.r === r) put(D.won.id, lastPose(r, n));
 }
 /* 暗槓翻正。D.melds 不記是哪一種，四張的都重擺一次：本來就正面朝上的原地不動。胡的那張不准碰——搶槓搶走的那張還記在被搶那家的槓裡 */
-function turnUp(r){ D.melds[r].forEach((m, mi) => { if(m.length === 4) m.forEach((id, n) => { if(!D.won || D.won.id !== id) T(id).go(meldPose(r, mi, n, id, false), {dur:260, ease:E.io}); }); }); }
+function turnUp(r){ D.melds[r].forEach((m, mi) => { if(m.length === 4) m.forEach((id, n) => { if(!D.won || D.won.id !== id) T(id).go(meldPose(r, mi, n, id, false), n === 3 ? {dur:260} : {dur:300, rise:[[150, TH / 2 + .1]], turn:[30, 270], drop:-.006}); }); }); }
 /* 沒胡的人攤牌：剛摸的插回去、照順序換好、往兩邊倒 */
 function reveal(r){
   if(D.drawn[r] !== null) insertDrawn(r); D.open.push(r); turnUp(r);
   if(r){ const now = D.hand[r]; now.slice().sort(order).forEach((id, k) => swap(now[k], id)); }
-  const h = D.hand[r], n = h.length, mid = (n - 1) / 2; h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, ease:E.in2, end:k % 3 ? null : () => snd("fall", r, .5)}));
+  const h = D.hand[r], n = h.length, mid = (n - 1) / 2; h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, fall:true, end:() => { T(id).jump(.02); if(k % 3 === 0) snd("fall", r, .5); }}));
 }
 /* 胡：手牌從中間往兩邊推倒，贏的那張亮起來，燈收一點、鏡頭靠過去一點；再輪到輸的三家攤牌。
    show：伺服器說「這幾家的牌是真的」。⚠️ 只准翻這幾家：新網頁遇到還沒更新的函式，輸家手上是假的編號，翻開就是秀錯牌 */
@@ -677,10 +728,10 @@ async function over(res, show){
     /* 別家的牌一路都是背對我們的，推倒之前先照順序換好，攤開來才讀得懂 */
     if(r){ const now = D.hand[r]; now.slice().sort(order).forEach((id, k) => swap(now[k], id)); }
     const h = D.hand[r], n = h.length, mid = (n - 1) / 2;
-    h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, ease:E.in2, end:k % 3 ? null : () => snd("fall", r, .7)}));
+    h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, fall:true, end:() => { T(id).jump(.02); if(k % 3 === 0) snd("fall", r, .7); }}));
     if(w.tile !== null && w.id !== undefined){
-      const g = lastPose(r, n), hi = {p:g.p.clone(), q:g.q.clone(), s:g.s}; hi.p.y += 1.6; const t = T(w.id); t.wglow = 1;
-      t.go(hi, {delay:300, dur:420, ease:E.io, re:E.sine, arc:.8}); t.go(g, {chain:true, dur:100, ease:E.in2, end:() => snd("slam", r)});
+      const g = lastPose(r, n), t = T(w.id); t.wglow = 1; t.grab();
+      t.go(g, {delay:300, dur:520, move:[40, 430], turn:[60, 400], rise:[[190, 1.9], [425, 1.35]], drop:-.02 * g.s, end:() => { snd("slam", r); jolt({p:g.p, h:.09, reach:5, but:w.id}); }});
     }
     const l0 = S.lamp.intensity; anim(700, k => { S.lamp.intensity = l0 * (1 - .16 * k); });
   }
@@ -712,9 +763,11 @@ function call(r, word, big){ if(onCall) onCall(r, word, big); }
 
 /* ================= 每一格 ================= */
 const mtx = new THREE.Matrix4(), off = V(), sc = V(), qa = new THREE.Quaternion();
+const seen = t => { off.set(0, t.lift * .42 * t.s, 0).applyQuaternion(t.q).add(t.p); if(t.lift > 0) off.z += t.lift * .06; return off; };
 function writeTile(t){
-  off.set(0, t.lift * .42 * t.s, 0).applyQuaternion(t.q).add(t.p); if(t.lift > 0) off.z += t.lift * .06;
-  mtx.compose(off, t.q, sc.setScalar(t.s)); S.im.setMatrixAt(t.id, mtx); S.fxA.setXY(t.id, t.glow, t.dim);
+  seen(t); let q = t.q; const j = t.hop;
+  if(j && clk > j.t0){ const u = (clk - j.t0) / j.T, k = u < 1 ? u : (u - 1) * 2, m = u < 1 ? 1 : .16, b = u > 1.5 ? 0 : 4 * k * (1 - k) * m; off.y += j.h * b; q = qa.copy(t.q).premultiply(qOf(j.rx * b, 0, j.rz * b)); }
+  mtx.compose(off, q, sc.setScalar(t.s)); S.im.setMatrixAt(t.id, mtx); S.fxA.setXY(t.id, t.glow, t.dim);
 }
 const BR = new THREE.Color(0xffc766), DIMC = new THREE.Color(0xb3a684), BLK = new THREE.Color(0x15120c), cc = new THREE.Color();
 let onFrame = null; export const setOnFrame = f => { onFrame = f; };
@@ -728,7 +781,7 @@ function frame(t){
   if(later.length){ later.sort((a, b) => a.t - b.t); while(later.length && later[0].t <= clk){ later.shift().fn(); live = true; } }
   for(let i = 0; i < anims.length; i++){ const a = anims[i]; if(clk < a.t0) continue; const k = Math.min(1, (clk - a.t0) / a.dur); a.fn(a.ease(k)); live = true; if(k >= 1){ anims.splice(i--, 1); a.r(); } }
   let moved = false;
-  for(const x of S.tiles) if(x.step() || S.moved.has(x)){ writeTile(x); moved = true; }
+  for(const x of S.tiles) if(x.step(dt) || S.moved.has(x)){ writeTile(x); moved = true; }
   if(moved){ S.im.instanceMatrix.needsUpdate = true; S.fxA.needsUpdate = true; S.moved.clear(); live = true; }
   if(ringStep()) live = true;
   for(const x of S.side){ if(x.on !== x.want){ x.on += (x.want - x.on) * .16; if(Math.abs(x.on - x.want) < .01) x.on = x.want; live = true; } x.w.material.color.lerpColors(DIMC, cc.copy(BR).multiplyScalar(1.5), x.on); x.b.material.color.lerpColors(BLK, cc.copy(BR).multiplyScalar(1.8), x.on); }

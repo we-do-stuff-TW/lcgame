@@ -153,5 +153,5 @@ export function clock(K, f){ let t0 = 0, off = false; const go = t => { if(K.dea
 export const E3 = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3), E5 = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 5), IN = t => { t = Math.min(1, Math.max(0, t)); return t * t; }, seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 /* 桌上的牌微微一震：離 (x, z) 近的跳得高。單位是牌 */
 export function shake(K, r, lx, lz, reach, amp){
-  const q = K.flat(r, lx, lz, 0).p; for(const t of K.S.tiles) if(!t.busy && t.goal && t.p.y > 0 && t.p.y < 3){ const d = Math.hypot(t.p.x - q.x, t.p.z - q.z); if(d < reach){ const k = 1 - d / reach, g = t.goal; t.go(g, {delay:d * 9, dur:150 + 60 * k, arc:amp * k * (.7 + .6 * ((t.id * 37 % 10) / 10)), wob:.03 * k}); t.go(g, {chain:true, dur:90, arc:amp * .22 * k}); } } K.wake();
+  K.TB.jolt({p:K.flat(r, lx, lz, 0).p, h:amp, reach}); K.wake();
 }
