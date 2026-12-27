@@ -736,7 +736,7 @@ function frame(t){
   if(live) S.dirty = 3;
   let drew = false;
   if(S.dirty > 0){ S.dirty--; X.fxReset(); if(onFrame) onFrame(); if(onDraw) onDraw(t); X.fxRender(); X.fxMark(t, prev); drew = true; }
-  else if(X.fxPending() || (fire && !X.fxRefine())){ X.fxRender(); drew = true; }
+  else if(X.fxPending() && !(S.air > t) || (fire && !X.fxRefine())){ X.fxRender(); drew = true; }
   X.fxFps(t, drew);
 }
 

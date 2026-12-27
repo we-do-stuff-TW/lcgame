@@ -247,7 +247,7 @@ export async function actor(id, o){
       let to = trk[k] ? trk[k].at(t) : b[k]; const om = OM[k];
       if(!om){ was[k] = cur[k]; cur[k] = to; continue; }
       if(k === "lean") to += bl + sway.l; else if(k === "side") to += sway.s; else if(k === "turn") to += sway.t + gl * gaze.w * .14; else if(k === "shrug") to += bs; else if(k === "nod") to += bn + gn * gaze.w + Math.min(5, Math.abs(vel.look) * .035); else if(k === "look") to += gl * gaze.w * .86 - sway.t * .8 - (trk.turn && !trk.look ? (cur.turn - b.turn - sway.t) * .6 : 0);     /* 身體轉過去的時候頭留在原來看的地方。少了這一項，伸手去摸牌整張臉就跟著身體轉走 */ else if(k === "tilt") to += sway.s * .4;
-      pull(cur[k], vel[k], to, om, dt); cur[k] = out2[0]; vel[k] = out2[1]; if(Math.abs(vel[k]) > (HAND_[k] ? .02 : .6)) live = true;
+      pull(cur[k], vel[k], to, om, dt); cur[k] = out2[0]; vel[k] = out2[1]; if(Math.abs(vel[k]) > (HAND_[k] ? .02 : A.beat !== undefined && !A.acting ? 6 : .6)) live = true;
     }
     /* 追牌：把「離軌道多遠」交給彈簧，放掉之後自己縮回軌道上 */
     let hit = null; if(chase){ hit = now < chase.until ? chase.f() : null; if(!hit) chase = null; }
@@ -257,7 +257,8 @@ export async function actor(id, o){
       o.T.set(cur[c + "x"], cur[c + "y"], cur[c + "z"]); swing(o, aimHand(s, c, qh), 24, dt); if(o.Hv.lengthSq() > .002) live = true; o.last.copy(o.ha.X);
     }
     /* 只剩呼吸的時候一秒算二十五次就夠：看不出差別，手機省一半。A.gap＝這台吃力：呼吸一秒十次、動作一秒三十次 */
-    if(!live && A.breathe && quiet > (A.gap ? 100 : 40)) live = true; if(!live || A.gap && quiet < A.gap) return false; quiet = 0; pose(); dirty = false; if(dt > 0) for(const s of ["Left", "Right"]) S[s].v.subVectors(S[s].ha.X, S[s].last).multiplyScalar(1 / dt); if(A.after) A.after(dt); return true;
+    /* A.beat＝幾個人一起呼吸：由外面數拍子，這一格輪到才算（桌邊三個人各數各的，加起來每一格都有人在動，桌子就停不下來）。沒給就自己數 */
+    if(!live && A.breathe && (A.beat === undefined ? quiet > (A.gap ? 100 : 40) : A.beat)) live = true; if(!live || A.gap && quiet < A.gap) return false; quiet = 0; pose(); dirty = false; if(dt > 0) for(const s of ["Left", "Right"]) S[s].v.subVectors(S[s].ha.X, S[s].last).multiplyScalar(1 / dt); if(A.after) A.after(dt); return true;
   };
   const jump = () => { trk = {}; evs = []; A.acting = ""; chase = null; finish(true); for(const k of KEYS) vel[k] = 0; for(const s of ["Left", "Right"]){ const o = S[s], c = s === "Left" ? "l" : "r"; o.off.set(0, 0, 0); o.offv.set(0, 0, 0); o.Hv.set(0, 0, 0); o.T.set(cur[c + "x"], cur[c + "y"], cur[c + "z"]); aimHand(s, c, o.H); } dirty = true; };
   /* 這一局結束、桌面換掉了：不管做到哪，手放下坐好 */

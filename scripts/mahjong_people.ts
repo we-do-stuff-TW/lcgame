@@ -2,6 +2,7 @@
 //   solo    一個人打：三家坐對人；邊打邊轉手機、整桌重擺、換局；沒有一張牌留在半空；離開之後一個不剩
 //   miss    三位裡有一位載不到、三位都載不到：照樣打，鏡頭照有沒有人決定
 //   net     連線（本機假伺服器，兩個真人兩個電腦）：座位是誰就是誰、伺服器給的假編號翻開時手上的牌不跳
+//   match   電腦代打整整一圈，三個人從頭坐到尾，每一步對帳
 //   fps     流暢度：同一局、同一個速度，沒人坐跟有人坐各量二十秒（ONLY=fps 才跑）
 //   ONLY=solo,net 只跑那幾段。抓不到的：動作好不好看、真手機。這支的輸出不印任何人的名字。
 import { Player, startNet } from "./_mjnet.ts";
@@ -35,6 +36,8 @@ const solo = async () => {
     ok(turns >= 2, `打的時候轉了 ${turns} 次`); await p.size(393, 852, 1); await p.until("MJ.mine||MJ.G.phase==='over'", "停下來"); await sleep(1500); s = await calm(p, "直拿"); ok(s.at.join("|") !== wide && s.seen === 3, "直拿時人搬到畫面上方"); ok(s.top.every((y: number) => y >= 40), "直拿頭頂在標題列下面 " + s.top.map((y: number) => y | 0)); if (OUT) await p.shot(`${OUT}/solo-port.png`);
     await p.size(1440, 900, 1); await sleep(1200); s = await calm(p, "轉回來"); ok(s.at.join("|") === wide, "轉回來坐回原本的椅子"); if (OUT) await p.shot(`${OUT}/solo-wide.png`);
     // 打完：等他們反應完才出結算、列出四家
+    // 轉手機那一段剛好有人胡了：整桌重擺會把反應收掉，量不到等多久，換下一局再量
+    if (await p.eval("MJ.G.phase==='over'")) { await p.until("!document.getElementById('res').hidden", "結算", 12000); await p.eval("document.querySelector('#res .big').click()"); await p.until("MJ.G.phase!=='over'&&MJ.mine", "下一局", 60000); }
     for (let i = 0; i < 900 && await p.eval("MJ.G.phase!=='over'"); i++) { await p.eval(GO); await sleep(60); } await p.until("!document.getElementById('res').hidden", "結算", 12000); const wait = await p.eval<number>("window.__set-window.__over"); const r = await p.eval<Any>("({draw:MJ.G.result.draw,rows:document.querySelectorAll('.w4>li').length,tiles:[...document.querySelectorAll('.w4 .cards')].map(x=>x.querySelectorAll('.t').length),want:(()=>{const w=MJ.G.result.wins[0],L=w?[1,2,3].map(i=>(w.seat+i)%4):[0,1,2,3];return L.map(r=>{const P=MJ.G.p[r],W=MJ.G.result.wins.find(x=>x.seat===r);return P.hand.length+P.melds.reduce((a,m)=>a+m.tiles.length,0)+P.flowers.length})})(),pay:getComputedStyle(document.querySelector('.pay')).display})");
     ok(r.rows === (r.draw ? 4 : 3) && r.pay === "none" && r.tiles.every((n: number, i: number) => Math.abs(n - r.want[i]) <= 1), `結算列出每一家的牌（${r.tiles}）`); ok(r.draw || wait > 3300 && wait < 7500, `等桌上的人反應完才出結算（${wait | 0} 毫秒）`); await sleep(1600); if (OUT) await p.shot(`${OUT}/solo-settle.png`);
     await p.eval("document.querySelector('#res .big').click()"); await p.until("MJ.G.phase!=='over'", "下一局", 30000); await p.until("MJ.mine", "下一局輪到我", 60000); await calm(p, "換局之後"); ok((await p.eval<string[]>("MJ.TB.audit(MJ.G)")).length === 0, "桌面跟引擎一樣");
@@ -84,6 +87,13 @@ const fps = async () => {
   for (const [n, o] of [["電腦 1440×900", { w: 1440, h: 900 }], ["電腦 2574×1056", { w: 2574, h: 1056 }], ["手機 393×852", { w: 393, h: 852, dpr: 2, mobile: true }]] as Any) for (const fx of ["high", "low"]) await cost(n, o, fx);
   for (const [n, o, q, slow] of [["電腦 1440×900", { w: 1440, h: 900 }, "", 1], ["手機 393×852（處理器放慢 4 倍）", { w: 393, h: 852, dpr: 2, mobile: true }, "", 4]] as Any) { const x = await run(n + "　沒人坐", o, "show=0" + q, slow), y = await run(n + "　有人坐", o, "show=sit,win" + q, slow); ok(y >= x * .9, `${n}：有人坐 ${y} 格、沒人坐 ${x} 格`); }
 };
-const PARTS: Record<string, () => Promise<void>> = { solo, miss, net, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "net"];
+const match = async () => {
+  const p = await Page.start(); try {
+    await p.go("/mahjong/?ppl=/__ppl/&auto=60&audit&seed=41&rate=9&show=sit,win"); await p.until("window.MJ&&MJ.G", "開局", 60000); await p.until(three, "三個人", 60000); const tex = "MJ.TB.debug().S.r.info.memory.textures", t0 = await p.eval<number>(tex); const w = Date.now(); let left = 0;
+    while (Date.now() - w < 300000 && !(await p.eval("document.getElementById('res').dataset.kind==='final'"))) { await sleep(900); if (await p.eval("!!document.querySelector('.fail')")) break; const s = await p.eval<Any>(LOOK); if (await p.eval("MJ.dealing") && s.ov > 3) left++; if (s.n !== 3) { ok(false, "少了一個人 " + s.n); break; } }
+    const r = await p.eval<Any>("({kind:document.getElementById('res').dataset.kind,n:MJ.M.log.length,sum:MJ.M.scores.reduce((a,b)=>a+b,0),fail:!!document.querySelector('.fail')})"); ok(r.kind === "final" && r.n >= 4 && !r.fail && r.sum === 0, `有人坐著，打完一圈 ${r.n} 局，每一步對帳都過、四家加起來是零`); ok(left === 0, "發牌的時候沒有牌還抓在手上"); const t1 = await p.eval<number>(tex); ok(t1 <= t0 + 4, `打完一圈貼圖沒有越積越多（${t0}→${t1}）`); if (OUT) await p.shot(`${OUT}/match-final.png`); const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
+  } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); } await p.close();
+};
+const PARTS: Record<string, () => Promise<void>> = { solo, miss, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "net", "match"];
 for (const k in PARTS) if (only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);

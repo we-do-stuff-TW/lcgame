@@ -13,7 +13,7 @@ const PAN = [0, .55, 0, -.55], FAR = [0, .35, .6, .35];
 
 export function watch(K, live){
   const S = K.S, ov = new Map(), pool = new Map(), rigs = {}, mtx = new THREE.Matrix4(), sc = V(), a = V(), b = V(), f = V(), n = V(), c = V(), q = Q(), q2 = Q(), e = new THREE.Euler(), deg = Math.PI / 180;
-  let paused = false, now = 0, last = 0, rate = 1, clk = K.TB.clock(), at = 0, view = K.D, idle = 3500 + Math.random() * 3000, over = false;
+  let paused = false, now = 0, last = 0, rate = 1, clk = K.TB.clock(), at = 0, view = K.D, idle = 3500 + Math.random() * 3000, over = false, beatAt = 0, still = 0;      /* still＝牌局停著的時候已經動過幾次：在等人想牌，大家越來越不動 */
 
   /* ---- 蓋掉的那一層 ---- */
   const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = false; o.ease = EASE.io; return o; };
@@ -135,7 +135,7 @@ export function watch(K, live){
     else if(D.river[r].length > w.rv){ const id = D.river[r][D.river[r].length - 1]; act(g, "discard", {id, drawn:id === w.dr}, ["grab", "discard"]); others(r, id, .5, 900); }
     else if(D.flowers[r].length > w.fl){ const l = D.flowers[r], id = l[l.length - 1]; act(g, "flower", l.length - w.fl === 1 && id === w.dr ? {id} : {}, id === w.dr ? ["place"] : []); }
     else if(D.drawn[r] !== w.dr && D.drawn[r] !== null){ const id = D.drawn[r], t = K.tile(id); if(t.goal && t.p.distanceTo(t.goal.p) > 1.5){ act(g, "draw", {id}, ["grab", "stand"]); if(Math.random() < .4) others(r, id, .35, 600); } }
-    else return; snap(g);
+    else return; still = 0; snap(g);
   };
   /* 整副重來（換一局、跳到別的牌面）：全部交還，重新認一次 */
   const renew = () => { view = K.D; over = false; for(const id of [...ov.keys()]) free(id); wonAt = 0; for(const r in rigs){ const g = rigs[r]; g.slots = null; g.mute = {}; g.look = null; g.think = 0; g.A.relax(); g.place(); g.slots = null; for(const id of [...ov.keys()]) free(id); snap(g); } K.wake(); };
@@ -144,19 +144,20 @@ export function watch(K, live){
     const dt = last ? Math.min(80, ms - last) : 16; last = ms; if(!K.D || paused) return false; now += dt; if(now - at > 400){ const x = K.TB.clock(); if(x > clk) rate = Math.min(3, Math.max(.3, (x - clk) / (now - at))); clk = x; at = now; }
     sync();
     /* 只有呼吸：這一格畫一次就好。手上有牌、在做動作：連著畫 */
-    let any = ov.size > 0, busy = 0, air = false; const slow = K.slow ? 34 : 0;
+    let any = ov.size > 0, busy = 0, air = false; const slow = K.slow ? 34 : 0, beat = now - beatAt > (slow ? 95 : 48); if(beat) beatAt = now;
     for(const r of [1, 2, 3]){
       const A = live[r]; if(!A){ if(rigs[r]){ rigs[r].cut(); delete rigs[r]; } continue; } if(!rigs[r] || rigs[r].A !== A){ if(rigs[r]) rigs[r].cut(); rigs[r] = make(r, A); rigs[r].rig_at = id => { const v = rigs[r].loc(K.tile(id).p, c); return [v.x, v.y, v.z]; }; }
       const g = rigs[r]; g.follow(); if(!A.acting && !g.slots) snap(g); g.hush(A.acting ? g.arm : null);
       if(g.look && now > g.look.t){ const l = g.look; g.look = null; A.eye(A.v(g.rig_at(l.id)), l.k, l.ms); }
-      A.gap = slow; if(A.tick(dt)) air = true; if(A.acting){ busy++; any = true; }
+      A.gap = slow; A.beat = beat; if(A.tick(dt)) air = true; if(A.acting){ busy++; any = true; }
       /* 輪到他、摸完還沒打：想一下 */
       if(!reduced && !over && !A.acting && K.D.drawn[r] !== null && K.G && K.G.turn === r){ g.think += dt; if(g.think > 700){ g.think = -5000; g.A.T = g.carry() ? g.T : null; A.go(Math.random() < .7 ? "think" : "sort"); } }
     }
     for(const o of ov.values()) step(o);
     /* 沒事的時候：一次一個人動，另外兩位只有呼吸 */
-    if(!reduced && !over && (idle -= dt) < 0){ idle = 2600 + Math.random() * 4200; const l = [1, 2, 3].filter(r => rigs[r] && !rigs[r].A.acting && !(K.G && K.G.turn === r)); if(l.length && busy < 2){ const g = rigs[l[Math.floor(Math.random() * l.length)]]; g.A.T = g.carry() ? g.T : null; const x = Math.random(); g.A.go(x < .55 ? "idle" : x < .8 ? "sort" : "think"); } }
-    if(any) S.dirty = Math.max(S.dirty, 2); else if(air) S.dirty = Math.max(S.dirty, 1); return false;
+    if(!reduced && !over && (idle -= dt) < 0){ idle = (2600 + Math.random() * 4200) * (1 + Math.min(4, still++ * .7)); const l = [1, 2, 3].filter(r => rigs[r] && !rigs[r].A.acting && !(K.G && K.G.turn === r)); if(l.length && busy < 2){ const g = rigs[l[Math.floor(Math.random() * l.length)]]; g.A.T = g.carry() ? g.T : null; const x = Math.random(); g.A.go(x < .55 ? "idle" : x < .8 ? "sort" : "think"); } }
+    /* 只有呼吸的時候，兩拍中間那幾格不必再疊細（S.air，table.js）：不然桌子從來不會停，筆電會一直燙 */
+    if(any) S.dirty = Math.max(S.dirty, 2); else if(air){ S.dirty = Math.max(S.dirty, 1); S.air = ms + 250; } return false;
   });
   return {
     rigs, ov, renew,
