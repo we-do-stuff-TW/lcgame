@@ -21,7 +21,7 @@ function felt(K, y){ let a = 0, b = 15.3; for(let i = 0; i < 18; i++){ const m =
 /* 桌上會被字擋到的東西各在畫面的哪裡：[左, 上, 右, 下] */
 function things(K){
   const G = K.G, D = K.D, box = id => { const q = K.TB.tileBox(id), x = q.map(p => p.x), y = q.map(p => p.y); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y), id]; }, of = P => [...P.flowers, ...P.melds.flatMap(m => m.tiles)].map(box);
-  return {river:(D ? D.river[0] : []).map(box), side:[1, 2, 3].flatMap(r => [...of(G.p[r]), ...G.p[r].river.map(box)]), own:of(G.p[0]), wall:G.wall.slice(G.head, G.tail).filter(id => K.S.tiles[id].p.z > 2).map(box)};
+  return {river:(D ? D.river[0] : []).map(box), side:[1, 2, 3].flatMap(r => [...of(G.p[r]), ...G.p[r].river.map(box)]).concat([...document.querySelectorAll("#seats .seat")].slice(1).map(n => n.getBoundingClientRect()).filter(q => q.width).map(q => [q.left, q.top, q.right, q.bottom])), own:of(G.p[0]), wall:G.wall.slice(G.head, G.tail).filter(id => K.S.tiles[id].p.z > 2).map(box)};
 }
 /* 自己攤在桌上的牌（花、吃碰出去的）裡，x0～x1 這一段壓到的，最高那條邊在哪 */
 function shown(K, x0, x1){
@@ -55,11 +55,11 @@ export function layout(K, L, sz, gap, far, up, o){
     let x = mid - sum * k / 2; const l = lead && {k, got:L[0].got, x:x + lead[0] * k / 2, y:base - lead[1] * k / 2, w:lead[0] * k, h:lead[1] * k, base}; x += LW * k;
     const P = L.map((it, i) => { x += G[i] * k; const W = B[i][0] * k, H = B[i][1] * k, p = {it, i, k, x:x + W / 2, y:base - H / 2, w:W, h:H, base, top:base - H - (B[i][3] || 0) * k}; x += W; return p; }); P.lead = l; P.over = over; return {P, floor, left:mid - sum * k / 2, base}; };
   if(!over){ const P = row(fit).P, all = [...P, P.lead].filter(Boolean); if(me){ const q = me.q, need = q.right + (left ? 8 : 6) - Math.min(...all.map(p => p.x - p.w / 2)); if(need > 0 && need <= w - (left ? 11 : 12) - Math.max(...all.map(p => p.x + p.w / 2)) && all.some(p => p.base > q.top)) for(const p of all) p.x += need; } return P; }   /* 右邊還有空位就整排往右讓出左下角那一塊 */
-  /* 排在桌面上：左右挪、不行再縮，挑擋到東西最少的那一格。不准擋的：桌布外面、自己打出去的牌、左右兩家攤出來的牌；能不擋就不擋的：自己攤出來的牌、牌牆 */
+  /* 排在桌面上：左右挪、不行再縮，挑擋到東西最少的那一格。不准擋的：桌布外面、自己打出去的牌、左右兩家攤出來的牌和名牌；能不擋就不擋的：自己攤出來的牌、牌牆 */
   const u = h / 900, T = things(K), hit = (p, L) => { const x0 = p.x - p.w / 2, x1 = p.x + p.w / 2, y0 = p.it && p.it.tiles ? p.top : p.base - p.h, y1 = p.base; let n = 0; for(const q of L){ const x = Math.min(x1, q[2]) - Math.max(x0, q[0]), y = Math.min(y1, q[3]) - Math.max(y0, q[1]); if(x > 0 && y > 0) n += Math.min(x, y); } return n; };
   let best = null, most = 1e9; for(let k = fit; k > fit * .64; k -= fit * .06){ const r = row(k), all = [...r.P, r.P.lead].filter(Boolean), [fl, fr] = felt(K, r.base), x0 = Math.min(...all.map(p => p.x - p.w / 2)), x1 = Math.max(...all.map(p => p.x + p.w / 2)), lo = Math.max(12, port ? 0 : fl + 10), hi = Math.min(w - 12, port ? w : fr - 14);
-    for(let i = 0; i < 81; i++){ const dx = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 9 * u; let cost = (1 - k / fit) * 620 + Math.abs(dx) / u * .22 + (Math.max(0, lo - x0 - dx) + Math.max(0, x1 + dx - hi)) / u * 40; if(cost >= most) continue;
-      for(const p of all){ const q = {it:p.it, x:p.x + dx, w:p.w + 8 * u, h:p.h * 1.08, top:p.top, base:p.base}; cost += (hit(q, T.river) + hit(q, T.side)) / u * 9 + hit(q, T.wall) / u * (p.it && p.it.tiles || !p.it ? .05 : .16) + (p.it && isPass(p.it) ? 0 : hit(q, T.own) / u * 1.2); if(cost >= most) break; }
+    for(let i = 0; i < 81; i++){ const dx = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 9 * u; let cost = (1 - k / fit) * 380 + Math.abs(dx) / u * .3 + (Math.max(0, lo - x0 - dx) + Math.max(0, x1 + dx - hi)) / u * 40; if(cost >= most) continue;
+      for(const p of all){ const q = {it:p.it, x:p.x + dx, w:p.w + 8 * u, h:p.h * 1.08, top:p.top, base:p.base}; cost += (hit(q, T.river) + hit(q, T.side)) / u * 9 + hit(q, T.wall) / u * (p.it && p.it.tiles || !p.it ? .05 : .16) + hit(p.it && isPass(p.it) ? Object.assign({}, q, {w:p.w * 1.7}) : q, T.own) / u * (p.it && isPass(p.it) ? .5 : 1.2); if(cost >= most) break; }
       if(cost < most){ most = cost; best = [k, dx]; } } }
   const r = row(best[0]); for(const p of [...r.P, r.P.lead]) if(p) p.x += best[1]; r.P.wall = T.wall;
   /* 「過」離得遠，常常排到自己碰出來的牌上面：白牌面配金字、白字都看不清楚，只把它抬到那幾張牌的上緣 */
