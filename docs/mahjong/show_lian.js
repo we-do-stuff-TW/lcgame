@@ -1,7 +1,7 @@
 /* 連莊：莊家身邊立起戲台的旗子，連一次多開一幅。換人當莊就收掉。
    三種布都接好了，換一種只改 WAY：a 廟裡的繡帳、b 戲台帥旗、c 藍染暖簾 */
 import { quick } from "./lian_kit.js";
-const WAY = "b", FILE = {a:() => import("./lian_flag_a.js"), b:() => import("./lian_flag_b.js"), c:() => import("./lian_flag_c.js")};
+const WAY = "a", FILE = {a:() => import("./lian_flag_a.js"), b:() => import("./lian_flag_b.js"), c:() => import("./lian_flag_c.js")};
 
 export default K => {
   const S = K.S; let T = null, who = -1, n = 0, seen = "", me = 0, timer = 0, make = null, past = null;
