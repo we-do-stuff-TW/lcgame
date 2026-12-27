@@ -15,7 +15,7 @@ type Any = any;
 const errs = (l: string[], allow = /ERR_ABORTED/) => [...new Set(l)].filter((x) => /^(例外|error|載不到)/.test(x) && !allow.test(x));
 /** 桌邊現在的樣子：誰坐著、椅子在哪、手上抓著幾張牌、有沒有哪張牌畫的位置跟牌桌記的差很多 */
 const LOOK = `(()=>{const S=MJ.TB.debug().S,L=[],P=[];S.scene.traverse(o=>{if(o.isSkinnedMesh)L.push(o)});const k=MJ.SHOW.kit("sit"),b=k&&k.body,V=S.camera.position.constructor;
-  const m=S.im.instanceMatrix.array,far=S.tiles.filter(t=>!t.busy&&t.goal&&!(b&&b.ov.has(t.id))&&Math.hypot(m[t.id*16+12]-t.p.x,m[t.id*16+14]-t.p.z)>.05).length;
+  const m=S.im.instanceMatrix.array,far=S.tiles.filter(t=>!t.busy&&t.goal&&!t.want&&!t.lift&&!(b&&b.ov.has(t.id))&&Math.hypot(m[t.id*16+12]-t.p.x,m[t.id*16+14]-t.p.z)>.05).length;
   return {n:L.length,seen:L.filter(o=>o.parent&&o.visible).length,ch:k&&k.P?[1,2,3].map(r=>k.P[r]?k.P[r].ch:""):null,at:k&&k.P?[1,2,3].map(r=>k.P[r]?k.P[r].g.position.toArray().map(x=>+x.toFixed(2)).join():""):null,ov:b?b.ov.size:0,far,
     top:k&&k.P?[1,2,3].map(r=>{if(!k.P[r])return 99;const v=k.P[r].a.peak(S.camera).clone().project(S.camera);return (1-v.y)/2*innerHeight}):null,shot:S.shot.d/S.home.d,want:MJ.SHOW.page==="table"?[1,2,3].map(r=>MJ.seat(r).ch):null}})()`;
 /** 每一格畫出來之前記一次：手上那張現在的位置，上一格附近有沒有牌（丟出去最快一格三格半）；剛放手的那張也看（編號會對調，所以比位置不比編號；掉格的時候可以走遠一點） */
