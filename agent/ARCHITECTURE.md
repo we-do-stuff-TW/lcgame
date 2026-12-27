@@ -59,6 +59,7 @@
   函式的 `say`／`chat` 只叫 `chat_say`／`chat_since`（migration 0009），rev 不動。一句話卡住不准拖出牌（`chat_test` 十段、`server_test` 十二段）。
 
 - 麻將的演出（`show_*.js`）**不參與**牌局：拿不到檔、丟例外、演太久（結算前最多等 6 秒），`show_kit.js` 只拆那一題，牌局照打。
+- 麻將的抓位（`show_grab.js`、`grab_*.js`）結果是先抽好的：單機由 `game.js`、連線由伺服器（開桌時帶 `grab`）。演出只負責演，按哪一張、按跳過、演壞掉都不改結果，最多等 50 秒就照抽好的開打。
   網址加 `?show=0` 全部不掛，`?show=sit,act` 只掛那幾題。
 - 朋友的名字、頭像、立體模型**不在** repo，也**不准**進 repo（公開的）。程式只認 `p01`～`p18`；素材在 Supabase Storage 的公開桶
   `mj-people/v1/`，執行時才拿，拿不到就退回原本的名牌、頭像與房間頁。
@@ -72,6 +73,7 @@
 | 想改什麼 | 去哪改 |
 |---|---|
 | 麻將：關掉某一種演出 | `docs/mahjong/show.js` 拿掉那一行 |
+| 麻將：關掉抓位 | `docs/mahjong/show_grab.js` 拿掉 `export const grab = true`（單機、連線一起關） |
 | 麻將：連莊的旗換一款 | `docs/mahjong/show_lian.js` 的 `WAY` |
 | 麻將：人物素材的網址（換一批） | `docs/mahjong/people_store.js` 的 `BASE` |
 | 麻將：台數、規則 | `docs/mahjong/engine.js`（改完跑 `scripts/mahjong_sync.py`，函式要重新部署） |
