@@ -2,7 +2,7 @@
    誰抓到什麼、換去哪、誰起莊，進來之前就定好了（cast.js 的 grabSeats；連線是伺服器抽的）。這裡和 grab_disc.js 只負責演，走路在 grab_walk.js。
    人是跟桌邊那一組借的（people.js 的 K.bag.sit），還沒到的那位先只有名牌，人到了再出來；一個都沒到也演得完。 */
 import { THREE, U, SEATQ, glyph, glyphPath, reduced, Gone } from "./show_kit.js";
-import { chair } from "./people.js";
+import { chair, CHAIR } from "./people.js";
 import { ACTS, actor, facing } from "./actor.js";
 import { routes, track, trip, legs, tall, plant, sink, shade, OUT } from "./grab_walk.js";
 import { mulberry32 } from "./stage11.js";
@@ -109,7 +109,7 @@ export function stage(K, {g, names, ch, t0}){
   if(ch) actor(ch).then(a => { if(!a) return; if(K.dead || R.over) return a.dispose(); const w = new THREE.Group(); w.add(a.root); w.visible = false; S.scene.add(w); K.on(() => { a.dispose(); w.removeFromParent(); }); chair(w, a, 2, K.port); a.rebase({}); R.join(0, {g:w, a}); });
   /* 位子 f（0 我、1 右、2 對面、3 左，可以在中間）換成站在哪裡。wide 繞著方桌走，直拿時三家排在對面，換位＝在那一排裡換 */
   const where = (M, port) => {
-    const a = M.f * Q, sn = Math.sin(a), cs = Math.cos(a), s2 = sn * sn; if(port) return {x:3.45 * sn, y:-.75, z:-7.1 - M.lane * 1.5, yaw:-.12 * sn, k:.86};
+    const a = M.f * Q, sn = Math.sin(a), cs = Math.cos(a), s2 = sn * sn; if(port){ const c = CHAIR.port[1]; return {x:c.p[0] * sn, y:c.p[1], z:c.p[2] - M.lane * 1.5, yaw:c.to * sn, k:c.k}; }
     /* 繞著方桌的那條路是照桌子自己的方向算的，再跟著桌子一起轉。直接照畫面的方向算的話，桌子斜著擺的時候人會被推到桌角外面去（直拿俯瞰左右被切就是這樣） */
     const ta = M.at * Q, n = Math.pow(Math.pow(Math.abs(Math.sin(ta)), 8) + Math.pow(Math.abs(Math.cos(ta)), 8), -1 / 8), r = mix(cs > 0 ? 7.05 : 6.75, 6.95, s2) + M.lane;
     return {x:sn * n * r, y:-.88, z:cs * n * r + .1 * s2, yaw:a + Math.PI + .30 * sn, k:mix(.86, 1, s2)};

@@ -1,11 +1,12 @@
 /* 房間裡坐著的立體人。紙板（room_scene.js 的 P[r]）照樣管位置與按鈕的範圍；立體的人到了就坐下，紙板收著。
    模型載不到、還沒載到：紙板先坐著。
-   跟牌桌（people.js）分開：這裡桌上沒有牌要拿，鏡頭也遠，人可以坐大一點；動作與長相是同一支 actor.js。 */
+   跟牌桌（people.js）分開：這裡桌上沒有牌要拿，直拿時人坐大一點；動作與長相是同一支 actor.js。 */
 import { THREE, reduced } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
+import { CHAIR as TABLE } from "./people.js";
 
 const CHAIR = {
-  wide:{1:{p:[6.95, -.88, .1], face:-Math.PI / 2, to:.30, k:1}, 2:{p:[0, -.88, -6.75], face:0, to:0, k:1}, 3:{p:[-6.95, -.88, .1], face:Math.PI / 2, to:-.30, k:1}},
+  wide:TABLE.wide,      /* 跟牌桌同一張：三張臉一樣大 */
   port:{1:{p:[3.95, -.95, -6.9], face:0, to:-.12, k:1.24}, 2:{p:[0, -.95, -6.9], face:0, to:0, k:1.24}, 3:{p:[-3.95, -.95, -6.9], face:0, to:.12, k:1.24}}
 };
 const LATE = 2600;                                    /* 立體的人這麼久還沒到，先讓紙板坐著 */

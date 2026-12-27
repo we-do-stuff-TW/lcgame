@@ -300,7 +300,6 @@ body.r2on::before{display:none!important}
 body.r2on>.room{display:none!important}
 body.r2on>.table{visibility:visible!important}
 body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!important}
-body.r2on .table::after{height:92px!important;background:linear-gradient(rgb(8 5 3/.62),transparent)!important}
 .r2{--f:15px;position:fixed;inset:0;box-sizing:border-box;padding:var(--sat) var(--sar) var(--sab) var(--sal);z-index:50;overflow:hidden;outline:0;font-size:var(--f);line-height:1.5;color:var(--ink)}
 .r2 [hidden]{display:none!important}
 .r2 .hit{position:absolute;display:block;z-index:2;cursor:pointer;border-radius:10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
