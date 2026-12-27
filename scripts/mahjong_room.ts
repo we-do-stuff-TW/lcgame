@@ -43,7 +43,7 @@ async function room() {
     await b.eval("document.querySelector('.ch-sheet .ch-x').click()"); await sleep(600); await b.shot(OUT + "4-chat-b.png");
   });
   await step("改規則", async () => {
-    await hit(a, ".r2 [data-k=rule]"); await sleep(400); await a.shot(OUT + "5-rule-a.png"); await a.eval("[...document.querySelectorAll('.r2-rule [data-p]')].find(x=>x.textContent==='兩圈').click();[...document.querySelectorAll('.r2-rule [data-p]')].find(x=>x.textContent==='開').click()"); await b.until("MJ.NET.room.cfg.rounds===2&&MJ.NET.room.cfg.tips===true", "收到新規則", 6000); await hit(a, ".r2-rule .dn"); await hit(b, ".r2 [data-k=rule]"); await sleep(500); await b.shot(OUT + "5-rule-b.png"); ok(await b.eval("!document.querySelector('.r2-rule [data-p]')"), "不是房主：只能看"); await hit(b, ".r2-rule .dn"); ok(true, "改圈數、推薦牌，兩邊都看到");
+    await hit(a, ".r2 [data-k=rule]"); await sleep(400); await a.shot(OUT + "5-rule-a.png"); await a.eval("[...document.querySelectorAll('.r2-rule [data-p]')].find(x=>x.textContent==='兩圈').click();document.querySelector('.r2-rule [data-v=\"300/100\"]').click()"); await b.until("MJ.NET.room.cfg.rounds===2&&MJ.NET.room.cfg.base===300", "收到新規則", 6000); await hit(a, ".r2-rule .dn"); await hit(b, ".r2 [data-k=rule]"); await sleep(500); await b.shot(OUT + "5-rule-b.png"); ok(await b.eval("!document.querySelector('.r2-rule [data-p]')"), "不是房主：只能看"); await hit(b, ".r2-rule .dn"); ok(true, "改圈數、底台，兩邊都看到");
   });
   await step("換角色", async () => {
     await hit(b, ".r2 [data-k=sw]"); await sleep(1800); await b.shot(OUT + "6-pick-b.png"); const mine = await a.eval("MJ.NET.room.seats[MJ.NET.seat()].ch"), i = +mine.slice(1) - 1;

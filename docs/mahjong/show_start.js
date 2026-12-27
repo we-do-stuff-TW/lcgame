@@ -14,16 +14,16 @@ export default async K => {
   if(!img){ hide(); img = await face; K.live(); if(!img) return K.end(); }
   while(document.querySelector("dialog[open]")) await K.wait(300);
 
-  const cfg = () => { if(has && S) return {rounds:S.M.rounds, base:S.M.base, unit:S.M.unit, tips:!!MJ.pref.tips}; const [base, unit] = MJ.pref.stake.split("/").map(Number); return {rounds:MJ.pref.rounds, base, unit, tips:!!MJ.pref.tips}; };
+  const cfg = () => { if(has && S) return {rounds:S.M.rounds, base:S.M.base, unit:S.M.unit}; const [base, unit] = MJ.pref.stake.split("/").map(Number); return {rounds:MJ.pref.rounds, base, unit}; };
   const A = {
     code:() => "", get word(){ return has ? "繼續" : "開始"; }, ready:true, boss:() => true, busy:() => going, msg:() => "", wait:() => "", talk:() => false,
     seats:() => four.map((ch, r) => ({kind:r ? "ai" : "human", ch, name:r ? PPL.nameOf(ch) || MJ.bots[r] : MJ.NET.user && MJ.NET.user.name || MJ.bots[0], pid:"", plain:true, keep:true})),
-    rule(){ const c = cfg(); return {brief:MAHJONG.show(c).map(([k, v], i) => i === 2 ? k + v : v), edit:!has, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
+    rule(){ const c = cfg(); return {brief:MAHJONG.show(c).map(([, v]) => v), edit:!has, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
     get link(){ return has ? "重新開始" : ""; }, again:() => $("resume").click(),
     /* 打到一半的那一桌坐著誰已經定了：要換人就重新開始。選到電腦坐著的那一位＝跟他換 */
     get pick(){ return has ? null : async ch => { const i = four.indexOf(ch); if(i > 0) four[i] = four[0]; four[0] = ch; MJ.bench = four; return ""; }; },
     start(){ going = true; K.later(250, () => $("go").click()); }, leave:() => $("startBack").click(),
-    change(p){ if(p.rounds) MJ.setPref("rounds", p.rounds); if(p.base) MJ.setPref("stake", p.base + "/" + p.unit); if("tips" in p) MJ.setPref("tips", p.tips ? 1 : 0); R.sync(); },
+    change(p){ if(p.rounds) MJ.setPref("rounds", p.rounds); if(p.base) MJ.setPref("stake", p.base + "/" + p.unit); R.sync(); },
   };
   hide(); R = scene(K, A);
   K.hear("menu", m => { if(m.has === has) return; has = m.has; S = has ? saved() : null; R.sync(); });

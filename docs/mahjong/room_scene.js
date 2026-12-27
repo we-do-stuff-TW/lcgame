@@ -73,7 +73,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const P = {}, man = r => { const m = R.person(1, {side:r !== 2 && !K.port}); if(r !== 2){ soft(m); const w = m.wear; m.wear = t => { w(t); slim(m); return m; }; } m.renderOrder = r === 2 ? 1 : 2; if(P[r]) T.remove(P[r]); T.add(m); P[r] = m; m.visible = false; m.quaternion.copy(R.cam.quaternion); }; for(const r of [1, 2, 3]) man(r);
   const people3 = live(K, (r, on) => { const m = P[r], i = got[r]; if(!on || i < 0){ m.visible = false; K.wake(); return; } tex(CAST[i]).then(t => { if(K.dead || P[r] !== m || got[r] !== i || people3.has(r) || !t) return; m.wear(t); if(o) hits(); }); });
   /* 直拿的桌子窄，第三項會排到自己的頭後面：只印圈數與底台，全部的在點開的那張紙上 */
-  const law = () => { const x = A.rule(), l = [[(K.port || innerHeight < 520 ? (K.port ? x.brief.slice(0, 2) : x.brief).join(" ").replace(/(\D) (?=\d)/g, "$1") : x.brief.join("　")), CREAM]], b = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + x.brief.join("，") : b); return rule.say(...l, [b, GOLD]); };
+  const law = () => { const x = A.rule(), l = [[(K.port || innerHeight < 520 ? x.brief.join(" ").replace(/(\D) (?=\d)/g, "$1") : x.brief.join("　")), CREAM]], b = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + x.brief.join("，") : b); return rule.say(...l, [b, GOLD]); };
   /* 光跟著焦點走：等人時照房號，到齊了照「開始」 */
   const spot = new THREE.SpotLight(0xffe2b4, 110, 24, .23, .9, 2); spot.position.set(0, 9, 9.5); R.add(spot); R.add(spot.target);
 
@@ -283,7 +283,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   }, true);
 
   /* ---- 坐好 ---- */
-  letters("房號分享連結複製好了不開始等空位放一個換角色改看規則圈將底台推薦牌重新打離線ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+  letters("房號分享連結複製好了不開始等空位放一個換角色改看規則圈將底台牌重新打離線ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
   share.say(["分享連結", GOLD]); plan(S.boxW, S.boxH); look(got[0]); sync(true); R.shoot(plan); marks();
   K.hear("names", () => { nmB.textContent = shown >= 0 ? title(shown) : ""; marks(); sync(); });
   /* 其他人的臉隨後在背後拿：按「換角色」的時候就都在了 */

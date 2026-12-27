@@ -3,7 +3,7 @@
    引擎（engine.js）決定發生什麼、牌桌（table.js）決定看起來怎樣，這裡只負責：
    輪到誰就問誰、把你按的變成動作、把引擎吐出來的事件一件一件交給牌桌演。
    一個人打：引擎跑在這裡。跟朋友打：引擎跑在伺服器，照 online.js 演。兩邊共用同一套介面（ask、結算、名牌）。
-   坐著的人、喊牌、推薦牌這些演出是一題一個檔（show.js），掛在 show_kit.js 上；沒掛、掛壞了，這裡的照舊。
+   坐著的人、喊牌、台數這些演出是一題一個檔（show.js），掛在 show_kit.js 上；沒掛、掛壞了，這裡的照舊。
    ============================================================ */
 import * as E from "./engine.js";
 import * as TB from "./table.js";
@@ -31,7 +31,7 @@ const num = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"), sig
 /* ---- 記得的東西：設定、打到一半的牌 ---- */
 const load = (k, d) => { try{ return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || "{}")); }catch(e){ return Object.assign({}, d); } };
 const store = (k, v) => { try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); }catch(e){ /* 無痕模式：這一場照打，關掉就沒了 */ } };
-const pref = load("mj.pref", {sound:1, speed:"mid", felt:"green", back:"green", tap:matchMedia("(pointer:coarse)").matches ? 2 : 1, hint:1, tips:1, fx:"auto", rounds:1, stake:"100/20"});
+const pref = load("mj.pref", {sound:1, speed:"mid", felt:"green", back:"green", tap:matchMedia("(pointer:coarse)").matches ? 2 : 1, hint:1, fx:"auto", rounds:1, stake:"100/20"});
 const RATE = {slow:.8, mid:1.1, fast:1.7};
 const savePref = () => store("mj.pref", pref);
 const save = () => { if(!AUTO) store("mj.save", M && !M.over && G ? {v:1, M, G, cast} : null); };
@@ -384,7 +384,7 @@ function choice(label, key, opts, after){
 function openPref(){
   const b = el("div");
   b.append(choice("聲音", "sound", [[1, "開"], [0, "關"]], v => SND.setOn(!!v)), choice("牌局速度", "speed", [["slow", "慢"], ["mid", "普通"], ["fast", "快"]].slice(ON ? 1 : 0), v => TB.setRate(RATE[v])),
-    ...(ON ? [] : [choice("推薦牌", "tips", [[1, "開"], [0, "關"]], () => SHOW.emit("tips", {on:!!pref.tips}))]), choice("打牌", "tap", [[1, "點一下"], [2, "點兩下"]]), choice("顯示聽哪幾張", "hint", [[1, "開"], [0, "關"]], paintWait),
+    choice("打牌", "tap", [[1, "點一下"], [2, "點兩下"]]), choice("顯示聽哪幾張", "hint", [[1, "開"], [0, "關"]], paintWait),
     choice("桌布", "felt", [["green", "墨綠"], ["wine", "酒紅"], ["navy", "藏青"]], look), choice("牌背", "back", [["green", "翠綠"], ["amber", "琥珀"], ["blue", "靛藍"]], look),
     choice("畫質", "fx", [["auto", "自動"], ["high", "高"], ["mid", "中"], ["low", "低"]], v => v === "auto" ? TB.autoFx() : TB.setFx(v)));
   open("設定", b);
@@ -492,7 +492,7 @@ function fromUrl(){
 }
 /* 牌桌搬好了，演出才有地方掛 */
 const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; }, bots:BOTS, set bench(L){ bench = L && L.slice(); }, setPref(k, v){ pref[k] = v; savePref(); },
-  get dealing(){ return dealing; }, get acts(){ return acts; }, get pick(){ return hov !== null ? hov : sel; }, get tips(){ return ON ? !!(NET.room && NET.room.cfg.tips) : !!pref.tips; },
+  get dealing(){ return dealing; }, get acts(){ return acts; }, get pick(){ return hov !== null ? hov : sel; },
   /* 我想坐哪一位：單機、開房都用這個。下一次坐下才算 */ get wish(){ return keep.get("mj.ch") || ""; }, set wish(ch){ NET.wish(ch); },
   seat, press:k => { const x = acts.find(a => a.g === k || a.word === k || a === k); if(x) press(x); return !!x; }, toss, openPref, openRules, openScore, resume, redraw,
   /* 半路掛上來的演出要補聽的那幾件（show_kit.js 的 K.hear） */

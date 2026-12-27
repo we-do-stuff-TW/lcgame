@@ -1,4 +1,4 @@
-/* 「換我」與「推薦」兩題共用的小工具：自己的時鐘、補間、光怎麼疊、火星。 */
+/* 「換我」那一題的小工具：自己的時鐘、補間、光怎麼疊。 */
 import { THREE } from "./show_kit.js";
 export const clamp = (x, a, b) => Math.min(b === undefined ? 1 : b, Math.max(a || 0, x)), mix = (a, b, k) => a + (b - a) * k;
 export const ease = {out:t => 1 - Math.pow(1 - t, 3), out5:t => 1 - Math.pow(1 - t, 5), io:t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, in2:t => t * t, lin:t => t, sine:t => .5 - .5 * Math.cos(Math.PI * t)};
@@ -30,15 +30,3 @@ export const GAIN = `#ifdef TONE_MAPPING
   #endif`;
 export const LIT = {transparent:true, depthWrite:false, blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrc:THREE.DstColorFactor, blendDst:THREE.OneFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor};
 export const GLOW = {transparent:true, depthWrite:false, blending:THREE.AdditiveBlending};
-
-/* 火星：小小的亮點，往上噴、被重力拉下來。單位是牌的單位 */
-export function sparks(K, n, size){
-  const g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), A = new Float32Array(n), p = Array.from({length:n}, () => ({l:0, m:1, x:0, y:0, z:0, u:0, v:0, w:0})); let i = 0, live = false;
-  g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("aL", new THREE.BufferAttribute(A, 1));
-  const m = new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, uniforms:{uS:{value:1}},
-    vertexShader:"attribute float aL; varying float vL; uniform float uS; void main(){ vL = aL; vec4 q = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * q; gl_PointSize = uS * (.35 + .65 * aL) / max(.1, -q.z); }",
-    fragmentShader:"varying float vL; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = (1. - smoothstep(.1, 1., d)) * smoothstep(0., .25, vL); if(a < .01) discard; gl_FragColor = vec4(mix(vec3(1., .34, .06), vec3(1., .90, .62), vL) * a * (.6 + 2.2 * vL), 1.);\n" + ADD + "\n}"});
-  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 9; o.visible = false; K.put(o);
-  return {emit(x, y, z, k, up){ const s = p[i++ % n], a = Math.random() * 6.28, r = Math.random(); s.x = x; s.y = y; s.z = z; s.u = Math.cos(a) * r * 1.9 * k; s.w = Math.sin(a) * r * 1.2 * k + .3; s.v = (2.2 + Math.random() * 3.6) * k * (up || 1); s.l = s.m = .28 + Math.random() * .42; live = true; },
-    step(dt){ if(!live) return false; let on = false; m.uniforms.uS.value = (size || .16) * .36 * K.S.r.domElement.height / 2 / Math.tan(K.S.camera.fov * Math.PI / 360); p.forEach((s, j) => { if(s.l > 0){ s.l -= dt; s.v -= 15 * dt; s.x += s.u * dt; s.y += s.v * dt; s.z += s.w * dt; on = on || s.l > 0; } P[j * 3] = s.x; P[j * 3 + 1] = s.y; P[j * 3 + 2] = s.z; A[j] = Math.max(0, s.l / s.m); }); g.attributes.position.needsUpdate = g.attributes.aL.needsUpdate = true; o.visible = live = on; return true; }};
-}

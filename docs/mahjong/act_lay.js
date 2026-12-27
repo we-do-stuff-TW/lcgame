@@ -68,8 +68,8 @@ export function layout(K, L, sz, gap, far, up, o){
   return r.P;
 }
 /* 真的按鈕：看不見的一塊，至少 48，左右吃掉一半的縫 */
-export function hits(K, P, on, grow){
-  const box = K.add('<div class="ak" role="group" aria-label="吃碰槓胡"></div>'), B = P.map((p, i) => {
+export function hits(K, P, on, grow, parent){
+  const box = K.add('<div class="ak" role="group" aria-label="吃碰槓胡"></div>', parent), B = P.map((p, i) => {
     const l = i ? Math.min(22, (p.x - p.w / 2 - P[i - 1].x - P[i - 1].w / 2) / 2) : 14, r = i < P.length - 1 ? Math.min(22, (P[i + 1].x - P[i + 1].w / 2 - p.x - p.w / 2) / 2) : 14, W = Math.max(48, p.w + l + r), H = Math.max(48, p.h + (grow || 14)), b = document.createElement("button"); b.setAttribute("aria-label", p.it.name || p.it.g);
     b.style.cssText = `left:${(p.x + (r - l) / 2 - W / 2).toFixed(1)}px;top:${(p.y - H / 2).toFixed(1)}px;width:${W.toFixed(1)}px;height:${H.toFixed(1)}px`; let held = false;
     b.onpointerenter = e => e.pointerType === "mouse" && on.hot(i, true); b.onpointerleave = () => { on.hot(i, false); if(held){ held = false; on.down(i, false); } }; b.onpointerdown = () => { held = true; on.down(i, true); }; b.onpointerup = () => { held = false; }; b.onfocus = () => b.matches(":focus-visible") && on.hot(i, true); b.onblur = () => on.hot(i, false); b.onclick = () => on.press(i); box.append(b); return b; });
