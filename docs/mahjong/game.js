@@ -44,6 +44,7 @@ const sb = window.supabase && window.supabase.createClient ? window.supabase.cre
 const NET = createNet({sb, url:SB_URL + "/functions/v1/mahjong", key:SB_KEY, store:keep});
 let ON = false;                                       /* 現在這張桌子是連線的 */
 let cast = null;                                      /* 一個人打的這一桌坐哪四位（代號），0 是我 */
+let bench = null;                                     /* 開場那一頁先坐好的四位（show_start.js）：坐下去就是這幾位，不再重抽 */
 /* 演出。牌桌還沒搬進來之前先放一個什麼都不做的，底下就不必每次先問有沒有 */
 let SHOW = {page:"", kits:[], enter:() => Promise.resolve(), ready:() => Promise.resolve(), emit(){}, ask(){}, has:() => false, can:() => false, gate:() => Promise.resolve(null)};
 
@@ -278,7 +279,7 @@ const guard = p => p.catch(e => { console.error(e); fail("牌桌卡住了", "這
 
 /* 開一場。again＝同一桌再打一場，坐著的還是那幾位 */
 function begin(cfg, again){
-  run++; mine = null; ON = false; G = null; grabbing = null; if(!again || !cast) cast = castTable(keep.get("mj.ch"), Math.random); try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } const [b, u] = pref.stake.split("/").map(Number);
+  run++; mine = null; ON = false; G = null; grabbing = null; if(!again || !cast) cast = bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } const [b, u] = pref.stake.split("/").map(Number);
   M = E.newMatch(Object.assign({seed:(Math.random() * 1e9) | 0, base:b, unit:u, rounds:pref.rounds, dealer:Math.floor(Math.random() * 4)}, cfg || {}));
   scores = M.scores.slice(); if(cfg || !SHOW.can("grab")) return deal();
   /* 抓位：先抽好，換到新的位子、莊家定了，再從原本的位子開始演。演不出來、演太久，就直接照抽好的開打 */
@@ -484,7 +485,7 @@ function fromUrl(){
   return {room:/^[A-Z0-9]{4}$/.test(room) ? room : "", open, wipe(){ for(const k of ["room", "open", "code", "state", "error", "error_code", "error_description"]) u.searchParams.delete(k); history.replaceState(null, "", u.pathname + u.search); }};
 }
 /* 牌桌搬好了，演出才有地方掛 */
-const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; },
+const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; }, set bench(L){ bench = L && L.slice(); }, setPref(k, v){ pref[k] = v; savePref(); },
   get dealing(){ return dealing; }, get acts(){ return acts; }, get pick(){ return hov !== null ? hov : sel; }, get tips(){ return ON ? !!(NET.room && NET.room.cfg.tips) : !!pref.tips; },
   /* 我想坐哪一位：單機、開房都用這個。下一次坐下才算 */ get wish(){ return keep.get("mj.ch") || ""; }, set wish(ch){ NET.wish(ch); },
   seat, press:k => { const x = acts.find(a => a.g === k || a.word === k || a === k); if(x) press(x); return !!x; }, toss, openPref, openRules, openScore, resume, redraw,

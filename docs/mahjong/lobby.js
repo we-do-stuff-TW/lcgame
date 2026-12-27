@@ -140,6 +140,13 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
   };
 
   /* ================= 房間 ================= */
+  /* 桌邊那一版的房間（show_room.js）自己畫，但判斷、送出、錯誤那句話都用這裡的，不另外記一份 */
+  const desk = {
+    watch:null,                                     /* 房間變了、鈕送出去了、回來了：叫一次 */
+    get err(){ return err; }, get cfg(){ return want || NET.room.cfg; }, get boss(){ return NET.room.phase === "lobby" && was.host; },
+    live:s => NET.live(s) || NET.lost && was.on.has(s.pid), busy:k => flying.has(k), say(msg){ say(msg); paintRoom(); }, change:patch => change(patch), share:tell => share(tell), copy:tell => copyText(NET.code).then(() => tell(true), () => tell(false)),
+    act:(k, i) => DO[k]({dataset:{i}}),
+  };
   let set = false, err = "", errNet = false, want = null, cfgBusy = false, here = null, was = {host:false, on:new Set()};
   const flying = new Set();                         /* 送出去還沒回來的：同一顆鈕不送兩次，別顆照樣能按 */
   const say = (msg, net) => { err = msg || ""; errNet = !!net; };
@@ -191,6 +198,7 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
     const oops = err ? `<p class="rm-err" role="alert">${esc(err)}</p>` : "";
     put($("rmFoot"), oops + (boss ? `<button class="rm-go" data-do="start" data-k="go"${flying.has("start") || n < (game.min || 0) ? ' aria-disabled="true"' : ""}>開始</button>${n < (game.min || 0) ? `<p class="rm-note">${game.few}</p>` : ""}` : `<div class="rm-waitfor"><i></i>${lobby ? "等房主按開始" : "牌局進行中"}</div>`));
 
+    if(desk.watch) desk.watch();
     if(set && !boss) editing(false);
     if(set){
       const pick = (label, key, list, last) => `<div class="rm-f${last ? " last" : ""}"><label id="rmL${key}">${label}</label><div class="rm-pick" role="group" aria-labelledby="rmL${key}">${list.map(([v, t, on]) => `<button class="rm-ch" data-do="${key}" data-v="${v}" data-k="${key}${v}" aria-pressed="${on}">${t}</button>`).join('<i class="rm-sep" aria-hidden="true">／</i>')}</div></div>`;
@@ -245,13 +253,13 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
   /* 牌桌網址加 ?room=。自己網址上的其他參數是這台的事，不跟著傳出去 */
   const link = code => { const u = new URL("./", location.href); u.search = "?room=" + encodeURIComponent(code); return u.href; };
   /* 手機叫系統的分享選單：LINE 就在裡面。電腦上那個選單裡通常沒有 LINE，直接複製。叫出來又取消（AbortError）不算失敗 */
-  function share(){
-    const code = NET.code, url = link(code), plain = () => copy(url, "rmShare", "分享連結");
+  function share(tell){
+    const code = NET.code, url = link(code), plain = () => tell ? copyText(url).then(() => tell(true), () => tell(false)) : copy(url, "rmShare", "分享連結");
     if(navigator.share && touch()) navigator.share({title:game.name, text:game.invite + code, url}).catch(e => { if(!e || e.name !== "AbortError") plain(); }); else plain();
   }
   const DO = {
     leave(){ NET.leave(); openLobby(); act.left(); },  /* 位子先讓出來、畫面先走，不等伺服器回話 */
-    me(){ act.records(); }, copy(){ copy(NET.code, "rmCap", "房號"); }, share,
+    me(){ act.records(); }, copy(){ copy(NET.code, "rmCap", "房號"); }, share(){ share(); },
     ai(b){ send("s" + b.dataset.i, "addai", {seat:+b.dataset.i}); }, kick(b){ send("s" + b.dataset.i, "unseat", {seat:+b.dataset.i, who:NET.room.seats[+b.dataset.i].pid || "", was:NET.room.seats[+b.dataset.i].name}); },
     set(){ editing(true); }, done(){ editing(false); }, start(){ send("start", "start", startArgs && startArgs()); },
   };
@@ -269,11 +277,11 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
   NET.on("user", () => { paint(); if(open === "lobby" && NET.user && !(stat && stat.uid === NET.user.uid)) loadStat(); });
   /* 被房主移走、或那一桌沒有我了。這時 NET.room 已經是空的，停在房間頁的話每顆鈕都是死的。主線自己先開了大廳就聽它的 */
   NET.on("out", () => { if(open === "room") openLobby("你已經不在這一桌"); });
-  return {openLobby, openRoom, close(){ show(""); }, get open(){ return open; }, join, host, paint};
+  return {openLobby, openRoom, close(){ show(""); }, get open(){ return open; }, join, host, paint, desk};
 }
 
 /* 麻將自己的字與規則。show／sums＝右欄兩段 [左邊, 右邊]；picks＝設定側窗的每一題 [標題, 代號, [[值, 字, 選著嗎]…], 值 → 改哪幾項] */
-const MAHJONG = {
+export const MAHJONG = {
   name:"台灣麻將", results:"mj_results", invite:"來打麻將，房號 ", first:{rounds:1, base:100, unit:20},
   show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)], ["推薦牌", c.tips ? "開" : "關"]],
   sums:c => [["自摸 3 台", "三家各付 " + (c.base + c.unit * 3)], ["放槍 5 台", "一家付 " + (c.base + c.unit * 5)]],
