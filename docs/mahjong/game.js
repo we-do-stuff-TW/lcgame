@@ -146,6 +146,8 @@ function paintWait(){
 /* 等你按。mine 有值＝現在在等你；done 只會叫一次 */
 function ask(o, done, until, total){
   const me = mine = {own:o.own, o, until:until || null, total:total || 0, answer(a){ if(mine !== me) return; closeAsk(a); done(a); }};
+  /* 選著的那張要還在手上才算。選到一半離開、開了新的一場，它會是上一場的牌：這副牌沒有那一種，算聽牌就倒扣成負的、拆不完 */
+  if(!G.p[0].hand.includes(sel)) sel = null; if(!G.p[0].hand.includes(hov)) hov = null;
   if(o.own){ turnTo(0); const d = G.p[0].drew; say("輪到你" + (d !== null && d !== undefined ? "，摸到" + E.KIND_NAME(E.kindOf(d)) : "")); paintActs(ownActs(o)); hoverAt(lastPt); }
   else{ TB.mark(G.claims.id, true); say(NAME[G.claims.from] + "打" + E.KIND_NAME(E.kindOf(G.claims.id))); paintActs(claimActs(o), E.kindOf(G.claims.id)); SND.sfx.tap({}); }
   if(until) burn(until, total); paintWait(); if(CHAT) CHAT.paint(); SHOW.emit("ask", me);
