@@ -79,8 +79,8 @@ export default K => {
       a.rebase(Object.assign({}, H, {ly:low + .16, ry:low + .16}, i ? facing(g, a, S.camera) : {})); const c = on(a, {}, a.chin); low = Math.min(.66, c.y - s * (c.z - FRONT) - .04);
     }
     a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.at = g.position.clone(); me.drop = V(0, -(a.headTop() - low + .5) * k, -.12); me.x = x;
-    /* 牌口：背面那一邊開在看得到的地方，靠我這邊藏在牌後面 */
-    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .10) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = (z1 - z0) / U; me.hole.scale.x = 1.7 * k / U;
+    /* 牌口：背面那一邊開在看得到的地方，靠我這邊藏在牌後面。寬只比腰寬一點：再寬兩旁就露出一塊黑的方塊 */
+    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .03) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = (z1 - z0) / U; me.hole.scale.x = 1.2 * k / U;
   }
   /* 挑一個不擋東西的地方：不准蓋到吃碰的字和名牌；自己攤出來的牌、打出去的牌能避就避 */
   const rects = () => [...document.querySelectorAll(".ak button,.ak-t,.pk .t,.seat,.ta-l,.talk button,.em-go")].map(n => n.getBoundingClientRect()).filter(q => q.width);
