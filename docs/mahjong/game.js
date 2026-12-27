@@ -306,7 +306,7 @@ function relaid(){ ting = false; if(G.phase !== "over" && G.p[0].hand.length % 3
 /* 結算蓋上來時，後面的頂列要一起停用：只變透明的話，鍵盤還是按得到看不見的按鈕 */
 const showRes = on => { const was = !$("res").hidden; $("res").hidden = !on; $("bar").inert = on; if(was && !on) SHOW.emit("settled"); };
 /* 結算頁畫好、露出來了。live()＝還在看這一頁嗎（計時器用） */
-const settle = (btn, live) => SHOW.emit("settle", {box:$("res"), btn, live, res:G.result, wins:G.result.wins, delta:G.result.delta, scores:M.scores.slice(), seats:[0, 1, 2, 3].map(seat), names:NAME.slice(), hands:[0, 1, 2, 3].map(r => openHand(G, r))});
+const settle = (btn, live) => { SHOW.emit("settle", {box:$("res"), btn, live, res:G.result, wins:G.result.wins, delta:G.result.delta, scores:M.scores.slice(), seats:[0, 1, 2, 3].map(seat), names:NAME.slice(), hands:[0, 1, 2, 3].map(r => openHand(G, r))}); setTimeout(() => { if(!$("res").hidden) TB.retryFx(); }, 3000); };
 const title = html => { const h = el("h2", "", html); h.id = "resT"; return h; };
 function tallyUp(live){
   const res = G.result, box = $("res"); let more1 = []; box.innerHTML = ""; $("wait").hidden = true;

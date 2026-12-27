@@ -2,6 +2,7 @@
    三家同一套：連一次一面、兩次兩面、三次三面，題字的那一面最靠近他。對面那家立在他右手邊（畫面右邊），不躲在他後面：頭和椅背一擋就少一面。
    人的頭髮有寬有窄（最寬的多出四成），所以旁邊空多少是當場量他的，不寫死 */
 import { THREE, V, clamp } from "./lian_kit.js";
+import { CHAIR } from "./people.js";
 
 export const FLOOR = -2.3, PLY = 1.93 /* 一幅的寬是半幅（pw）的幾倍 */;
 /* 畫面上一點打到高 y 的水平面／直線上，反過來問世界座標 */
@@ -11,7 +12,7 @@ export const topAt = (K, x, z, py) => { let a = -2, b = 9; for(let i = 0; i < 24
 /* 他坐好的時候頭（含頭髮）在畫面上佔哪一塊：[左, 右, 上]。量的是坐下來那一刻記的點（people.js 的 skull），不管他現在在做什麼。
    還沒到的（素材拿不到也是）先當他在椅子上那麼寬、那麼高 */
 const head = (K, r, m) => {
-  if(!m || !m.skull){ const w = K.port ? .95 : 1.3, [x, y, z] = K.port ? [[0, 3.45, 0, -3.45][r], 1, -7] : r === 2 ? [0, 1, -7] : [r === 1 ? 6.85 : -6.85, 2.6, .1]; return [pxX(K, x - w, y, z), pxX(K, x + w, y, z), pxY(K, x, y, z)]; }
+  if(!m || !m.skull){ const w = K.port ? .95 : 1.3, [x, , z] = CHAIR[K.port ? "port" : "wide"][r].p, y = K.port || r === 2 ? 1 : 2.6; return [pxX(K, x - w, y, z), pxX(K, x + w, y, z), pxY(K, x, y, z)]; }
   const o = [1e9, -1e9, 1e9], v = V(); for(let i = 0; i < m.skull.length; i += 3){ v.fromArray(m.skull, i).project(K.S.camera); const x = (v.x + 1) / 2 * K.S.boxW; o[0] = Math.min(o[0], x); o[1] = Math.max(o[1], x); o[2] = Math.min(o[2], (1 - v.y) / 2 * K.S.boxH); } return o;
 };
 /* 連線時的聊天鈕（chat.css 的 .talk）：旗子讓開它 */
