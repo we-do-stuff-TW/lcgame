@@ -47,11 +47,17 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
     return tok;
   }
   /* 這台的時鐘慢幾分鐘：它以為鑰匙還能用，伺服器說過期了。先換一把再說；真的換不到（被登出）才算沒登入。回 true＝不用去登入頁 */
-  let renewed = -1e9;
-  async function renew(){
-    const t = Date.now(); if(t - renewed < 20000) return false; renewed = t;
-    try{ const r = await limit(sb.auth.refreshSession(), TMO_TOKEN), s = r && r.data && r.data.session, e = r && r.error; if(s){ tok = s.access_token; exp = Date.now() + (s.expires_in || 3600) * 1000 - 60000; return true; } return !!e && (e.name === "AuthRetryableFetchError" || !e.status || e.status >= 500); }
-    catch(e){ return true; }
+  /* bad＝被退回來的那把。剛換過就不再換，但要記得上次是怎麼收場的：
+     got 換到了（退回來的是舊的那把：沒事；連新的也退：真的不行）、net 換到一半斷網（不是被登出，過三秒再試）、out 人家說不行。
+     以前只記「二十秒內試過」，斷網沒換成的人第二次被退就給丟去登入頁，登入記錄還被清掉 */
+  let last = {t:-1e9, r:"", key:""};
+  async function renew(bad){
+    const t = Date.now(), ago = t - last.t; if(last.r === "net" ? ago < 3000 : ago < 20000) return last.r === "net" || last.r === "got" && last.key !== bad;
+    const end = (r, key) => { last = {t, r, key:key || ""}; return r !== "out"; }; last = {t, r:"net", key:""};
+    try{
+      const r = await limit(sb.auth.refreshSession(), TMO_TOKEN), s = r && r.data && r.data.session, e = r && r.error; if(s){ tok = s.access_token; exp = Date.now() + (s.expires_in || 3600) * 1000 - 60000; return end("got", tok); }
+      return end(e && (e.name === "AuthRetryableFetchError" || !e.status || e.status >= 500) ? "net" : "out");
+    }catch(e){ return end("net"); }
   }
   function adopt(u){
     if(!u){ N.user = null; return tell("user"); }
@@ -89,7 +95,7 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
       const jwt = await token(); if(!jwt){ tell("signin"); return null; } if(job.gone) return null;
       const sent = Date.now(), r = await get(url, {method:"POST", headers:{"Content-Type":"application/json", apikey:key, Authorization:"Bearer " + jwt}, signal:ac.signal, body:JSON.stringify(Object.assign({action, name:N.user ? N.user.name : "", code}, args))});
       const d = await r.json().catch(() => ({}));
-      if(d.signin || r.status === 401){ tok = null; if(!await renew()) tell("signin", true); return null; }
+      if(d.signin || r.status === 401){ tok = null; if(!await renew(jwt)) tell("signin", true); return null; }
       if(r.status >= 500 || !r.ok && !d.error) throw new Error("伺服器 " + r.status);
       if(typeof d.now === "number") sample(d.now, sent, Date.now());
       if(d.pid) N.pid = d.pid; fails = 0; link(false); d.status = r.status;

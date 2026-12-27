@@ -422,6 +422,19 @@ export async function poseCheck(hands = 60, change?: [string, string][]): Promis
   if (hands >= 60 && (num.放槍 < 20 || num.搶槓 < 4 || num.輸家暗槓 < 5)) no("看得太少：" + JSON.stringify(num)); if (env("TRACE")) console.log(num); return [...bad].map(([m, k]) => `${m} ×${k}`);
 }
 
+/* ════════════ 鑰匙被退回來 ════════════ 換到一半斷網不是被登出；真的被登出、連新換的都不能用，才請他去登入 */
+async function authCheck(): Promise<string[]> {
+  const bad: string[] = [], { createNet } = await import(new URL("net.js", SRC).href), net = { data: { session: null }, error: { name: "AuthRetryableFetchError", status: 0 } }, out = { data: { session: null }, error: { name: "AuthApiError", status: 400 } }, now = Date.now;
+  const run = async (what: string, want: boolean, good: (k: string) => boolean, refresh: (n: number) => Any) => {
+    let key = "k0", asked = 0, went = false, t = 1e12, n = 0; Date.now = () => t; const ses = () => ({ data: { session: { access_token: key, expires_in: 3600, expires_at: t / 1000 + 3600, user: { id: "u" } } }, error: null });
+    const N = createNet({ url: "", key: "", store: { get: () => null, set: () => {} }, sb: { auth: { getSession: () => Promise.resolve(ses()), refreshSession: () => { const r = refresh(asked++); if (r) return Promise.resolve(r); key = "k" + asked; return Promise.resolve(ses()); }, onAuthStateChange: () => {} } }, fetch: (_u: string, o: Any) => { n++; const ok = good(o.headers.Authorization.slice(7)); return Promise.resolve(new Response(JSON.stringify(ok ? { ok: 1 } : { signin: 1 }), { status: ok ? 200 : 401 })); } });
+    N.on("signin", () => went = true); for (let i = 0; i < 6 && !went; i++) { await N.api("join", { code: "AAAA" }); t += 4000; } N.dispose?.(); Date.now = now;
+    if (went !== want) bad.push(`${what}：${went ? "被丟去登入頁" : "沒有請他去登入"}（問了 ${n} 次、換了 ${asked} 次）`);
+  };
+  await run("換鑰匙時斷網三次才接通", false, (k) => k !== "k0", (i) => i < 3 ? net : null); await run("一直斷網", false, () => false, () => net);
+  await run("帳號真的被登出", true, () => false, () => out); await run("換了新的也被退", true, () => false, () => null); await run("換一次就好", false, (k) => k !== "k0", () => null); return bad;
+}
+
 /* ════════════ 弄壞幾處，確認會紅 ════════════ [名字, 檔案, 原文, 改成]。一處都不准綠 */
 // 試過、弄壞了也不會出事的（別的那幾道接得住，所以不在單子上）：補問失敗只問一次（別人的心跳推播與自己的心跳會再叫它問）、
 // rang 不記（最後一次看 NET.mine 到睡著之間沒有 await，漏不掉）、沒送成功時不把 redo 立起來（dress／audit 對不上，一樣會重擺）。
@@ -479,7 +492,7 @@ if (import.meta.main) {
   else {
     const cores = navigator.hardwareConcurrency || 8, procs = Number(env("PROCS") ?? Math.max(2, Math.min(16, cores - 4))), base = Number(env("BASE") ?? (Date.now() / 1000 | 0) % 900000 + 1000), secs = Number(env("SECS") ?? 45);
     if (!env("LATE")) LATE = await lateness();
-    const off = await tableCheck(); for (const x of off) console.log("✗ 紙上的牌桌跟 table.js 對不起來：" + x); for (const x of await poseCheck()) { off.push(x); console.log("✗ 打完之後桌上擺錯：" + x); }
+    const off = await tableCheck(); for (const x of off) console.log("✗ 紙上的牌桌跟 table.js 對不起來：" + x); for (const x of await authCheck()) { off.push(x); console.log("✗ 登入的鑰匙：" + x); } for (const x of await poseCheck()) { off.push(x); console.log("✗ 打完之後桌上擺錯：" + x); }
     if (Deno.args.includes("--mutants")) {
       /* 先不弄壞、同樣的壞事跑一遍：本來就會紅的那幾種不算數，弄壞了要紅出新的一種 */
       const want = env("MUT")?.split(","), L = MUTANTS.filter((m) => !want || want.some((x) => m[0].includes(x))), old = new Map<string, string[]>(); let green = 0;
