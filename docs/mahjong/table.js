@@ -337,9 +337,9 @@ function fuse(top){
 
 /* 影子只在真的不一樣了才重算。照原本的，每畫一次場景就重算一次：電腦上一格要畫兩次（一次上色、一次量凹凸），等於同一張影子算兩遍；
    只有人在呼吸、火在跳、靜下來疊細的那幾格，影子根本沒變也照算。會投影的東西全部跟上次比一遍（位置、形狀、多了、少了），比一遍比重算便宜幾百倍 */
-const cast = [];
+const cast = []; let book = null;      /* 哪一本影子算的：顯示卡連線斷掉再回來（手機切出去一陣子）會換一本新的，舊的那張是空的，不重算整張桌子就一直黑著 */
 function shadeOnce(r, scene){
-  if(scene.overrideMaterial) return; let n = 0, fresh = !S.lamp.shadow.map; const put = v => { if(cast[n] !== v){ cast[n] = v; fresh = true; } n++; };
+  if(scene.overrideMaterial) return; let n = 0, fresh = !S.lamp.shadow.map || r.shadowMap !== book; book = r.shadowMap; const put = v => { if(cast[n] !== v){ cast[n] = v; fresh = true; } n++; };
   scene.traverseVisible(o => { if(!o.castShadow) return; put(o.id); for(const v of o.matrixWorld.elements) put(v); if(o.isSkinnedMesh) fresh = true; const g = o.geometry; if(g){ put(g.id); put(g.attributes.position.version); if(o.isInstancedMesh){ put(o.count); put(o.instanceMatrix.version); } } });
   if(cast.length !== n){ cast.length = n; fresh = true; } if(fresh) r.shadowMap.needsUpdate = true;
 }
