@@ -5,12 +5,14 @@
 //   broken  人物素材拿不到、演到一半壞掉；接著演到一半離開牌桌，再回來開一場
 // 每一條都查：真的坐成抓到的那樣（人、名牌、莊家）、鏡頭與桌子接得上、沒有留下東西、對帳乾淨、主控台沒有錯。
 // 連線四個人一起抓在 mahjong_net_play.ts；抽得公不公平、換位的算法在 mahjong_test.mjs。
+// ONLY=full,skip 只跑那幾段；SWAP=/mahjong/people.js=/絕對路徑/改過的.js 換一支檔案進去，看會不會紅
 // 抓不到的：好不好看、走路順不順、真手機的幀率。
 import { Page, sleep } from "./_mahjong.ts";
 // deno-lint-ignore no-explicit-any
 type Any = any;
 const OUT = Deno.args[0], PPL = !!Deno.env.get("MJ_PEOPLE"); let bad = 0;
 const ok = (c: unknown, m: string) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) bad++; };
+const extra = Object.fromEntries((Deno.env.get("SWAP") ?? "").split(",").filter(Boolean).map((x) => x.split("=")));
 const G = "MJ.SHOW.bag.grab", shot = (p: Page, n: string) => OUT ? p.shot(`${OUT}/${n}.png`) : Promise.resolve();
 /** 固定亂數：每次抽到同一種。seed 挑過，四個人裡面真的有人要換位子 */
 const luck = (p: Page, seed: number) => p.eval(`{let a=${seed}*7919;Math.random=()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}`);
@@ -35,7 +37,7 @@ async function check(p: Page, g: Any, what: string, ppl = PPL) {
 const quiet = (p: Page, what: string, allow?: RegExp) => { const L = p.logs.filter((l) => /^(例外|error|載不到)/.test(l) && !(allow && allow.test(l))); ok(!L.length, what + "：主控台零錯誤" + (L.length ? " " + [...new Set(L)].join(" | ").slice(0, 600) : "")); };
 const jobs: Record<string, () => Promise<void>> = {
   async full() {
-    const p = await Page.start(); try {
+    const p = await Page.start({ extra }); try {
       await open(p); await luck(p, 11); await start(p); let g = await begun(p, "第一場"); ok(g.r.seat.some((s: number, i: number) => s !== i), "這一場有人要換位子 " + g.r.seat);
       await p.until(`${G}.mine`, "輪到我抓", 15000); await sleep(700); await shot(p, "full-mine"); const pick = await p.eval<Any>(`(()=>{const L=[...document.querySelectorAll('.gr-p button')],b=L[L.length-1],r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {n:L.length,small:L.some(b=>{const r=b.getBoundingClientRect();return r.width<44||r.height<44}),x,y,k:+b.dataset.k,hit:document.elementFromPoint(x,y)===b}})()`);
       ok(pick.hit && !pick.small, `桌上 ${pick.n} 張可以按，按得到、夠大`); await p.click(pick.x, pick.y); await p.until(`!${G}.mine`, "按了有反應", 1500); ok(await p.eval(`${G}.took[0]===${pick.k}&&${G}.P.tiles[${pick.k}]===${G}.R.wind[0]`), "我按的那一格，底下就是抽好的那張風");
@@ -48,17 +50,17 @@ const jobs: Record<string, () => Promise<void>> = {
     } catch (e) { ok(false, "full：" + e); await shot(p, "full-err"); } quiet(p, "full"); await p.close();
   },
   async skip() {
-    const p = await Page.start({ w: 393, h: 852, dpr: 2, mobile: true }); try {
+    const p = await Page.start({ extra, w: 393, h: 852, dpr: 2, mobile: true }); try {
       await open(p); await luck(p, 21); await start(p); const g = await begun(p, "跳過"); await sleep(3600); const b = await p.eval<Any>("(()=>{const b=document.querySelector('.gr-skip'),r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,h:r.height,hit:document.elementFromPoint(x,y)===b}})()"); ok(b.hit && b.h >= 44, "「跳過」按得到、夠大"); const t = Date.now(); await p.tap(b.x, b.y); await p.until("MJ.G", "跳過之後開打", 9000); ok(Date.now() - t < 4500, `按了跳過 ${Date.now() - t} 毫秒就開打`); await check(p, g, "跳過"); await shot(p, "skip-play");
     } catch (e) { ok(false, "skip：" + e); await shot(p, "skip-err"); } quiet(p, "skip"); await p.close();
   },
   async idle() {
-    const p = await Page.start({ w: 844, h: 390, dpr: 2, mobile: true, reduced: true }); try {
+    const p = await Page.start({ extra, w: 844, h: 390, dpr: 2, mobile: true, reduced: true }); try {
       await open(p); await luck(p, 31); await start(p); const g = await begun(p, "減少動態"); await p.until(`${G}.mine`, "輪到我抓", 15000); const t = Date.now(); await p.until(`!${G}||!${G}.mine`, "沒按就自動抓", 23000); ok(Date.now() - t > 18000, `完全不按，${((Date.now() - t) / 1000).toFixed(1)} 秒自動抓`); await p.until("MJ.G", "自己演完", 30000); const ms = await p.eval<number>("performance.now()") - g.t; ok(ms < 46000, `減少動態、完全不按：${(ms / 1000).toFixed(1)} 秒開打`); await check(p, g, "減少動態"); await shot(p, "idle-play");
     } catch (e) { ok(false, "idle：" + e); await shot(p, "idle-err"); } quiet(p, "idle"); await p.close();
   },
   async broken() {
-    const p = await Page.start({ w: 375, h: 553, dpr: 2, mobile: true }); try {
+    const p = await Page.start({ extra, w: 375, h: 553, dpr: 2, mobile: true }); try {
       await open(p, "ppl=/__none/"); await luck(p, 11); await start(p); let g = await begun(p, "沒有人物"); ok(await p.eval(`${G}.M.every(m=>!m.A)`), "人物素材拿不到，照樣開演"); await sleep(8500); await shot(p, "broken-none"); const w = await p.eval<Any>("[...document.querySelectorAll('.gr-n')].map(n=>n.textContent)"); ok(w.length === 4 && w.every(Boolean), "名牌還是看得到誰是誰 " + w);
       await p.eval(`${G}.look=()=>{throw new Error("故意弄壞")};${G}.giveup&&${G}.giveup()`); await p.until("MJ.G", "壞掉之後照樣開打", 12000); await check(p, g, "壞在半路", false); ok(p.logs.some((l) => /故意弄壞/.test(l)), "壞掉有留紀錄");
       await p.eval("document.getElementById('back').click()"); await sleep(300); await p.eval("[...document.querySelectorAll('#dlg button')].forEach(b=>/離開/.test(b.textContent)&&b.click())"); await p.until("MJ.at!=='table'", "離開牌桌", 5000);

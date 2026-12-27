@@ -85,7 +85,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* ---- 桌子與房間一起轉：我換到別邊坐，畫面上就是整個世界轉過來 ---- */
   const chairs = [0, 1, 2, 3].map(i => S.scene.children.find(c => c.isGroup && c !== S.deck && c !== S.room.g && Math.abs(c.position.y + X0.TABLE_H) < .01 && Math.hypot(c.position.x - Math.sin(i * Q) * 7.55, c.position.z - Math.cos(i * Q) * 7.55) < .5)).map((g, i) => ({g, a:i, out:0, show:true}));
-  S.room.g.rotation.y = 0; K.house(() => { S.room.g.rotation.y = 0; }); K.on(() => { S.deck.rotation.y = 0; chairs.forEach((c, i) => { c.g.position.set(Math.sin(i * Q) * 7.55, c.g.position.y, Math.cos(i * Q) * 7.55); c.g.rotation.y = i * Q + Math.PI; c.g.visible = i > 0; }); });
+  S.room.g.rotation.y = 0; K.house(() => { S.room.g.rotation.y = 0; }); K.on(() => { K.TB.reframe(0); S.deck.rotation.y = 0; if(!R.over) S.room.g.rotation.y = 0; /* 演到一半收掉：房間可能轉到一半，直接轉正 */ chairs.forEach((c, i) => { c.g.position.set(Math.sin(i * Q) * 7.55, c.g.position.y, Math.cos(i * Q) * 7.55); c.g.rotation.y = i * Q + Math.PI; c.g.visible = i > 0; }); });
   R.chairs = chairs; R.a = 0;
   /* 走路換位時鏡頭退得比天花板還高，牆頂外面就露出一塊黑，寬螢幕兩邊特別大。把四面牆照原樣再往上接兩段（同一份形狀和材質，不多佔記憶體） */
   { const room = S.room.g, up = new THREE.Group(), b = new THREE.Box3(), d = V(); room.updateMatrixWorld(true); const inv = room.matrixWorld.clone().invert(), walls = [];
