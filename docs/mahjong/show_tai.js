@@ -10,7 +10,7 @@ import { now } from "./tai_now.js";
 const CSS = `
 body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta{--h:112px;position:fixed;left:14px;z-index:19;display:flex;align-items:flex-end;gap:8px;transition:opacity .2s var(--e-std)}
-.ta.off,body:has(.res:not([hidden])) .ta{opacity:0;pointer-events:none}
+.ta.off,body.typing .ta,body:has(.res:not([hidden])) .ta{opacity:0;pointer-events:none}   /* typing＝手機正在打字：打字框就在它的位置上 */
 .ta-l{display:grid;justify-items:center;flex:none}
 .ta-c{position:relative;display:block;width:calc(var(--h)*1.36);height:var(--h);perspective:calc(var(--h)*5);transition:scale .18s var(--e-out)}
 .ta-c:active{scale:.97;transition-duration:.07s}.ta-c:focus-visible{border-radius:calc(var(--h)*.12)}

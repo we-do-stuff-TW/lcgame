@@ -103,6 +103,7 @@ async function back() {
     await a.eval("document.querySelector('.r2-ch .ch-box input').focus()"); await a.type("打到一半"); await b.eval("document.querySelector('.r2-ch .ch-fake').click()"); await sleep(300); await b.type("我也是"); await sleep(300); await b.shot(OUT + "kb-pad.png");
     await a.eval("document.querySelector('.r2 [data-k=go]').click()"); await Promise.all([a, b].map((p) => p.until("MJ.at==='table'", "上桌", 15000))); await sleep(1500);
     ok(await a.eval("document.activeElement.tagName==='INPUT'&&document.activeElement.value") === "打到一半", "電腦：字帶到牌桌、游標還在 " + await a.eval("document.activeElement.tagName+':'+document.activeElement.value")); ok(await b.eval("document.activeElement.tagName==='INPUT'&&document.activeElement.value") === "我也是", "手機：字帶到牌桌、鍵盤還在"); await b.shot(OUT + "kb-table.png");
+    await sleep(2500); ok(await b.eval("(()=>{const t=document.querySelector('.ta'),q=document.activeElement.getBoundingClientRect();if(!t||+getComputedStyle(t).opacity<.05)return true;const r=t.getBoundingClientRect();return r.right<=q.left||r.left>=q.right||r.bottom<=q.top||r.top>=q.bottom})()"), "手機在牌桌上打字：計台牌沒有蓋住打字框");
     ok(await a.eval("!!document.querySelector('.rm-sheet #chRoom')&&!!document.querySelector('#room #chBar')&&!document.querySelector('.r2')"), "聊天的節點還回去了"); console.log(a.news().concat(b.news()).slice(0, 8).join("\n"));
   });
     await a.close(); await b.close(); await net.stop().catch(() => {}); await old.stop().catch(() => {});
