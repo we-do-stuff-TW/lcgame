@@ -78,7 +78,7 @@ const people = async () => {
     ok(C[0] === "p02" && new Set(C).size === 4, "我坐我選的那一位，四個人不重複"); ok([1, 2, 3].every((r) => N[r] === (L.find((x) => x.id === C[r])!.name || F[r])), "名牌上是素材庫裡的名字；沒寫名字的用原本的");
     const r = await p.eval<Any>(`(async()=>{const P=MJ.PPL,a=P.model("p03"),b=P.model("p03"),m=await a,f=await P.face("p03");return {same:a===b,ok:!!m&&!!m.scene&&!!m.skin,clips:m.animations.length,head:!!m.head===!!m.box,w:f&&f.naturalWidth,now:P.faceNow("p03")===f,none:P.faceNow("p04"),n:performance.getEntriesByType("resource").filter(x=>/__ppl.*p03/.test(x.name)).length}})()`);
     ok(r.same && r.ok && r.head && r.w > 0 && r.now, `模型、貼圖、頭像都載得到（頭像寬 ${r.w}、動作 ${r.clips} 段）`); ok(r.n <= 4, `同一位只載一次（${r.n} 個檔）`); ok(r.none === null, "沒問過的不會先載");
-    ok(await p.eval("(async()=>{const P=MJ.PPL,a=P.model('p03');await a;P.keepOnly(['p01']);return P.model('p03')!==a})()"), "keepOnly 之後不在桌上的真的丟掉了"); await shot(p, "people");
+    ok(await p.eval("(async()=>{const P=MJ.PPL,a=P.model('p03');await a;P.keepOnly('t1',['p03']);P.keepOnly('t2',['p01']);const kept=P.model('p03')===a;P.keepOnly('t1',['p01']);const gone=P.model('p03')!==a;P.keepOnly('t1',null);P.keepOnly('t2',null);return kept&&gone})()"), "還有人在用的模型不准丟，沒有人用了才丟"); await shot(p, "people");
     const e = errs(p, /ERR_ABORTED/); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 400) : ""));
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 500)); }
   await p.close();

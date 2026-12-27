@@ -116,23 +116,22 @@ export default K => {
   }
 
   /* ---- 把自己載好 ---- 桌邊三位先坐，我的在後面慢慢來 */
-  const lose = () => { if(!me) return; const o = me; me = null; high = false; up = vel = 0; o.a.dispose(); o.g.removeFromParent(); o.hole.removeFromParent(); o.hole.geometry.dispose(); o.hole.material.dispose(); o.hold.forEach(t => t.dispose()); ui.set(false); };
+  const lose = () => { if(!me) return; const o = me; me = null; high = false; up = vel = 0; o.a.dispose(); o.g.removeFromParent(); o.hole.removeFromParent(); o.hole.geometry.dispose(); o.hole.material.dispose(); ui.set(false); };
   async function come(ch){
-    const turn = ++no; lose(); if(!ch) return; await K.wait(1200);
+    const turn = ++no; lose(); PPL.keepOnly("me", ch ? [ch] : []); if(!ch) return; await K.wait(1200);
     for(let i = 0; i < 6 && turn === no; i++){
       const m = await PPL.model(ch), a = m && turn === no && !K.dead ? await actor(ch) : null; if(K.dead || turn !== no){ if(a) a.dispose(); return; }
-      /* 桌邊換人的時候 people.js 只留那三位的模型，我這份的貼圖會被收走。先傳上顯示卡、自己多記一份（同一張圖顯示卡只放一次），正本收掉也還在；
-         來不及、已經被收掉的，圖的寬會變成 0：重拿一次 */
-      if(a && m.skin.image.width && (!m.head || m.head.image.width)){
-        const hold = [m.skin, m.head].filter(Boolean).map(t => { const c = t.clone(); S.r.initTexture(c); return c; }), g = new THREE.Group(), hole = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), S.slots[0].material.clone()); hole.rotation.x = -Math.PI / 2; hole.visible = g.visible = false;
+      if(a){
+        for(const t of [m.skin, m.head]) if(t) S.r.initTexture(t);      /* 先傳上顯示卡，第一次出場才不會頓一下 */
+        const g = new THREE.Group(), hole = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), S.slots[0].material.clone()); hole.rotation.x = -Math.PI / 2; hole.visible = g.visible = false;
         /* 腰以下永遠在桌子裡，收起來才不會從牌的下面伸出一雙腳 */
         for(const n of ["LeftUpperLeg", "RightUpperLeg"]) a.B[n].scale.setScalar(.001);
-        g.add(a.root); S.scene.add(g); S.deck.add(hole); me = {a, g, hole, hold, ch, low:.6}; shape(a); X.warm(); ui.set(!over); return;
+        g.add(a.root); S.scene.add(g); S.deck.add(hole); me = {a, g, hole, ch, low:.6}; shape(a); X.warm(); ui.set(!over); return;
       }
-      if(a) a.dispose(); await K.wait(a ? 400 : 21000);
+      await K.wait(21000);
     }
   }
-  K.on(() => { no++; lose(); });
+  K.on(() => { no++; lose(); PPL.keepOnly("me", []); });
 
   /* ---- 接牌局 ---- */
   const ui = bar(K, {list:EMOTES, cool:COOL, go:name => act(0, name)});

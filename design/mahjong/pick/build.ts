@@ -18,7 +18,7 @@ const PATCH: Record<string, [string, string][]> = {
   "game.js": [["const Q = new URLSearchParams(location.search)", 'const Q = new URLSearchParams("seed=9")'], ["const save = () => { if(!AUTO)", "const save = () => { if(false)"], ["toss, openPref, openRules, openScore, resume, redraw,", "toss, openPref, openRules, openScore, resume, redraw, begin, paint,"]],
   "emote_acts.js": [['(FINGER === "hand" && A.fingers ? flip : foam)', '((globalThis.PICK || {}).flip !== "b" && A.fingers ? flip : foam)']],
   "people_store.js": [["export const base = other ? other.replace(/\\/*$/, \"/\") : BASE;", 'export const base = "ppl/";']],
-  "people.js": [["PPL.keepOnly([]);", ""]],
+  "people.js": [["PPL.keepOnly(\"table\", []);", ""]],
 };
 const name = (p: string) => p.split("/").pop()!;
 const pick: esbuild.Plugin = { name: "pick", setup(b) {

@@ -36,6 +36,8 @@ const solo = async () => {
     }
     const T = await p.eval<number[]>(`import("/mahjong/actor_acts.js").then(m=>${JSON.stringify(names)}.map(n=>m.ACTS[n](${E}.me.a,{}).T))`); ok(T.every((t) => t >= 1200 && t <= 3100), `每個一到三秒：${T}`);
     ok((await p.eval<Any>("({n:MJ.TB.debug().S.scene.children.length})")).n === base.n, "八個都點過，場景裡沒有留東西");
+    // 桌邊三位都換人：我自己的模型不准被一起收走（收走的話圖的寬變成 0，出場是一個黑人）
+    { const w = await p.eval<Any>(`(async()=>{const e=${E},ch=e.me.ch,k=MJ.SHOW.kit("sit"),m=await MJ.PPL.model(ch),L=["p01","p02","p03","p04","p05"].filter(x=>x!==ch),z=ms=>new Promise(r=>setTimeout(r,ms)),put=async c=>{MJ.SHOW.emit("seats",[0,1,2,3].map(r=>({ch:r?c[r-1]:ch})));for(let i=0;i<200&&![1,2,3].every(r=>k.P[r]&&k.P[r].ch===c[r-1]);i++)await z(50)},was=[1,2,3].map(r=>k.P[r].ch);await put(L.slice(0,3));await put(L.slice(1,4));const r={same:(await MJ.PPL.model(ch))===m,w:m.skin.image.width,gone:0};await put(was);return r})()`); ok(w.same && w.w > 0, `桌邊三位都換過，我自己的還在（貼圖寬 ${w.w}）`); }
     // 打牌快速鍵：開著、關著都不能被這裡吃掉，也不能反過來把動作叫出來
     const act = `${E}.up>0`; await p.until("MJ.mine", "輪到我");
     for (const k of ["h", "k", "p", "c", "ArrowLeft", "ArrowRight", "Escape"]) await p.key(k); await sleep(150); ok(!await p.eval(act) && await p.eval("document.querySelector('.em-row').hidden"), "快速鍵不會叫出動作"); await p.eval("document.querySelectorAll('dialog[open]').forEach(d=>d.close())");

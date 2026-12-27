@@ -124,14 +124,20 @@ export async function actor(id, o){
     spin(top, p.lean, p.turn, p.side);
   };
   /* 手腕要到 T，身體得傾多少、轉多少。搆得到就不動；搆不到先傾先轉，再不夠屁股往前坐。回傳的是「比平常多多少」 */
-  /* 往前搆的時候，頭會湊到自己的牌後面。鏡頭從上面看，往前就是往下，下巴像擱在牌上、整個人趴著（對面那位坐得低，最明顯）。
-     跟真人一樣順勢把屁股抬起來：下巴離牌越近，要比牌高越多（LOOK）。回傳還差多少；平常坐著就差的不算 */
-  const LOOK = 1, jaw = V(), duck = p => { if(neck){ spin(neck.D, p.lean * .4 + A.base.nod * .4, p.turn, 0); locate(neck); } spin(head.D, A.base.nod + 15 * ramp(6, 24, p.lean - A.base.lean) /* 搆牌的時候眼睛跟著手，會再低頭十幾度 */, p.turn + A.base.look, 0); locate(head); jaw.copy(chin).applyQuaternion(head.D).add(head.X); return A.wall.top + LOOK * ramp(A.wall.d - 1.2, A.wall.d - .1, A.wall.n.dot(jaw)) - jaw.y; };
+  /* 往前搆的時候，頭會湊到自己的牌上面、甚至伸到牌的前面。鏡頭從上面斜著看，往前就是往下，下巴像擱在牌上、整個人趴著（對面那位坐得低，最明顯）。
+     跟真人一樣順勢把屁股抬起來。從鏡頭看過去，牌的上緣是一條斜線（see＝往前一步要高多少），下巴要在那條線上面 CLEAR。
+     左右兩家鏡頭從側面看，沒有誰擋誰，只要別埋進牌裡。回傳還差多少；平常坐著就差的不算 */
+  const CLEAR = .5, jaw = V(), eye = V(); let see = null;
+  const sight = () => { const w = A.wall; see = null; if(!w.eye) return; root.worldToLocal(eye.copy(w.eye)); const f = w.n.dot(eye) - w.d; if(f > Math.hypot(eye.x - w.n.x * (f + w.d), eye.z - w.n.z * (f + w.d))) see = (eye.y - w.top) / f; };
+  const duck = p => {
+    if(neck){ spin(neck.D, p.lean * .4 + A.base.nod * .4, p.turn, 0); locate(neck); } spin(head.D, A.base.nod + 15 * ramp(6, 24, p.lean - A.base.lean) /* 搆牌的時候眼睛跟著手，會再低頭十幾度 */, p.turn + A.base.look, 0); locate(head);
+    jaw.copy(chin).applyQuaternion(head.D).add(head.X); const w = A.wall, x = w.n.dot(jaw) - w.d; return w.top + (see === null ? ramp(-1.2, -.1, x) : CLEAR + x * see) - jaw.y;
+  };
   const need = {}; A.body = (s, T, k) => {
     const o = S[s], b = A.base, R = (o.a + o.b) * (k || .97); Object.assign(need, {lean:b.lean, side:b.side, turn:b.turn, rise:0, push:0});
-    let sit = 0; if(A.wall){ trunk(need); sit = Math.max(0, duck(need)); }
+    let sit = 0; if(A.wall){ sight(); trunk(need); sit = Math.max(0, duck(need)); }
     for(let i = 0; i < 7; i++){
-      trunk(need); if(A.wall){ need.rise = clamp(need.rise + duck(need) - sit, 0, .75); trunk(need); } o.sh.D.copy(top); locate(o.sh); locate(o.ua); t1.subVectors(T, o.ua.X); const E = t1.length() - R; if(E < .01) break; const h = Math.hypot(t1.x, t1.z) || 1, fx = t1.x / h, fz = t1.z / h, u = E / 1.5 / deg * .7;
+      trunk(need); if(A.wall){ need.rise = clamp(need.rise + duck(need) - sit, 0, 1.1); trunk(need); } o.sh.D.copy(top); locate(o.sh); locate(o.ua); t1.subVectors(T, o.ua.X); const E = t1.length() - R; if(E < .01) break; const h = Math.hypot(t1.x, t1.z) || 1, fx = t1.x / h, fz = t1.z / h, u = E / 1.5 / deg * .7;
       need.lean = Math.min(33, need.lean + u * Math.max(0, fz)); need.side = clamp(need.side - u * fx * .8, -17, 17); need.turn = clamp(need.turn - o.sg * u * fz * .35 + u * fx * .3, b.turn - 20, b.turn + 20); need.push = clamp((need.lean - 15) / 18, 0, 1) * .3;
     }
     trunk(need); o.sh.D.copy(top); locate(o.sh); locate(o.ua);

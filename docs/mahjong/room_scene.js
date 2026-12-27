@@ -43,7 +43,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 <section class="r2-ch" aria-label="聊天"></section>
 <div class="r2-veil" hidden></div><section class="r2-rule" role="dialog" aria-modal="true" aria-labelledby="r2RuleT" tabindex="-1" hidden></section></section>`; const D = page.content.firstElementChild; document.body.append(D); if(!document.querySelector("dialog[open]")) D.focus({preventScroll:true});
   /* 晚一步才拆：聊天的節點要先還回去，不然跟著這一頁不見 */
-  K.on(() => queueMicrotask(() => { if(A.bye) A.bye(); D.remove(); }));
+  K.on(() => queueMicrotask(() => { if(A.bye) A.bye(); D.remove(); })); K.on(() => PPL.keepOnly("room", null));
   const $ = q => D.querySelector(q), hit = {}; for(const b of D.querySelectorAll("[data-k]")) hit[b.dataset.k] = b;
   const who = {}; for(const e of D.querySelectorAll(".r2-who")) who[e.dataset.r] = e;
   const pk = $(".r2-pk"), ln = $(".r2-ln"), nm = $(".r2-nm"), nmB = $(".r2-nm b"), tl = [...D.querySelectorAll(".tl")], ch = $(".r2-ch"), tell = t => { $(".sr").textContent = t; };
@@ -213,7 +213,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     if(mine()) moved = true; if(law()) moved = true; if(hit.go.getAttribute("aria-label") !== A.word){ hit.go.setAttribute("aria-label", A.word); moved = true; } if(wait.say([A.wait() || "　", CREAM])) moved = true; hit.code.setAttribute("aria-label", "複製房號 " + A.code());
     const m = A.msg(), e = $(".r2-msg"); if(e.textContent !== m) e.textContent = m; e.hidden = !m;
     if(starting && !A.busy()){ starting = false; const a = go[0].tip || 0; R.run("go", 300, k => { go.forEach(t => { t.tip = a * (1 - k); }); table(); }); }
-    PPL.keepOnly([1, 2, 3].filter(r => got[r] >= 0).map(r => CAST[got[r]]));      /* 換過的那幾位的模型丟掉，手機放不下 */
+    PPL.keepOnly("room", [1, 2, 3].filter(r => got[r] >= 0).map(r => CAST[got[r]]));      /* 換過的那幾位的模型丟掉，手機放不下 */
     hit.go.setAttribute("aria-disabled", starting); gather(now); if(ruleOn) paper();
     for(const s of L) letters(s.name); font();
     const t = A.talk(); if(t !== talk){ talk = t; if(o){ if(o.port) R.shoot(plan, now ? 0 : 320); else moved = true; } }

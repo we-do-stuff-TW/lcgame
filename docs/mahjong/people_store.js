@@ -55,9 +55,13 @@ export const model = ch => !isCast(ch) ? Promise.resolve(null) : once("model:" +
   const tex = async what => { const t = new T.Texture(await pixels(await get(url(ch, what), "blob"))); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; return t; };
   const [skin, head] = await Promise.all([tex("skin"), box ? tex("head") : null]); return {id:ch, scene:g.scene, animations:g.animations || [], box, skin, head};
 });
-/* 桌上現在只有這幾位：其他人的模型丟掉。一位的貼圖展開有十幾 MB，打一晚上換過十幾位，手機會被系統收掉 */
-export function keepOnly(list){
-  for(const [k, o] of got) if(k.startsWith("model:") && !list.includes(k.slice(6))){ got.delete(k); o.p.then(m => { if(!m) return; for(const t of [m.skin, m.head]) if(t){ t.dispose(); if(t.image && t.image.close) t.image.close(); } m.scene.traverse(n => { if(n.geometry) n.geometry.dispose(); }); }); }
+/* 誰（table 桌邊三位、me 自己做動作、room 開房那頁）現在要用哪幾位。沒有人要的模型就丟掉：一位的貼圖展開有十幾 MB，打一晚上換過十幾位，手機會被系統收掉。
+   各記各的：以前只有一張名單，桌邊換一個人，就把我自己那一份也收走。要先登記再拿（model），不然拿到一半會被別人那次收掉。
+   給 null＝這一頁不用了，先不丟：下一頁（牌桌）多半是同一批人，等它登記好再收 */
+const using = new Map();
+export function keepOnly(who, list){
+  if(!list) return void using.delete(who); using.set(who, list); const all = new Set([...using.values()].flat());
+  for(const [k, o] of got) if(k.startsWith("model:") && !all.has(k.slice(6))){ got.delete(k); o.p.then(m => { if(!m) return; for(const t of [m.skin, m.head]) if(t){ t.dispose(); if(t.image && t.image.close) t.image.close(); } m.scene.traverse(n => { if(n.geometry) n.geometry.dispose(); }); }); }
 }
 /* 先在背後拿（頭像、模型都要的話給 true）。不等、不報 */
 export const warm = (list, too) => { for(const ch of list) if(isCast(ch)){ face(ch); if(too) model(ch); } };

@@ -23,22 +23,24 @@ export const CHAIR = {
 };
 /* 他的頭（含頭髮）在房間的哪裡，一串點。剛坐好、還沒開始動的時候記下來：旗子要站在他頭旁邊，當場量的話，他正好歪著頭就會站歪，等他坐正又蓋到字 */
 const skull = a => { const L = [], v = new THREE.Vector3(); a.root.updateWorldMatrix(true, true); a.root.traverse(o => { if(!o.isSkinnedMesh) return; const g = o.geometry.attributes, h = o.skeleton.bones.indexOf(a.B.Head); for(let i = 0; i < g.position.count; i += 5) if(g.skinIndex.getX(i) === h && g.skinWeight.getX(i) > .5) L.push(...o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)); }); return L; };
+/* r 家面前那排牌，換算成他自己的座標：n 往桌心、d 多遠、top 上緣多高；eye＝鏡頭在哪（活的，每次用到再換算） */
+export const wall = (g, r, eye) => { const s = r === 1 ? [1, 0] : r === 3 ? [-1, 0] : [0, -1], q = g.worldToLocal(new THREE.Vector3(s[0] * 5.2, .5, s[1] * 5.2)), o = g.worldToLocal(new THREE.Vector3(s[0] * 4.2, .5, s[1] * 4.2)), n = o.sub(q).normalize(); return {n, d:q.dot(n), top:q.y, eye}; };
 /* 放到 r 那張椅子上。g＝包著 a.root 的那一層 */
-export function chair(g, a, r, port){
+export function chair(g, a, r, port, eye){
   const c = CHAIR[port ? "port" : "wide"][r]; g.position.set(...c.p); g.rotation.y = c.face + c.to; g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = null;
   /* 自己那排牌立在離桌心 5.02 的地方，厚 .3、高 .48。直拿時左右兩位坐在畫面上方，牌不在他們面前 */
-  if(r === 2 || !port){ const s = r === 1 ? [1, 0] : r === 3 ? [-1, 0] : [0, -1], q = g.worldToLocal(new THREE.Vector3(s[0] * 5.2, .5, s[1] * 5.2)), o = g.worldToLocal(new THREE.Vector3(s[0] * 4.2, .5, s[1] * 4.2)), n = o.sub(q).normalize(); a.wall = {n, d:q.dot(n), top:q.y}; }
+  if(r === 2 || !port) a.wall = wall(g, r, eye);;
 }
 
 export function table(K){
   const S = K.S, P = {}, live = {}, want = {}, no = {1:0, 2:0, 3:0}, tries = {1:0, 2:0, 3:0}, v = new THREE.Vector3(); let key = "", out = null /* 抓位借走了，見最下面 */;
   K.bag.people = P;      /* 喊牌、連莊的旗子要知道人在哪：{座位:{g, a, ch, skull}}，還沒到的沒有 */
-  K.on(() => { for(const r of [1, 2, 3]){ no[r]++; drop(r); } PPL.keepOnly([]); });      /* 離開牌桌：模型和貼圖都還給系統 */
+  K.on(() => { for(const r of [1, 2, 3]){ no[r]++; drop(r); } PPL.keepOnly("table", []); });      /* 離開牌桌：模型和貼圖都還給系統 */
   const port = () => S.rows === 2, cast = () => [1, 2, 3].filter(r => want[r]);
 
   /* ---- 坐好 ---- 鏡頭這時候要在原本的取景：臉朝著它 */
   const seat = r => {
-    const x = P[r], {g, a} = x; chair(g, a, r, port()); a.rebase({}); a.rebase(Object.assign(port() ? {lean:2} : {}, facing(g, a, S.camera))); g.visible = true; x.at = key; x.skull = skull(a);
+    const x = P[r], {g, a} = x; chair(g, a, r, port(), S.camera.position); a.rebase({}); a.rebase(Object.assign(port() ? {lean:2} : {}, facing(g, a, S.camera))); g.visible = true; x.at = key; x.skull = skull(a);
   };
   /* ---- 鏡頭 ---- 原本的取景會把對面那位的頭切掉。寬的退一成、壓低一點（桌子的遠端跟著往下，讓出對面那位的上半身；手機橫拿最矮，壓多一點）；直拿不動。
      然後最高的那個頭頂要在標題列下面，自己的牌架留在原來的高度，兩頭都釘住再退鏡頭 */
@@ -79,7 +81,7 @@ export function table(K){
   function settle(ok){
     const any = Object.keys(P).length > 0 || cast().some(r => tries[r] === 0); plates.classList.toggle("sat", any);      /* 手機連線的名牌改成一行（mahjong.css）：兩行高會蓋到人的下巴 */
     if(ok){ K.TB.reframe(0); K.MJ.redraw("plate"); }      /* 鏡頭不會動：借它把剛到的人擺好 */
-    PPL.keepOnly([1, 2, 3].map(r => want[r]).concat(out ? out.me : []).filter(Boolean)); K.wake();
+    PPL.keepOnly("table", [1, 2, 3].map(r => want[r]).concat(out ? out.me : []).filter(Boolean)); K.wake();
   }
   K.over("shot", frame); K.over("plate", tag);
   K.hear("seats", L => { if(out){ out.late = L; return; } for(const r of [1, 2, 3]){ const ch = L[r] && L[r].ch || ""; if(ch === want[r]) continue; want[r] = ch; tries[r] = 0; come(r); } settle(); });

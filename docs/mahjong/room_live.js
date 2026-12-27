@@ -3,7 +3,7 @@
    跟牌桌（people.js）分開：這裡桌上沒有牌要拿，直拿時人坐大一點；動作與長相是同一支 actor.js。 */
 import { THREE, reduced } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
-import { CHAIR as TABLE } from "./people.js";
+import { CHAIR as TABLE, wall } from "./people.js";
 
 const CHAIR = {
   wide:TABLE.wide,      /* 跟牌桌同一張：三張臉一樣大 */
@@ -16,7 +16,7 @@ export function live(K, card){
   const on = {1:{key:""}, 2:{key:""}, 3:{key:""}}; let last = 0, idle = 5000;
   /* 臉朝著鏡頭：鏡頭換了位置就要重算 */
   const face = x => { const {g, a, port, r} = x, c = CHAIR[port ? "port" : "wide"][r]; g.position.set(...c.p); g.rotation.y = c.face + c.to; g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = null;
-    if(r === 2 || !port){ const s = r === 1 ? [1, 0] : r === 3 ? [-1, 0] : [0, -1], q = g.worldToLocal(new THREE.Vector3(s[0] * 5.2, .5, s[1] * 5.2)), o = g.worldToLocal(new THREE.Vector3(s[0] * 4.2, .5, s[1] * 4.2)), n = o.sub(q).normalize(); a.wall = {n, d:q.dot(n), top:q.y}; }
+    if(r === 2 || !port) a.wall = wall(g, r, K.S.camera.position);
     a.rebase({}); a.rebase(Object.assign(port ? {lean:2} : {}, facing(g, a, K.S.camera))); };
   const drop = r => { const x = on[r]; if(x.off) x.off(); on[r] = {key:""}; };
   /* 換人很快時，先叫的那位後到：只認最後一次。hello＝剛進來的，打個招呼 */
