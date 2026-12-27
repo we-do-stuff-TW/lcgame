@@ -17,22 +17,24 @@ export const STROKE = {
 export const HALF = 1150;                      /* 一塊畫布從字心往四邊各 1150 單位（字寬 1040）*/
 
 /* 筆順圖：R 什麼時候寫到、G 這一筆寫到幾成、B 離中線多遠（有正負）、A 這裡是不是只有這一筆（筆畫交會的地方不飛白）*/
-const N = 384, maps = {};
-export function strokeMap(ch){
-  if(maps[ch]) return maps[ch];
+const N = 384, maps = {}, part = {};
+/* 算一個字要八十毫秒，等到「碰」跳出來才算，那一下畫面就停住。做成一列一列算：warm 趁沒事的時候先算好；還沒算完就要用，剩下的當場算完 */
+export function strokeMap(ch){ if(!maps[ch]) while(!line(ch)); return maps[ch]; }
+const line = ch => (part[ch] = part[ch] || rows(ch)).next().done;
+function* rows(ch){
   const pts = [], L = STROKE[ch].map(s => { const a = s.split(" ").map(Number), p = []; for(let i = 0; i < a.length; i += 2) p.push([a[i], a[i + 1]]); return p; });
   const len = L.map(p => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0)), HOP = 60, tot = len.reduce((a, b) => a + b, 0) + HOP * (L.length - 1); let at = 0;
   L.forEach((p, k) => { let s = 0; for(let i = 1; i < p.length; i++){ const [x0, y0] = p[i - 1], [x1, y1] = p[i], d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 16)); for(let j = i === 1 ? 0 : 1; j <= n; j++){ const f = j / n; pts.push(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, (at + s + d * f) / tot, (s + d * f) / len[k], (x1 - x0) / d, (y1 - y0) / d, k); } s += d; } at += len[k] + HOP; });
   const c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d", {willReadFrequently:true}); g.scale(N / 1040, N / 1040); g.translate(520, 520); g.lineWidth = 60; g.stroke(new Path2D(glyphPath(ch))); g.fill(new Path2D(glyphPath(ch)));
   const cov = g.getImageData(0, 0, N, N).data, out = new Uint8Array(N * N * 4), M = pts.length, near = new Float32Array(L.length);
-  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){
+  for(let y = 0; y < N; y++){ yield; for(let x = 0; x < N; x++){
     const o = (y * N + x) * 4; if(!cov[o + 3]) continue; const px = (x + .5) / N * 1040 - 520, py = (y + .5) / N * 1040 - 520; let b = 1e9, j = 0; near.fill(1e9);
     for(let i = 0; i < M; i += 7){ const dx = px - pts[i], dy = py - pts[i + 1], d = dx * dx + dy * dy, n = pts[i + 6]; if(d < near[n]) near[n] = d; if(d < b){ b = d; j = i; } }
     let b2 = 1e9; for(let n = 0; n < near.length; n++) if(n !== pts[j + 6] && near[n] < b2) b2 = near[n];
     const dx = px - pts[j], dy = py - pts[j + 1], side = pts[j + 4] * dy - pts[j + 5] * dx, along = pts[j + 4] * dx + pts[j + 5] * dy;
     out[o] = Math.max(0, Math.min(255, (pts[j + 2] + along / tot) * 255)); out[o + 1] = pts[j + 3] * 255; out[o + 2] = Math.max(0, Math.min(255, 127.5 + side * 1.3)); out[o + 3] = Math.max(0, Math.min(255, (Math.sqrt(b2) - Math.sqrt(b) - 14) * 4.2));
-  }
-  return maps[ch] = out;
+  } }
+  maps[ch] = out;
 }
 /* 漆的厚薄：一顆一顆會黏在一起的球。splash＝砸開的一灘，往 +x 甩；bar＝筆鋒底下橫的一道 */
 const FN = 256;
@@ -137,7 +139,13 @@ export class Ink {
     this.up("m" + ch, gl => { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, strokeMap(ch)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); });
     this.up("f" + kind + seed, gl => { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, FN, FN, 0, gl.RED, gl.FLOAT, field(kind, seed)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); });
   }
-  size(w, h, max){ const k = Math.min(devicePixelRatio || 1, 2, (max || 1500) / Math.max(w, h)); const W = Math.round(w * k), H = Math.round(h * k); if(this.cv.width !== W || this.cv.height !== H){ this.cv.width = W; this.cv.height = H; } this.cv.style.width = w + "px"; this.cv.style.height = h + "px"; this.k = k; }
+/* 趁沒事的時候把 L（[字, 哪一種墨, 種子]）都備好：一次最多做三毫秒，排在畫完之後。備好的隨時可以用，不用等全部 */
+  warm(L){
+    const K = this.K, todo = L.slice(), step = () => { if(K.dead || !this.gl || this.gl.isContextLost()) return; const t0 = performance.now(), [ch, kind, seed] = todo[0] || []; if(!ch) return;
+      while(!maps[ch] && performance.now() - t0 < 3) line(ch); if(maps[ch] && performance.now() - t0 < 1 && !K.TB.busy()){ this.ready(ch, kind, seed); todo.shift(); } K.later(24, step); }; K.later(600, step);
+  }
+  /* 畫布只放大不縮小：每次出來的字高矮不同，照著改大小的話，顯示卡每次都要重要一塊記憶體，停三十到六十毫秒。回傳畫布實際多高（CSS px），比要的高的那一截是空的 */
+  size(w, h, max){ const k = Math.min(devicePixelRatio || 1, 2, (max || 1500) / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k); if(this.cv.width !== W){ this.cv.width = W; this.cv.height = H; } else if(this.cv.height < H) this.cv.height = H; this.cv.style.width = w + "px"; this.k = k; const real = this.cv.height / k; this.cv.style.height = real + "px"; return real; }
   clear(){ const gl = this.gl; if(!gl) return; gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
   /* x y＝字心在畫布裡的位置、s＝字有多大（都是 CSS px）；half＝畫到離字心多遠 */
   draw(ch, x, y, s, o){

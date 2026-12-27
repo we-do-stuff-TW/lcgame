@@ -16,6 +16,7 @@ const CSS = `.ak-kb{position:fixed;inset:0;z-index:26;pointer-events:none;transf
 export default K => {
   K.css(CSS); const grp = K.add('<div class="ak-kb"></div>'), cv = K.add('<canvas class="ink-act" aria-hidden="true"></canvas>', grp), ink = new Ink(K, cv); let run = () => {}, frame = 0;
   if(!ink.gl){ grp.remove(); return; }
+  ink.size(innerWidth, innerHeight * .4, 3000); ink.warm([["過", "bar", 21], ["碰", "bar", 3], ["吃", "bar", 4], ["槓", "bar", 5], ["胡", "bar", 6], ["聽", "bar", 7], ["過", "bar", 11]]);
   /* 打字中按這幾個字不准搶走打字框的焦點：一搶鍵盤就收掉、整排跟著往下跳（chat.js 只擋得到看不見的 #act，擋不到這一層） */
   grp.addEventListener("mousedown", e => e.preventDefault());
   /* 聊天開著（手機多半鍵盤也出來了）：字原本擺的地方被鍵盤和聊天卡蓋住，按不到、時間到就算過。chat.js 會掛 body.typing、把看不見的 #act 抬到卡片上面，
@@ -29,9 +30,9 @@ export default K => {
   const make = (L, press) => {
     const port = K.port, short = K.short, ns = L.filter(x => x.tiles).length, nt = Math.max(3, ...L.map(x => x.tiles ? x.tiles.length : 0)), me = ++frame, W = port ? {n:78, win:112, pass:44} : short ? {n:62, win:86, pass:36} : {n:122, win:186, pass:54}, tw = ns ? Math.round(port ? Math.min(48, (innerWidth - 24 - 44 - 20 - 8) / (ns * nt + (ns - 1) * .7)) : short ? 30 : 68) : 0, LT = port ? 74 : short ? 56 : 112;   /* 要吃碰的那張：比手牌還大一號 */
     const P = layout(K, L, it => it.tiles ? [tw * it.tiles.length + (it.tiles.length - 1) * 2, tw * 1.34 + (innerHeight < 720 ? 3 : 12), tw * .7, tw * .31]   /* 吃是三張、選槓是四張，都照張數算；兩組之間空超過半張牌，才看得出是兩組。被吃的那張抬高、放大，頂會再高出 .31 張 */ : (n => [n, n])(it.main ? W.win : isPass(it) ? W.pass : W.n), port ? 6 : short ? 10 : 22, port ? 20 : short ? 28 : 62, port ? 0 : short ? 6 : 16, {lead:[LT, LT * 1.34 + 6]});
-    const x0 = 0, w = innerWidth, y0 = Math.min(...P.map(p => p.y - p.h * .95)), y1 = Math.min(innerHeight, Math.max(...P.map(p => p.base + p.h * .30))), h = y1 - y0; ink.size(w, h, 3000); cv.style.transform = `translate(${x0}px,${y0.toFixed(1)}px)`;
+    const x0 = 0, w = innerWidth, y0 = Math.min(...P.map(p => p.y - p.h * .95)), y1 = Math.min(innerHeight, Math.max(...P.map(p => p.base + p.h * .30))), h = y1 - y0, real = ink.size(w, h, 3000); cv.style.transform = `translate(${x0}px,${y0.toFixed(1)}px)`;
     /* 手牌的上緣不准壓到 */
-    const top = K.TB.handTop(1).y, below = port && !P.over; cv.style.clipPath = below ? "" : `inset(0 0 ${Math.max(0, y1 - top).toFixed(0)}px 0)`;
+    const top = K.TB.handTop(1).y, below = port && !P.over; cv.style.clipPath = below ? "" : `inset(0 0 ${(real - Math.min(h, top - y0)).toFixed(0)}px 0)`;
     /* 手牌抬起來會高過那條線，筆鋒就蓋在牌上：照抬起來那幾張的上緣挖掉。相鄰的連成一塊，牌縫才不會漏一絲墨 */
     const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), cut = below ? null : ids => {
       if(me !== frame) return; const yb = Math.min(h, top - y0), pt = (id, x, z) => { K.S.im.getMatrixAt(id, m4); const s = K.TB.toScreen(v3.set(x, .67, z).applyMatrix4(m4)); return [s.x, s.y - y0]; };

@@ -278,6 +278,8 @@ function build(canvas){
   const maxAniso = r.capabilities.getMaxAnisotropy();
   S = {r, scene, camera, maxAniso, boxW:0, boxH:0, dirty:6, moved:new Set(), xs:1, last:0};
   X.bind(S); scene.onBeforeRender = shadeOnce;
+  /* 顯示卡連線斷掉再回來（手機切出去一陣子）：反光用的那張是現場畫在顯示卡裡的，回來是空的，人和手牌會暗一截，重畫一張 */
+  canvas.addEventListener("webglcontextrestored", () => { scene.environment.dispose(); scene.environment = X.makeEnv(r); S.dirty = 6; });
 
   const deck = new THREE.Group(); deck.scale.setScalar(U); scene.add(deck); S.deck = deck;
   /* 桌布 */
@@ -925,8 +927,12 @@ export const clock = () => clk;
 export function doze(on){ if(!S) return; S.doze = on; if(!on) S.dirty = 4; }
 export const busy = () => anims.length > 0 || S.tiles.some(t => t.busy);
 export const fps = () => X.FX;
-export function setFx(v){ X.FX.tier = v; X.fxBuild(); S.dirty = 4; }
-export function autoFx(){ X.FX.tier = X.fxTier(); X.fxBuild(); S.dirty = 4; }
+let again = 0;
+/* 玩家自己選的就鎖住，不自動往下掉 */
+export function setFx(v){ X.FX.forced = true; X.FX.tier = v; X.fxBuild(); S.dirty = 4; }
+export function autoFx(){ again = 0; X.FX.tier = X.fxTier(); X.fxBuild(); S.dirty = 4; }
+/* 電腦剛好在忙別的，畫質會自己掉一檔，以前就一整場都不回來。一局打完、桌子被結算蓋著的時候再試一次原本那一檔：現在這一檔畫得很輕鬆才試，試兩次又掉就認了，免得每一局忽高忽低 */
+export function retryFx(){ const F = X.FX; if(F.forced || again >= 2 || !(F.lagMs > 0 && F.lagMs < 26)) return; const t = X.fxTier(); if(t === F.tier || F.tier === "high") return; again++; F.tier = t; X.fxBuild(); S.dirty = 4; }
 /* 對帳：畫面記的「桌上擺成什麼樣」要跟引擎一模一樣。測試每一步都叫它——
    演錯一件事不會有人報錯，只會是某張牌少一張、多一張 */
 export function audit(G){
