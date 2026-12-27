@@ -91,7 +91,7 @@ export function stage(K, {g, names, ch, t0}){
   { const room = S.room.g, up = new THREE.Group(), b = new THREE.Box3(), d = V(); room.updateMatrixWorld(true); const inv = room.matrixWorld.clone().invert(), walls = [];
     room.traverse(m => { if(!m.isMesh) return; if(!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const at = inv.clone().multiply(m.matrixWorld); b.copy(m.geometry.boundingBox).applyMatrix4(at); b.getSize(d); if(d.y > 9 && Math.max(d.x, d.z) > 20 && Math.min(d.x, d.z) < .2) walls.push([m, at, d.y]); });
     for(const [m, at, h] of walls) for(let k = 1; k < 3; k++){ const c = new THREE.Mesh(m.geometry, m.material); at.decompose(c.position, c.quaternion, c.scale); c.position.y += h * k; up.add(c); } room.add(up); K.on(() => up.removeFromParent()); }
-  C.each.add(R.turn = () => { S.deck.rotation.y = -R.a * Q; S.room.g.rotation.y = -R.a * Q; for(const c of chairs){ const f = (c.f ? c.f() : c.a) - R.a, r = 7.55 + c.out + OUT * (c.lv || 0) * (1 - (c.ar || 0)), m = ((f % 4) + 4) % 4; c.g.position.x = Math.sin(f * Q) * r; c.g.position.z = Math.cos(f * Q) * r; c.g.rotation.y = f * Q + Math.PI; c.g.visible = c.show && (R.sky || Math.min(m, 4 - m) > .42); } });
+  C.each.add(R.turn = () => { S.deck.rotation.y = -R.a * Q; S.room.g.rotation.y = -R.a * Q; for(const c of chairs){ const f = (c.f ? c.f() : c.a) - R.a, r = 7.55 + c.out + OUT * (c.lv || 0) * (1 - (c.ar || 0)), m = ((f % 4) + 4) % 4; c.g.position.x = Math.sin(f * Q) * r; c.g.position.z = Math.cos(f * Q) * r; c.g.rotation.y = f * Q + Math.PI; c.g.visible = c.show && (R.sky || (R.landing ? c !== R.landing || R.M[0].show : Math.min(m, 4 - m) > .42)); /* 正在落座：別人的椅子跟著轉過去，只有我那一張等我淡掉才收。一開始轉就照角度收的話，坐在畫面下方那位會懸空坐著 */ } });
 
   /* ---- 人 ---- */
   const v = V();
@@ -183,7 +183,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* ---- 點數：一格一格數到誰，數字走到那裡 ---- */
   const num = K.add(`<div class="gr-c" aria-hidden="true"></div>`);
-  R.count = async (start, n, f, at, o) => { const ms = o.ms, x = []; for(let i = 0; i < n; i++){ const p = (i + 1) / n; x.push(ms * (.35 * p + .65 * Math.pow(p, 2.2))); }      /* 越數越慢。原本那條曲線是反的：越到後面越快，最後停在誰反而最看不清楚 */ let i = -1; num.classList.add("on"); num.classList.toggle("sky", !!R.sky && K.port); const step = i => { const r = (start + i) % 4; num.textContent = i + 1; num.dataset.r = r; f(r, i); sfx.tick({i:Math.min(7, Math.floor(i * 8 / n)), gain:.55, pan:pan(((r - R.a) % 4 + 4) % 4 | 0).pan}); };
+  R.count = async (start, n, f, at, o) => { const ms = o.ms, x = []; for(let i = 0; i < n; i++){ const p = (i + 1) / n; x.push(ms * (.35 * p + .65 * Math.pow(p, 2.2))); }      /* 越數越慢。原本那條曲線是反的：越到後面越快，最後停在誰反而最看不清楚 */ let i = -1; num.classList.add("on"); num.classList.toggle("sky", !!R.sky && K.port); const step = i => { const r = (start + i) % 4; num.textContent = i + 1; num.classList.toggle("two", i > 8); num.dataset.r = r; f(r, i); sfx.tick({i:Math.min(7, Math.floor(i * 8 / n)), gain:.55, pan:pan(((r - R.a) % 4 + 4) % 4 | 0).pan}); };
     const where = () => { const [a, b] = at(num.dataset.r | 0), w = num.offsetWidth / 2 + 8; num.style.transform = `translate(${clamp(a, w, innerWidth - w).toFixed(1)}px,${b.toFixed(1)}px) translate(-50%,-50%)`; }; C.each.add(where); await R.run(ms, (_, k) => { while(i < n - 1 && k * ms >= (i < 0 ? 0 : x[i])) step(++i); }, {keep:1, ease:E.lin}); num.classList.add("hit"); sfx.sum({gain:.7}); await R.wait(o.hold); num.classList.remove("on", "hit"); R.at(160, () => C.each.delete(where)); return (start + n - 1) % 4; };
 
   /* ---- 輪到我：桌上那幾張真的可以按。按鈕透明，跟著牌的位置走，鍵盤也按得到 ----
@@ -200,12 +200,12 @@ export function stage(K, {g, names, ch, t0}){
   };
   /* 按一下加快：輪到我的時候不算 */
   const OWN = "#bar,dialog,.gr-p,.gr-skip,.talk,.ch,.ch-box,.pad,input,textarea,a,button"; const fast = e => { if(R.mine || R.over || performance.now() - R.gotAt < 600 /* 抓牌時手快點了兩下：第二下不算加快，不然後面整段飛過去，自己抓到什麼都沒看到 */ || e.target.closest && e.target.closest(OWN) || e.type === "keydown" && !/^( |Enter)$/.test(e.key)) return; C.k = 3; K.SND.unlock(); };
-  const eat = e => { const own = e.target.closest && e.target.closest(OWN); if(document.querySelector("dialog[open]") || own && !own.matches(".gr-p")) return; if(/^(Arrow|Enter| )/.test(e.key) && !R.over){ fast(e); const b = [...document.querySelectorAll(".gr-p button")], i = b.indexOf(document.activeElement); if(b.length && /^Arrow(Left|Right)$/.test(e.key)){ e.preventDefault(); b[i < 0 ? 0 : (i + (e.key === "ArrowLeft" ? -1 : 1) + b.length) % b.length].focus(); } if(!(e.target.closest && e.target.closest("button,a,input"))) e.preventDefault(); e.stopPropagation(); } };
+  const eat = e => { const own = e.target.closest && e.target.closest(OWN); if(document.querySelector("dialog[open]") || own && !own.closest(".gr-p") /* 焦點在牌上的時候，最近的是那顆按鈕，不是外面那一層 */) return; if(/^(Arrow|Enter| )/.test(e.key) && !R.over){ fast(e); const b = [...document.querySelectorAll(".gr-p button")], i = b.indexOf(document.activeElement); if(b.length && /^Arrow(Left|Right)$/.test(e.key)){ e.preventDefault(); b[i < 0 ? 0 : (i + (e.key === "ArrowLeft" ? -1 : 1) + b.length) % b.length].focus(); } if(!(e.target.closest && e.target.closest("button,a,input"))) e.preventDefault(); e.stopPropagation(); } };
   K.listen(window, "pointerdown", fast, true); K.listen(window, "keydown", eat, true);
 
   /* 新的道具第一次畫要編譯材質，會卡住幾百毫秒。先在幕後畫過兩格，亮起來才開始算時間 */
   R.ready = async () => { let n = 0; for(const g of R.warm) g.visible = true; S.deck.add(S.marker); S.marker.visible = true; /* 骰子和莊家牌要到一半才出場，也先畫過，不然擲出去那一下會頓 */ await new Promise(ok => { const t = K.tick(() => { if(++n === 3) for(const M of R.M) M.plain = false; if(n > 5){ t(); ok(); } }); }); K.live(); for(const g of R.warm) g.visible = false; S.marker.removeFromParent(); C.jobs.clear(); from = null; };
-  R.reveal = () => { R.live = true; table.classList.remove("gr-off"); };
+  const begun = new Promise(ok => { R.reveal = () => { R.live = true; table.classList.remove("gr-off"); ok(); }; });
 
   /* ---- 念給螢幕閱讀器 ---- 一次一句，前一句留夠久才換下一句：四張牌一張接一張翻，直接換字的話只念得到最後一張 */
   const voice = K.add(`<div class="gr-live" role="status" aria-live="polite"></div>`), lines = []; let talking = false;
@@ -214,7 +214,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* ---- 跳過 ---- 按下去直接到「大家坐好、莊家定了」，還沒抓的就替他抓。離開分頁一陣子才回來也走這裡 */
   R.sum = () => "" /* 結果念成一句，由演的人填 */; const skip = K.add(`<button type="button" class="gr-skip">跳過</button>`);
-  R.leap = async () => { if(R.skip || R.over || R.fin) return; R.skip = true; skip.remove(); K.SND.unlock(); document.body.classList.add("gr-cut"); K.on(() => document.body.classList.remove("gr-cut")); await K.wait(reduced ? 0 : 170); if(R.giveup) R.giveup(); for(let i = 0; i < 12; i++) await null; await R.ff(() => R.fin); R.say(R.sum(), true); /* 中間那幾句不必補念，直接念結果 */ R.names(true); await K.wait(40); document.body.classList.remove("gr-cut"); if(!R.over) sfx.puck({}); };
+  R.leap = async () => { if(R.skip || R.over || R.fin) return; R.skip = true; skip.remove(); K.SND.unlock(); document.body.classList.add("gr-cut"); K.on(() => document.body.classList.remove("gr-cut")); await K.wait(reduced ? 0 : 170); await begun; K.live(); /* 手快、機器慢：還沒準備好就按了。等它開演才跳得過去，不然鈕沒了、整段還是要看完 */ if(R.giveup) R.giveup(); for(let i = 0; i < 12; i++) await null; await R.ff(() => R.fin); R.say(R.sum(), true); /* 中間那幾句不必補念，直接念結果 */ R.names(true); await K.wait(40); document.body.classList.remove("gr-cut"); if(!R.over) sfx.puck({}); };
   R.done = () => skip.remove(); skip.onclick = e => { e.stopPropagation(); R.leap().catch(quit); };
   let left = 0; K.listen(document, "visibilitychange", () => { if(document.hidden) left = performance.now(); else if(left && performance.now() - left > 3000) R.leap().catch(quit); });
   /* 莊家牌：跟牌局裡同一塊。先放大落在莊家面前（他的左手邊），一眼看得出是誰的；字朝著我。開局時才滑到牌局裡它平常待的桌角、轉向莊家，
@@ -225,7 +225,7 @@ export function stage(K, {g, names, ch, t0}){
      莊家牌現在放大落在莊家面前，開局時才滑到它平常待的桌角。洗牌、發牌是牌桌自己的事 */
   R.close = () => {
     R.over = true; C.jobs.clear(); C.each.clear(); R.solid(); S.deck.rotation.y = 0; R.give(); im.clearcoat = gloss[0]; im.specularIntensity = gloss[1];
-    if(!reduced){ const con = S.con; con.position.y = -3.3; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); }, {keep:true}); }
+    if(!reduced){ const con = S.con, rack = S.rack, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); }, {keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
     const m = S.marker, p0 = m.position.clone().applyAxisAngle(Y, -R.a * Q), z0 = m.scale.x, b0 = m.rotation.y - R.a * Q; m.position.copy(p0); m.rotation.y = b0;
     if(reduced) return; const off = K.root.hear("deal restore", (_, type) => { off(); if(type === "deal") queueMicrotask(() => { const p1 = m.position.clone(), z1 = m.scale.x, b1 = m.rotation.y, d = b1 - b0 - Math.round((b1 - b0) / Math.PI / 2) * Math.PI * 2, go = k => { m.position.lerpVectors(p0, p1, k); m.scale.setScalar(mix(z0, z1, k)); m.rotation.y = b0 + d * k; }; go(0); K.TB.anim(520, go, {ease:E.io, keep:true}); }); });
   };
@@ -277,7 +277,8 @@ body.grab .now>:not(.gr-t){display:none}
 .gr-p button{position:fixed;z-index:22;border-radius:12px;touch-action:manipulation}.gr-p button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .gr-p i{position:fixed;z-index:21;height:2px;border-radius:2px;background:var(--brass);opacity:.8;pointer-events:none}
 /* 高的視窗（他的 Zen 是 2574×1056）整張桌子跟著變大，名牌和點數還是原來那麼小就找不到 */
-@media (min-height:1000px) and (min-width:1200px){.gr-n{height:40px;padding:0 17px;gap:10px}.gr-n b{font-size:17px}.gr-n.w{height:46px}.gr-n s{width:28px;height:28px}.gr-n.on::before{width:8px;height:8px}.gr-c{font-size:76px}.gr-c.hit{font-size:102px}}
-@media (max-width:760px){.gr-skip{left:16px;bottom:calc(16px + var(--sab))}.gr-n{height:32px;padding:0 12px}.gr-c{font-size:50px}.gr-c.hit{font-size:58px}.gr-c.sky{font-size:36px}.gr-c.sky.hit{font-size:46px}}
-@media (max-height:520px){.gr-n{height:28px;padding:0 11px}.gr-n.w{height:32px}.gr-n s{width:20px;height:20px}.gr-c{font-size:42px}.gr-c.hit{font-size:54px}}
+@media (min-height:1000px) and (min-width:1200px){.gr-skip{height:52px;padding:0 24px;font-size:18px}.gr-n{height:40px;padding:0 17px;gap:10px}.gr-n b{font-size:17px}.gr-n.w{height:46px}.gr-n s{width:28px;height:28px}.gr-n.on::before{width:8px;height:8px}.gr-c{font-size:76px}.gr-c.hit{font-size:102px}}
+/* 直拿湊近看盤的時候，上緣是有花的地毯：暗得深一點，頂列的字才讀得到 */
+@media (max-width:760px){body.grab .table::after{height:100px;background:linear-gradient(rgb(6 5 4/.9) 34%,rgb(6 5 4/.62) 62%,transparent)}.gr-skip{left:16px;bottom:calc(16px + var(--sab))}.gr-n{height:32px;padding:0 12px}.gr-c{font-size:50px}.gr-c.hit{font-size:58px}.gr-c.sky{font-size:36px}.gr-c.sky.hit{font-size:46px}}
+@media (max-height:520px){.gr-n{height:28px;padding:0 11px}.gr-n.w{height:32px}.gr-n s{width:20px;height:20px}.gr-c{font-size:42px}.gr-c.hit{font-size:54px}.gr-c.two{font-size:32px}.gr-c.two.hit{font-size:38px}}
 `;

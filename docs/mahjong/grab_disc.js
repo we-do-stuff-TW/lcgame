@@ -64,9 +64,9 @@ export const play = async (K, o) => {
   /* 直拿的手機：桌子斜著擺（轉八分之一圈），四個人在畫面的四個角，寬度才夠放大；正著擺的話左右兩位一定被切，或是全部縮小 */
   R.a = K.port ? -.5 : 0;
   /* 盤轉到哪：a＝東對著哪個座位（可以是小數）。盤面和凹槽一起轉，字的位置跟著轉、字本身不轉。glow 金色、red 紅色 */
-  const b = {a:0, h:0}, glow = [0, 0, 0, 0], red = [0, 0, 0, 0], LAY = K.port ? 11.5 : 12.2 /* 牌放在離桌心多遠。直拿的寬度緊，靠盤子近一點 */, pop = [0, 0, 0, 0], v = V(), pt = (f, r) => ({x:Math.sin(f * Q) * r, z:Math.cos(f * Q) * r}), Y = V(0, 1, 0), half = a => a - Math.round(a / Math.PI) * Math.PI;
+  const b = {a:0, h:0}, glow = [0, 0, 0, 0], red = [0, 0, 0, 0], put = {k:0} /* 字牌收進盤子裡幾成（最後才用） */, LAY = K.port ? 11.5 : 12.2 /* 牌放在離桌心多遠。直拿的寬度緊，靠盤子近一點 */, pop = [0, 0, 0, 0], v = V(), pt = (f, r) => ({x:Math.sin(f * Q) * r, z:Math.cos(f * Q) * r}), Y = V(0, 1, 0), half = a => a - Math.round(a / Math.PI) * Math.PI;
   R.lay = f => Object.assign(pt(f, LAY), {s:big});      /* 每個人面前放牌的地方 */
-  R.pre.push(() => { G.g.position.y = b.h; G.spin.rotation.y = b.a * Q; for(let w = 0; w < 4; w++){ const q = pt(b.a + w, RM), m = G.word[w], k = Math.max(glow[w], red[w]); m.position.set(q.x, G.H + .45 * k + .5 * pop[w], q.z); m.scale.setScalar(1 + .16 * glow[w] * (1 - red[w]) + .24 * red[w] + .08 * pop[w]); m.rotation.y = R.up(); m.tint(glow[w], red[w]); }
+  R.pre.push(() => { G.g.position.y = b.h; G.spin.rotation.y = b.a * Q; for(let w = 0; w < 4; w++){ const q = pt(b.a + w, RM), m = G.word[w], k = Math.max(glow[w], red[w]); m.position.set(q.x, G.H + .45 * k + .5 * pop[w] - 1.5 * put.k, q.z); m.scale.setScalar(1 + .16 * glow[w] * (1 - red[w]) + .24 * red[w] + .08 * pop[w]); m.rotation.y = R.up(); m.tint(glow[w], red[w]); }
     for(const t of T) if(t.slot !== undefined){ const w = t.sw, f0 = b.a + t.slot + .5; let f = f0, q = pt(f, RM), up = 0; if(w){ const f1 = b.a + w.to + .5, q1 = pt(f1, RM), e = E.io(w.k), dx = q1.x - q.x, dz = q1.z - q.z, L = Math.hypot(dx, dz), o = Math.sin(e * Math.PI) * w.side * 1.25; q = {x:mix(q.x, q1.x, e) + dz / L * o, z:mix(q.z, q1.z, e) - dx / L * o}; up = Math.sin(e * Math.PI) * (L > 10 ? .55 : 1.5); f = f0 + half((f1 - f0) * Q) / Q * e; } t.x = q.x; t.z = q.z; t.h0 = b.h + G.H; t.h = t.h0 + (t.lift || 0) + (t.up || 0) + up; t.ry = f * Q; t.s = TS; } });
   T.forEach((t, w) => Object.assign(t, {slot:w, rx:-Q, on:true, up:0}));
   /* 一開始東南西北照順序擺；轉的時候兩張兩張對調，換完剛好是事先洗好的那一種（P.tiles）。真的在洗，不是蓋著轉一圈就算 */
@@ -144,9 +144,9 @@ export const play = async (K, o) => {
     mark("都坐好"); R.names(true); /* 剛換過位子，臉還認不熟：誰坐在哪個字前面要對得上名字 */ await R.wait(reduced ? 1500 /* 沒看到走路，多給一點時間認 */ : B.match);
 
     /* 七、鏡頭落進我的新位子：房間轉到從那裡看出去的方向，我自己淡掉。四張牌翻回去、收回盤上，金色收掉，「坐哪裡」這件事結束 */
-    mark("落座"); R.title.textContent = "起莊"; const a0 = R.a, a1 = r.me + 4 * Math.round((a0 - r.me) / 4 + (K.port ? 0 : .001)), me = R.M[0]; R.names(false); R.seated(); R.sky = false; R.look(() => R.home(), K.port ? B.land * .62 : B.land);      /* 直拿退得遠，桌子轉到斜的時候會看到房間外面，先靠近 */
+    mark("落座"); R.title.textContent = "起莊"; const a0 = R.a, a1 = r.me + 4 * Math.round((a0 - r.me) / 4 + (K.port ? 0 : .001)), me = R.M[0]; R.names(false); R.seated(); R.landing = R.chairs[r.me]; R.sky = false; R.look(() => R.home(), K.port ? B.land * .62 : B.land);      /* 直拿退得遠，桌子轉到斜的時候會看到房間外面，先靠近 */
     let shut = false; for(const M of R.M) if(M.A && M.p){ const was = {...M.A.base}, f = M.f; M.f = M.at - a1; const to = R.face(M); M.f = f; Object.assign(M.A.base, to); /* 要去的方向一次給足：東在落座途中就開始擲骰，動作結尾會停在那一刻的方向，漸漸改的話臉就卡在半路 */ R.run(B.land * .8, e => { if(M.A.acting) return; const m = {}; for(const n in to) m[n] = mix(was[n] || 0, to[n], e); M.A.set(m); }, {ease:E.io, keep:1}); }
-    const land = R.run(B.land, (_, k) => { const e = E.io(k); R.a = mix(a0, a1, e); R.blend = K.port ? E.io(clamp((k - .15) / .85, 0, 1)) : undefined; lampOn(clamp((k - .55) / .45, 0, 1)); if(k > .30 && !shut){ shut = true; R.run(230, e => { me.fade = 1 - e; }, {ease:E.lin}).then(() => { me.show = false; }); } }, {ease:E.lin}).then(() => { R.a = a1; R.blend = undefined; R.names(true); });
+    const land = R.run(B.land, (_, k) => { const e = E.io(k); R.a = mix(a0, a1, e); R.blend = K.port ? E.io(clamp((k - .15) / .85, 0, 1)) : undefined; lampOn(clamp((k - .55) / .45, 0, 1)); if(k > .30 && !shut){ shut = true; R.run(230, e => { me.fade = 1 - e; }, {ease:E.lin}).then(() => { me.show = false; }); } }, {ease:E.lin}).then(() => { R.a = a1; R.blend = undefined; R.landing = null; R.names(true); });
     T.forEach((t, w) => { K.tile(t.id).wglow = 0; R.mv(t, {rx:Q}, 220, {arc:.9}); if(w) light(w, 0, 260); R.at(reduced ? 0 : 200, () => { const x0 = {...t}; R.run(430, (e, k) => { const f = b.a + w + .5, q = pt(f, RM); t.x = mix(x0.x, q.x, e); t.z = mix(x0.z, q.z, e); t.s = mix(x0.s, TS, e); t.h = G.H * e + Math.sin(k * Math.PI) * 1.6; t.ry = x0.ry + half(f * Q - x0.ry) * e; }, {ease:E.io, delay:reduced ? 0 : w * 45}).then(() => { t.slot = w; t.up = 0; R.snd("place", 0, .6); }); }); });
     /* 骰子收回東的手上。以前是三顆併到正中間停著，看起來像骰子只剩一顆 */ { const f = pt(P.east, 12.4); D.D.forEach((d, i) => { const a = d.position.clone(); R.run(300, (e, k) => { d.position.set(mix(a.x, f.x, e), a.y + Math.sin(k * Math.PI) * 2.2 + .5 * e, mix(a.z, f.z, e)); }, {ease:E.io, delay:reduced ? 0 : i * 35}).then(() => { d.visible = false; }); }); }  await R.wait(B.land * .42); R.lit(r.at[r.east]);
     /* 八、坐在東的人再擲一次，數到誰誰坐莊 */
@@ -159,6 +159,9 @@ export const play = async (K, o) => {
   R.sum = () => { const r = R.R, m = name(r.at[r.first]); return `你抓到${WIND[r.wind[0]]}，${m}坐莊${r.first ? "，你是" + WIND[r.own[0]] + "風" : ""}`; };
   await R.ready(); performance.mark("grab:0"); R.reveal(); await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
   /* 銅盤沉下去，換平常打牌的盤子升上來 */
-  if(!reduced){ R.snd("rise", 0, .8); const d0 = D.g.position.y; await R.run(420, e => { b.h = -3.2 * e; D.g.position.y = d0 - 3.2 * e; }, {ease:E.in2}); }
+  /* 牌、字牌、骰子先收進盤子裡，盤子再整塊沉進桌上的洞，洞合起來。直接往下沉的話，厚的東西會留在桌布上，看起來是盤子先不見 */
+  if(!reduced){ const d0 = D.g.position.y, hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); R.snd("rise", 0, .8);
+    await R.run(230, e => { put.k = e; for(const t of T) t.up = -1.7 * e; D.g.position.y = d0 - 1.3 * e; }, {ease:E.in2}); hole.scale.setScalar(r); hole.visible = true;
+    R.run(250, e => { b.h = -e; D.g.position.y = d0 - 1.3 - e; }, {ease:E.in2}); await R.run(220, e => { hole.scale.setScalar(r * (1 - e) + .001); }, {ease:E.io, delay:180 /* 盤子剛好整個在桌面下 */}); hole.visible = false; }
   for(const t of T){ t.on = false; t.slot = undefined; t.h = -9; R.put(t); } G.g.visible = D.g.visible = false; R.close();
 };

@@ -3,29 +3,23 @@
    頭像還沒載到、素材庫拿不到：這一次不接，照原本的大字。補花也照原本的（一局好幾次，每次都切進來太吵）。
    我剛聽牌也喊一聲，只有我自己看得到；別家聽不聽是他的底細，沒有人會知道 */
 import { glyph, reduced } from "./show_kit.js";
-import { LACQ, rgb, seeded, shake } from "./ink.js";
+import { shake } from "./ink.js";
+import { W, H, brush } from "./brush.js";
 
-const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), css = (c, a) => `rgb(${c.map(x => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(" ")}/${a === undefined ? 1 : a})`;
-/* 一筆漆：上千根筆毛一根一根畫。head＝起筆那頭的圓、收筆那頭每根毛停的地方不一樣，墨不夠的先斷 */
+/* 一筆漆的圖。先在旁邊畫好（brush_worker.js）；還沒好就要用、或那條路不通，當場畫 */
 const cache = {};
 function stroke(word, both){
-  const id = word + both; if(cache[id]) return cache[id];
-  const W = 1600, H = 520, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), R = seeded(word.charCodeAt(0) + (both ? 5 : 0)), [d, l] = LACQ[word].map(rgb), n = 300, big = word === "胡";
-  let load = .5, tone = .5; g.lineCap = "round";
-  for(let i = 0; i < n; i++){
-    const f = i / (n - 1), y0 = 46 + f * (H - 92), e = Math.sin(Math.PI * f); load += (R() - load) * .25; tone += (R() - tone) * .30;
-    /* 收筆：中間的毛走得遠，兩邊先離紙 */
-    const end = both ? W + 60 : W * (.80 + .15 * Math.pow(e, .5)) - R() * R() * 330 - (load < .32 ? 210 * R() : 0), st = both ? -60 : 26 + (1 - Math.pow(e, .42)) * 120 + R() * 26, wob = (R() - .5) * 7;
-    /* 漆面的光：上緣一道亮、中段深、下緣反一點桌子的光 */
-    const lit = .16 + .70 * Math.exp(-Math.pow((f - .16) / .11, 2)) + .20 * Math.exp(-Math.pow((f - .93) / .06, 2)) + .12 * Math.sin(f * 9 + 1) + (tone - .5) * .34, col = mix(d, l, Math.max(0, Math.min(1.15, lit)));
-    const gr = g.createLinearGradient(st, 0, end, 0); gr.addColorStop(0, css(col)); gr.addColorStop(.80, css(col)); gr.addColorStop(1, css(mix(col, l, .35), both ? 1 : .55)); g.strokeStyle = gr; g.lineWidth = 2.1 + R() * 1.6;
-    const path = (a, b) => { g.beginPath(); for(let x = a; x <= b; x += 60){ const k = x / W, y = y0 + Math.sin(k * 3.0 + .4) * 13 * (both ? .5 : 1) + wob * k + (f - .5) * -26 * k; x === a ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); };
-    path(st, end); if(!both && R() < .22) path(end + 16 + R() * 40, end + 40 + R() * 150);
-  }
-  /* 金線：漆器上描的一道 */
-  g.globalCompositeOperation = "source-atop"; for(const [f, w] of [[.052, 5], [.948, 7]]) for(let k = 0; k < 3; k++){ g.beginPath(); const y0 = 46 + f * (H - 92); for(let x = -60; x <= W + 60; x += 60){ const u = x / W, y = y0 + Math.sin(u * 3.0 + .4) * 13 * (both ? .5 : 1) + (f - .5) * -26 * u + (k - 1) * w * .3; x < 0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.strokeStyle = ["#7a4a12", "#e8b852", "#fff0c0"][k]; g.lineWidth = [w, w * .62, w * .2][k]; g.globalAlpha = big ? 1 : .85; g.stroke(); } g.globalAlpha = 1;
-  if(big) for(let i = 0; i < 420; i++){ const x = R() * W, y = H * .5 + (R() - .5) * H * .84, r = .8 + Math.pow(R(), 6) * 7, n = 5 + R() * 3 | 0, a0 = R() * 6.28; g.beginPath(); for(let j = 0; j < n; j++){ const a = a0 + j / n * 6.28, q = r * (.35 + R() * .85); g.lineTo(x + Math.cos(a) * q * 1.5, y + Math.sin(a) * q); } g.closePath(); g.fillStyle = ["#f6d27a", "#d79a3a", "#9c6420"][R() * 3 | 0]; g.globalAlpha = .4 + R() * .55; g.fill(); }
-  return cache[id] = c.toDataURL("image/webp", .92);
+  const id = word + both; if(cache[id]) return cache[id]; const c = document.createElement("canvas"); c.width = W; c.height = H; brush(c.getContext("2d"), word, both); return cache[id] = c.toDataURL("image/webp", .92);
+}
+/* 要用的那幾張先畫好。舊的瀏覽器沒有這種執行緒：照舊在主線一張一張畫，抓位正在演的時候不畫，等輪到我抓、畫面停著，或抓完了再畫 */
+function brew(K, list){
+  const left = list.filter(([word, both]) => !cache[word + both]); if(!left.length) return; let w = null;
+  const slow = () => { if(w){ w.terminate(); w = null; } if(K.dead) return; const go = () => { const g = K.bag.grab; if(g && !g.mine) return K.later(400, go); const x = left.shift(); if(!x) return; stroke(...x); K.later(300, go); }; K.later(1200, go); };
+  try{
+    if(typeof OffscreenCanvas === "undefined") throw 0; w = new Worker(new URL("./brush_worker.js", import.meta.url), {type:"module"}); w.onerror = e => { e.preventDefault(); if(w) slow(); };
+    w.onmessage = ({data:{word, both, pic}}) => { if(!w) return; if(!pic) return slow(); const id = word + both; if(!cache[id]) cache[id] = URL.createObjectURL(pic); const i = left.findIndex(x => x[0] === word && x[1] === both); if(i >= 0) left.splice(i, 1); if(!left.length){ w.terminate(); w = null; } };
+    for(const [word, both] of left) w.postMessage({word, both});
+  }catch(e){ slow(); }
 }
 const CSS = `
 .cut{position:fixed;inset:0;z-index:16;pointer-events:none;overflow:hidden}
@@ -46,8 +40,7 @@ const CSS = `
 .cut .word .fc{fill:#fff6df;stroke:#fff6df}
 `;
 export default K => {
-  /* 漆先刷好放著，一張一張來，不要全擠在開局那一下 */
-  K.css(CSS); [["碰"], ["吃"], ["胡", 1], ["槓"], ["聽"]].forEach(([c, both], i) => K.later(1200 + i * 300, () => stroke(c, !!both || K.port))); let kill = null; K.on(() => kill && kill());
+  K.css(CSS); brew(K, [["碰"], ["吃"], ["胡", 1], ["槓"], ["聽"]].map(([c, both]) => [c, !!both || K.port])); let kill = null; K.on(() => kill && kill());
   K.add(`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="cutGold" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".26" stop-color="#f6cd68"/><stop offset=".5" stop-color="#c98a2a"/><stop offset=".62" stop-color="#ffe39a"/><stop offset="1" stop-color="#b87420"/></linearGradient></defs></svg>`);
   const who = r => K.bag.people && K.bag.people[r] ? K.bag.people[r].g : null;
   const cut = (r, word, big, pic) => {

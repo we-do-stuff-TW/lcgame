@@ -73,8 +73,10 @@ function seat(r){
   const p = seatOf(r); if(!p) return {r, ch:"", name:NAME[r], kind:r ? "ai" : "me", av:"", away:false};
   return {r, ch:p.ch || "", name:p.kind === "ai" && PPL.nameOf(p.ch) || p.name, kind:r === 0 ? "me" : p.kind === "ai" ? "ai" : "human", av:p.av || "", away:ON && p.kind === "human" && !NET.live(p)};
 }
-let seatedAs = "";
+/* 連線剛上桌：座位已經是抓完的樣子，「這一場有抓位」那件事卻晚一點才到。先不露名牌，不然會先看到結果 */
+let seatedAs = "", shy = false;
 function paintSeats(){
+  if(shy && (G || grabbing)){ shy = false; $("seats").hidden = false; }
   const R = ON && NET.room ? [0, 1, 2, 3].map(seatOf) : null, now = [0, 1, 2, 3].map(seat); $("seats").classList.toggle("net", !!R); NAME = ["你", now[1].name, now[2].name, now[3].name];
   seats.forEach((s, r) => {
     const [av, b, em, i] = s.children, p = R && R[r], away = now[r].away, name = R ? now[r].name : NAME[r];
@@ -368,7 +370,8 @@ const dlg = $("dlg");
 function open(title, body){ $("dlgT").textContent = title; const b = $("dlgB"); b.innerHTML = ""; b.append(body); b.scrollTop = 0; if(!dlg.open) dlg.showModal(); dlg.focus({preventScroll:true}); }
 $("dlgX").onclick = () => dlg.close(); dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); });
 function openScore(){
-  if(!M.log.length) return open("計分", el("p", "empty", "還沒有打完的局"));
+  /* 連線時這一場的牌局要到發牌才拿到：抓位那段 M 是空的，或還是上一場的 */
+  if(!M || grabbing || !M.log.length) return open("計分", el("p", "empty", "還沒有打完的局"));
   const t = el("table", "log pts"); t.innerHTML = `<thead><tr><th scope="col">局</th>${NAME.map(n => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead><tbody>${M.log.map(l => `<tr><td>${WIND[l.round]}風${WIND[(l.dealer - M.first + 4) % 4]}${l.streak ? " 連" + l.streak : ""}</td>${l.delta.map(d => `<td class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}">${d ? sign(d) : "0"}</td>`).join("")}</tr>`).join("")}</tbody><tfoot><tr><td>合計</td>${M.scores.map(s => `<td>${sign(s) || 0}</td>`).join("")}</tr></tfoot>`;
   open("計分", t);
 }
@@ -409,7 +412,8 @@ function menu(){
   if(!has) p.append(choice("", "rounds", [[1, "一圈"], [2, "兩圈"], [4, "一將"]]), choice("", "stake", [["50/20", "底 50 台 20"], ["100/20", "底 100 台 20"], ["300/100", "底 300 台 100"]]));
   p.querySelectorAll(".row > span").forEach(x => x.remove()); p.querySelectorAll(".opts").forEach((x, i) => x.setAttribute("aria-label", ["打多久", "底台"][i]));
   $("go").textContent = has ? "回到牌桌" : "坐下"; $("resume").hidden = !has; SHOW.enter("start"); SHOW.emit("menu", {has:saved});
-  const leave = fn => { SND.unlock(); s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); $("bar").hidden = false; $("seats").hidden = false; fn(); };
+  /* 桌邊的房間蓋著這一頁（show_start.js 把它藏起來）的話，走的時候直接收掉。照樣淡出的話，房間一拆它就露出來，像跳錯頁 */
+  const leave = fn => { SND.unlock(); if(getComputedStyle(s).visibility === "hidden") s.hidden = true; else{ s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); } $("bar").hidden = false; $("seats").hidden = false; fn(); };
   $("go").onclick = () => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } SHOW.enter("table"); if(has) return resume(old); TB.arrive(); begin(); });
   $("resume").onclick = () => {
     const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
@@ -423,14 +427,14 @@ let at = "", dealing = false, saved = false, CHAT = null;
 const clearBar = () => { $("nowHand").textContent = $("nowLeft").textContent = ""; $("nowStreak").hidden = true; };
 let hop = 0;   /* 換頁的號碼：等牌桌載入的那次換頁，等到時人已經去了別頁就作廢 */
 function clear(){
-  run++; hop++; SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = null; grabbing = null; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
+  run++; hop++; SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
 function toLobby(msg, code){ clear(); at = "lobby"; ON = false; G = null; try{ sessionStorage.removeItem("mj.solo"); }catch(e){ /* 無痕模式 */ } L.openLobby(msg, code); TB.doze(true); CHAT.paint(); }
 function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.doze(true); CHAT.paint(); SHOW.enter("room"); }
 /* 牌桌還在搬進來（剛開網頁）就按了：等它好。
    鏡頭推近只給從頭發牌的那一桌：回到打到一半的桌子可能馬上就輪到你，牌還在滑，看準了點下去會點到隔壁那張 */
 let up = false, onUp; const booted = new Promise(r => { onUp = r; });
-function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; $("seats").hidden = false; G = null; clearBar(); paintSeats(); SHOW.enter("table"); if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }
+function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; shy = !!live; $("seats").hidden = shy; G = null; clearBar(); paintSeats(); SHOW.enter("table"); if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }
 function toSolo(){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toSolo(); }); } clear(); ON = false; G = null; L.close(); TB.doze(false); menu(); CHAT.paint(); }
 const entered = d => { if(d.room.phase === "lobby") toRoom(); else toTable(false); };
 const login = next => { location.href = "../login.html?next=" + encodeURIComponent(location.pathname + (next || "")); };

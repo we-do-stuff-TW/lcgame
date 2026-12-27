@@ -469,14 +469,14 @@ export async function newHand(G, o){
   const first = !D || bare();
   /* 收牌：中央升起、桌上的牌往洞裡推 */
   const calm = REDUCED && !o.instant, cv = S.canvas;
-  if(calm){ cv.style.transition = "opacity .16s"; cv.style.opacity = 0; await wait(170); undim(); }
+  const fade = calm && !first; if(fade){ cv.style.transition = "opacity .16s"; cv.style.opacity = 0; await wait(170); undim(); }      /* 桌上本來就是空的（剛抓完位）沒有東西要收：直接擺上牌牆，不要暗掉再亮回來 */
   if(!first && !o.instant && !calm) await sweep(); else for(const t of S.tiles) t.put({p:V(0, -5, 0), q:qOf(Q, 0, 0), s:1});
   const sum = G.dice[0] + G.dice[1] + G.dice[2];
   /* 開門：從莊家起逆時針數骰子點數到哪一家，就從那一家的右端跳過同樣墩數 */
   const door = (G.dealer + sum - 1) % 4, wallNo = (4 - door) % 4;
   D = {wall:G.wall.slice(), start:(wallNo * 18 + sum) % 72, head:0, tail:144, hand:[[], [], [], []], drawn:[null, null, null, null], melds:[[], [], [], []], flowers:[[], [], [], []], river:[[], [], [], []], last:null, dealer:G.dealer, open:[], won:null};
   setWinds(G.dealer); placeMarker(G.dealer, first || o.instant || calm); turnLight(-1);
-  if(o.instant || calm){ D.wall.forEach((id, i) => T(id).put(wallPose(i))); if(!calm) return; wake(); await wait(60); cv.style.opacity = 1; await wait(170); await roll(G.dice); note("dealt", G); return; }
+  if(o.instant || calm){ D.wall.forEach((id, i) => T(id).put(wallPose(i))); if(!calm) return; wake(); if(fade){ await wait(60); cv.style.opacity = 1; await wait(170); } await roll(G.dice); note("dealt", G); return; }
   /* 牌牆從桌面升上來，四邊錯開一點 */
   S.slots.forEach((m, r) => { m.visible = true; anim(90, k => { m.scale.y = Math.max(.001, k); }, {delay:r * 40}); });
   D.wall.forEach((id, i) => { const g = wallPose(i), a = {p:g.p.clone(), q:g.q, s:1}; a.p.y -= 2 * TD + .06; const t = T(id), r = (4 - ((((i >> 1) + D.start) % 72) / 18 | 0)) % 4; t.put(a); t.go(g, {delay:60 + r * 40, dur:680, ease:E.out}); });
