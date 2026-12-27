@@ -20,11 +20,16 @@
 .talk .ch-l.new,.talk .ch-l.new b,.talk .ch-l.new span{color:var(--ink)}
 /* 名字最多佔不到一半：room11 的名字不縮（它那條有整個螢幕寬），橫拿時十個字的名字會把話擠到剩半個字 */
 .talk .ch-l b,.ch.mini .ch-l b{max-width:46%;overflow:hidden;text-overflow:ellipsis}
+/* 只剩一百點上下寬的時候（小手機）名字不放：名字跟話各剩兩三個字，等於都沒講。是誰講的點開看得到 */
+.talk .lines{container-type:inline-size}@container (max-width:130px){.talk .ch-l b{display:none}}
 .talk button{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:99px;background:var(--smoke);transition:background-color .18s,scale .18s var(--e-out)}
 .talk button:active,.pad .ch-x:active{scale:.96;transition-duration:.07s}
 .talk svg{width:20px;height:20px}
 .talk .ch-n{top:-4px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;line-height:20px}
 @media (hover:hover){.talk button:hover{background:oklch(.27 .01 90/.86)}}
+
+/* 電腦：鈕站在返回鈕正下方，話往右邊長。原本話在左、鈕在右，還沒人講話時鈕就孤零零浮在離標題兩百多點的地方 */
+@media (min-width:761px) and (min-height:521px) and (min-aspect-ratio:51/50){.talk{left:calc(12px + var(--sal));width:260px;flex-direction:row-reverse}}
 
 /* ---- 點開的那一塊：紀錄＋打字框 ---- */
 .ch-foot{position:fixed;bottom:0;width:0;height:0;visibility:hidden}
@@ -94,9 +99,9 @@ body:has(.res:not([hidden])) .talk{justify-content:flex-start}
 }
 /* 直拿、但沒有全螢幕那麼長（瀏覽器有網址列）：左上角剛好是三家的名牌，字幕搬到右下角、自己名牌的右邊。
    看長寬比不看高度；橫拿的小手機寬度也不到 760，要排除，不然整條壓在手牌上。寬度照名牌最寬（三分之一）算；
-   第二版自己的名牌排在計台牌右邊，會更靠右，show_tai.js 量好寫在 --ta-r。--chat＝聊天鈕占掉右下角多寬，計台牌那一排不准伸進來 */
+   第二版自己的名牌排在計台牌右邊，會更靠右，show_tai.js 量好寫在 --ta-r。--chat＝聊天鈕占掉右下角多寬，計台牌那一排不准伸進來；--corner 是同一個數，給連莊的旗子看（lian_stand.js） */
 @media (max-width:760px) and (min-height:521px) and (min-aspect-ratio:12/25) and (max-aspect-ratio:1/1){
-  .talk{top:auto;bottom:14px;left:auto;right:calc(14px + var(--sar));width:calc(100vw - var(--ta-r,33.4vw) - 24px - var(--sar))}
+  .talk{--corner:66px;top:auto;bottom:14px;left:auto;right:calc(14px + var(--sar));width:calc(100vw - var(--ta-r,33.4vw) - 24px - var(--sar))}
   body:has(.talk:not([hidden])){--chat:calc(66px + var(--sar))}
   body:has(#wait:not([hidden]),.ta.open:not(.off)) .talk .lines{display:none}
   /* 在選吃碰胡：那幾個毛筆字就站在這裡（show_act.js），「過」剛好在聊天鈕上面，選完再出來 */

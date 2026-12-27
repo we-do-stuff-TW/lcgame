@@ -30,7 +30,7 @@ body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){p
 .ta-c u:nth-of-type(1){left:calc(var(--h)*-.028)}.ta-c u:nth-of-type(2){right:calc(var(--h)*-.028)}
 /* 底座：跟牌尺同一塊胡桃木 */
 .ta-b{display:flex;align-items:center;justify-content:center;gap:8px;min-width:calc(var(--h)*1.52);height:30px;margin-top:3px;padding:0 12px;border-radius:7px;background:linear-gradient(#6b4526,#3d2413 62%,#2b190c);box-shadow:inset 0 1px 0 rgb(255 214 160/.32),0 8px 18px rgb(0 0 0/.42);white-space:nowrap}
-.ta-b b{font-weight:600;font-size:14px}.ta-b i{font:500 13px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.ta-b b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:14px}.ta-b i{flex:none;font:500 13px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
 .ta-b.on b{color:var(--brass)}.ta-b.on::before{content:"";width:6px;height:6px;border-radius:9px;background:var(--brass)}
 .ta-p{width:max-content;white-space:nowrap;padding:12px 18px 13px;border-radius:16px;background:rgb(20 17 13/.93);box-shadow:0 14px 34px rgb(0 0 0/.42);transform-origin:0 100%;animation:ta-in .22s var(--e-out) both}
 @keyframes ta-in{from{opacity:0;transform:translateX(-10px) scale(.97)}}
@@ -47,8 +47,10 @@ body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){p
 /* 桌邊沒有人、十六張鋪到最左邊：左邊擠不下，橫躺到手牌下面那一條 */
 .ta.thin .ta-l{display:flex;align-items:center;gap:8px}.ta.thin .ta-b{min-width:0;margin:0}
 .ta[data-m=land]{left:calc(8px + var(--sal))}
-.ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52)}
+.ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52);padding:0 8px}
 .ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
+/* 小手機橫拿：左家就坐在這塊旁邊，聽兩張的時候原本的大小會蓋掉他半張臉 */
+@media (max-height:520px) and (max-width:760px){.ta.up .ta-p{padding:6px 10px 7px}.ta.up .ta-w{gap:4px 8px}.ta.up .ta-w .t{--w:21px!important}.ta.up .ta-w span:not(.t){font-size:12px;line-height:14px}.ta.up .ta-w b{font-size:19px}.ta.up .ta-w b.r{font-size:14px}}
 .ta.up.flip .ta-p{left:auto;right:0;transform-origin:100% 100%}
 /* 右邊讓給誰：--chat＝連線時右下角的聊天鈕（chat.css），--flag＝我自己連莊的旗子 */
 .ta[data-m=ph]{left:12px;right:max(12px,var(--chat,0px),var(--flag,0px));gap:12px;align-items:center}
@@ -89,12 +91,13 @@ function look(K){
 /* 有變就叫 f({N, W, gain})：N＝現在有的、W＝聽的牌（沒聽是 null；選著一張時＝打掉它之後）、gain＝這次多出來的那幾項。
    碰出去、補花的牌要等它落到桌上才加（hold）。回傳的那支＝有動靜了，看一陣子 */
 function track(K, f){
-  let key = "", last = null, hold = 0, size = -1, until = 0, off = null;
+  let key = "", last = null, hold = 0, size = -1, until = 0, off = null, on = null;
   const step = (s, t) => {
     if(t > until && !hold){ off(); off = null; return false; } if(t < hold) return false;
-    const L = look(K); if(!L){ if(key !== "x"){ key = "x"; last = null; size = -1; hold = 0; f(null); } return false; } if(L.key === key) return false;
+    /* 同一局（每次發牌、重擺，牌桌都換一份新的 D）張數一時對不上（補花：花出去了、補的牌還沒來）：照上一次的留著。收掉的話計台牌會不見又冒出來，閃一下 */
+    const L = look(K); if(!L){ if(last && K.D && K.D === on && K.G && K.G.phase !== "over") return false; if(key !== "x"){ key = "x"; last = null; size = -1; hold = 0; f(null); } return false; } if(L.key === key) return false;
     const N = now(L.G, 0), was = last; if(was && L.size > size && size >= 0 && N.sum > was.sum && !hold){ hold = t + 440; return false; }
-    hold = 0; key = L.key; size = L.size; const v = n => { const x = was && was.list.find(y => y.n === n); return x ? x.v : 0; };
+    hold = 0; on = K.D; key = L.key; size = L.size; const v = n => { const x = was && was.list.find(y => y.n === n); return x ? x.v : 0; };
     last = N; f({N, W:!K.MJ.pref.hint ? null : L.pick === null ? N.ting : now(L.G, 0, {drop:L.pick}).ting, gain:was ? N.list.filter(x => x.v > v(x.n)) : []}); return false;
   };
   return () => { until = performance.now() + 2600; if(!off) off = K.tick(step); };
