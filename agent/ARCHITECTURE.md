@@ -33,7 +33,13 @@
 
 | 模組 / 目錄 | 責任 | 關鍵型別 / 進入點 |
 |---|---|---|
-| | | |
+| `docs/mahjong/engine.js`、`veil.js`、`cast.js` | 麻將的規則、每個座位看得到什麼、角色代號。純函式；伺服器那份由 `scripts/mahjong_sync.py` 複製 | `startHand`／`act`／`think`；`cloakGame`／`fill`；`CAST` |
+| `docs/mahjong/game.js` | 麻將的流程與介面：一個人打、連線共用。換頁只有 `toLobby`／`toRoom`／`toTable`／`toSolo` 四支 | `window.MJ` |
+| `docs/mahjong/table.js`、`online.js`、`net.js` | 立體牌桌；照伺服器說的一件一件演；請求與推播 | `play(ev)`／`restore(G)`；`createOnline`；`createNet` |
+| `docs/mahjong/show.js`、`show_kit.js`、`show_*.js` | 牌桌上的演出，一題一個檔。加東西、聽事件、蓋掉某一塊都經過工具箱 K，離開那一頁由它整個拆掉 | `SHOWS`；`K.hear`／`K.over`／`K.gate` |
+| `docs/mahjong/actor*.js`、`people.js`、`people_store.js` | 桌邊立體的人；誰坐哪張椅子與鏡頭；名字、頭像、模型去哪拿 | `actor(id)`；`table(K)`；`BASE` |
+| `docs/mahjong/lobby.js`、`room_*.js` | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
+| `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
 ## 架構不變量(⚠️ 動手前先看)
 
@@ -52,10 +58,22 @@
 - 聊天（plan 0008）**不走** `api()` 那條隊伍、**不碰** `rooms`：網頁是 `chatCall()` 自己一條路、即時是自己一條頻道 `chat-<房號>`；
   函式的 `say`／`chat` 只叫 `chat_say`／`chat_since`（migration 0009），rev 不動。一句話卡住不准拖出牌（`chat_test` 十段、`server_test` 十二段）。
 
+- 麻將的演出（`show_*.js`）**不參與**牌局：拿不到檔、丟例外、演太久（結算前最多等 6 秒），`show_kit.js` 只拆那一題，牌局照打。
+  網址加 `?show=0` 全部不掛，`?show=sit,act` 只掛那幾題。
+- 朋友的名字、頭像、立體模型**不在** repo，也**不准**進 repo（公開的）。程式只認 `p01`～`p18`；素材在 Supabase Storage 的公開桶
+  `mj-people/v1/`，執行時才拿，拿不到就退回原本的名牌、頭像與房間頁。
+- 打牌中別人的手牌、牌牆、暗槓**不會**送到網頁（`veil.js` 的 `cloakGame`／`cloakEvent`，寫成 -1）；打完了四家才一起攤開。
+  網頁上別家的牌是假編號，翻開那一刻 `table.js` 換成真的，並發 `swap` 事件：把編號記在手上的演出要跟著換。
+- 麻將選角色、推薦牌開關**沒有**自己的資料表欄位：都在 `mj_rooms` 的 jsonb（`seats[].ch`、`cfg.tips`）。
+- 麻將的 `stage11.js`、`room11.css` **不是**手寫的：由 `scripts/mahjong_pull.py` 從 11 抄來。
+
 ## 去哪改 X
 
 | 想改什麼 | 去哪改 |
 |---|---|
-| | |
+| 麻將：關掉某一種演出 | `docs/mahjong/show.js` 拿掉那一行 |
+| 麻將：連莊的旗換一款 | `docs/mahjong/show_lian.js` 的 `WAY` |
+| 麻將：人物素材的網址（換一批） | `docs/mahjong/people_store.js` 的 `BASE` |
+| 麻將：台數、規則 | `docs/mahjong/engine.js`（改完跑 `scripts/mahjong_sync.py`，函式要重新部署） |
 
 <!-- 每次 Claude 問過一次「這要改哪」之後,把答案沉澱成一列。 -->

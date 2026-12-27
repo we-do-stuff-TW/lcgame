@@ -56,10 +56,12 @@ docs/index.html                選遊戲（最上層；兩個遊戲大廳底列�
 docs/login.html                登入頁（Google），兩個遊戲共用
 docs/11-up-and-down/index.html 11 的前端（單檔，無建置流程）
 docs/mahjong/                  台灣麻將：engine.js 規則、veil.js 遮牌（每個座位只看得到自己的）、net.js 連線、online.js 照伺服器演、
-                               table.js 牌桌、game.js 流程與介面、lobby.js 大廳與房間、chat.js 聊天；stage11.js／room11.css 由腳本從 index.html 抄
+                               table.js 牌桌、game.js 流程與介面、lobby.js 大廳與房間、chat.js 聊天；stage11.js／room11.css 由腳本從 index.html 抄。
+                               show.js 演出的清單，一題一個 show_<題>.js（人、喊牌、吃碰胡的字、推薦、台數、連莊、結算四家、桌邊的房間），
+                               工具箱與事件表在 show_kit.js 檔頭；人物只有編號（cast.js），名字、頭像、模型由 people_store.js 執行時去素材庫拿
 docs/11-up-and-down/cards/     J／Q／K 十二張人像（CC0 英式宮廷牌，已裁切重新配色；來源見裡面的 README）
 supabase/functions/game/       牌局伺服器：發牌、驗證出牌、規則、AI
-supabase/functions/mahjong/    麻將伺服器（engine.js／veil.js 由 scripts/mahjong_sync.py 從 docs/mahjong/ 複製，部署前跑一次）
+supabase/functions/mahjong/    麻將伺服器（engine.js／veil.js／cast.js 由 scripts/mahjong_sync.py 從 docs/mahjong/ 複製，部署前跑一次）
 supabase/migrations/           資料表與 RLS
 scripts/                       測試與一次性的設定指令（見下面〈測試〉）
 ```
@@ -89,7 +91,16 @@ python3              scripts/mahjong_pull.py --check    # 書房、大廳與房�
 deno run -A          scripts/mahjong_server_test.ts     # 真的伺服器程式＋真的 Postgres（ONLY=3,5 只跑那幾段，可以九段同時開）
 deno run -A          scripts/mahjong_play.ts match      # 真瀏覽器：一個人打（另有 resume／panels／reduced）
 deno run -A          scripts/mahjong_stress.ts          # 壓力測試：很多張四人桌、各種斷線與掉封包，輪到你一定出得了牌
-deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從開桌打到打完，中間重新整理、斷網、離開
+deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從開桌打到打完；FAULTS=1 中間重新整理、斷網、離開
+node                 scripts/mahjong_advice_test.mjs    # 推薦打哪張：只用自己看得到的牌算、每次多久
+node                 scripts/mahjong_tai_test.mjs       # 計台牌的「現在確定幾台」跟引擎最後算的對得上
+deno run -A          scripts/mahjong_show.ts            # 演出的接頭：掛得上、拆得乾淨、一題壞了牌局照打
+deno run -A          scripts/mahjong_cues.ts            # 桌上的毛筆字、推薦牌、計台牌：按得到、沒蓋到手牌（有沒有給 MJ_PEOPLE 是兩種鏡頭，都要跑）
+MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_people.ts # 桌邊的人：坐對人、沒有牌留在半空、載不到照樣打（ONLY=fps 量流暢度）
+MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_room.ts   # 桌邊的房間：選角色、聊天、規則、換掉電腦、退回原本那一頁
+
+人物素材不在這個 repo（公開的）。有素材夾（cast.json、pNN.glb、pNN.webp、pNN_f.webp、pNN_c.webp）的話用 MJ_PEOPLE 指過去；
+mahjong_net_play、mahjong_show、mahjong_cues 不給也能跑，測到的是「素材拿不到」的樣子。
 ```
 
 前兩支**不改也不需要任何產品程式配合**：它們照區段標記把「純計算」那一段從

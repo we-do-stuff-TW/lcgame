@@ -26,21 +26,21 @@ const inside = (K, l, pw, H, reach) => { const out = w => { const L = l.n * w * 
 export function footing(K, who, m, reach = 1){
   const port = K.port, legs = [];
   if(who){ const C = place(K, who, m); legs.push(who === 2 ? {at:C.at, sg:C.sg, yaw:C.yaw, n:port ? 6 : 8, pairs:[2, 6, port ? 6 : 8]} : {at:C.at, sg:C.sg, yaw:C.yaw, n:6}); return {legs, pw:port || who === 2 ? C.pw : inside(K, legs[0], C.pw, C.H, reach), H:C.H, ppu:port ? 170 : 120}; }
-  /* 站在鏡頭前面、正對著看的擺法：畫面上 (x, y) 那一點當原點，一點是 un 個單位 */
-  const c = K.S.camera, W = K.S.boxW, H = K.S.boxH, dist = 12, un = 2 * dist * Math.tan(c.fov * Math.PI / 360) / H, front = (x, y) => { const d = V(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(c).sub(c.position).normalize(); return {p:c.position.clone().addScaledVector(d, dist / d.dot(V(0, 0, -1).applyQuaternion(c.quaternion))), q:c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.20, 0, 0)))}; };
+  /* 站在鏡頭前面、正對著看的擺法：畫面上 (x, y) 那一點當原點，一點是 per 個單位 */
+  const c = K.S.camera, W = K.S.boxW, H = K.S.boxH, dist = 12, per = 2 * dist * Math.tan(c.fov * Math.PI / 360) / H, front = (x, y) => { const d = V(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(c).sub(c.position).normalize(); return {p:c.position.clone().addScaledVector(d, dist / d.dot(V(0, 0, -1).applyQuaternion(c.quaternion))), q:c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.20, 0, 0)))}; };
   /* 自己連莊看不到背後：立在右手邊。左邊是計台牌和聽牌表的位置（show_tai.js），不去擠 */
   if(!port){
     const z = 3.3, H1 = topAt(K, -6.9, z, H * .668) - FLOOR; legs.push({at:[6.22, z], sg:1, yaw:-.16, n:4, pairs:[2, 4, 4]}); if(inside(K, legs[0], .62, H1, 1) === .62) return {legs, pw:.62, H:H1, ppu:120};
     /* 畫面不夠寬，外面那兩扇會被畫面邊緣切掉。往裡站又會被桌子擋住字：改成立在桌角前面、正對著看，左右各佔桌沿到畫面邊那一塊，不碰到第一張手牌。那一塊太窄就只立題字的兩扇 */
     const step = (K.TB.handTop(1).x - K.TB.handTop(0).x) / 4, x = Math.min((V(-5.6, 0, z).project(c).x + 1) / 2 * W, K.TB.handFoot().x - step * .5 - 14), both = x - 12 > 110, w = both ? (x - 12) / 4 : clamp((x - 12) / 2, 26, 45), y1 = H * .868, ph = H * .215, X = W / 2 - 12 - w * (both ? 4 : 2) * Math.cos(OPEN); legs.length = 0;
-    legs.push({at:[X * un, 0], sg:1, yaw:0, base:0, n:both ? 4 : 2, pairs:both ? [2, 4, 4] : [2, 2, 2]});
-    return {legs, pw:w * un, H:ph * un / Math.cos(.2), ppu:120, pose:front(W / 2, y1)};
+    legs.push({at:[X * per, 0], sg:1, yaw:0, base:0, n:both ? 4 : 2, pairs:both ? [2, 4, 4] : [2, 2, 2]});
+    return {legs, pw:w * per, H:ph * per / Math.cos(.2), ppu:120, pose:front(W / 2, y1)};
   }
   /* 直拿時兩旁沒有位置：題字的那一幅立在手牌下面那一條的最右邊，正對著看；它左邊是計台牌和聽牌表。
      最矮的手機那一條只剩一二十點，高度算出來是負的，畫到一半就斷掉：站在手牌右邊的地毯上 */
-  const y0 = K.TB.handBottom().y + 16, room = H - 10 - y0, tight = room < 60, ph = tight ? 104 : Math.min(room, 116), px = tight ? clamp((K.TB.rackLeft().x - 18) / 2, 20, 32) : Math.min(41, (W - 96) / 6), pw = px * un;
+  const y0 = K.TB.handBottom().y + 16, room = H - 10 - y0, tight = room < 60, ph = tight ? 104 : Math.min(room, 116), px = tight ? clamp((K.TB.rackLeft().x - 18) / 2, 20, 32) : Math.min(41, (W - 96) / 6), pw = px * per;
   legs.push({at:[0, 0], sg:-1, yaw:0, n:2, base:0});
-  return {legs, pw, tight, px, H:ph * un / Math.cos(.2), ppu:ph * un > 2.6 ? 150 : 220, pose:front(W - (tight ? 10 : 20), tight ? H - 10 : y0 + ph)};
+  return {legs, pw, tight, px, H:ph * per / Math.cos(.2), ppu:ph * per > 2.6 ? 150 : 220, pose:front(W - (tight ? 10 : 20), tight ? H - 10 : y0 + ph)};
 }
 export const need = (l, n) => l.pairs ? l.pairs[clamp(n, 1, 3) - 1] : Math.min(l.n, n * 2);
 
