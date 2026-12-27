@@ -44,7 +44,7 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta-w+ul{margin-top:11px;padding-top:9px;border-top:1px solid var(--hair)}
 .ta[data-m=land]{left:calc(8px + var(--sal))}
 .ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52)}
-.ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px}
+.ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
 .ta.up.flip .ta-p{left:auto;right:0;transform-origin:100% 100%}
 .ta[data-m=ph]{left:12px;right:12px;gap:12px;align-items:center}
 .ta[data-m=ph] .ta-l{display:flex;gap:12px;align-items:center}
@@ -57,9 +57,9 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta[data-m=ph] .ta-w>.h{display:none}.ta[data-m=ph] .ta-w div{display:grid;grid-template-columns:auto auto auto;grid-template-rows:repeat(3,18px);gap:0 7px;align-items:center;justify-items:start}
 .ta[data-m=ph] .ta-w .t{grid-row:1/4;--w:40px!important}.ta[data-m=ph] .ta-w b{font-size:20px}.ta[data-m=ph] .ta-w b.r{font-size:15px}
 .ta-w s{display:none}.ta[data-m=ph] .ta-w s{display:block;text-decoration:none;font-size:13px;line-height:18px;color:var(--ink-2)}.ta[data-m=ph] .ta-p:has(.ta-w){padding-block:6px}
-.ta[data-m=ph] .ta-p{overflow-x:auto;scrollbar-width:none}.ta[data-m=ph] .ta-p::-webkit-scrollbar{display:none}
+.ta[data-m=ph] .ta-p{overflow:auto;scrollbar-width:none}.ta[data-m=ph] .ta-p::-webkit-scrollbar{display:none}
 /* 在選吃碰胡：那一排字要用計台牌右邊的空地 */
-body:has(.ak) .ta[data-m=ph] .ta-p{visibility:hidden}
+body:has(.ak) .ta[data-m=ph] .ta-p{display:none}
 /* 手牌下面只剩一條縫的矮手機：整排壓成一條 */
 .ta.slim{left:8px;right:8px;gap:8px}.ta.slim .ta-l{gap:10px}.ta.slim .ta-b{display:flex;align-items:baseline;gap:6px}
 .ta.slim .ta-p{height:var(--h);flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:0 9px;border-radius:9px}.ta.slim .ta-p:has(.ta-w){padding-block:0}
@@ -98,7 +98,7 @@ const leaf = n => `<span class="${n > 9 ? "n2" : ""}"><b>${n}</b><em>台</em></s
 export default K => {
   K.css(CSS);
   const box = K.add(`<div class="ta off"><div class="ta-l"><button class="ta-c" aria-expanded="false"><i class="u"></i><i class="d"></i><u></u><u></u></button><div class="ta-b"><b>你</b><i>0</i></div></div><div class="ta-p" hidden></div></div>`), card = box.querySelector(".ta-c"), [U, D] = card.querySelectorAll("i"), pan = box.querySelector(".ta-p"), base = box.querySelector(".ta-b"), me = document.querySelector(".seat");
-  let n = null, open = false, S = null, seen = "";
+  let n = null, open = false, S = null, seen = "", room = 999;
   const set = v => { U.innerHTML = D.innerHTML = leaf(v); };
   /* 翻一片：舊的上半片往下掉，掉過軸就是新的下半片 */
   function flip(v){
@@ -109,8 +109,9 @@ export default K => {
   }
   const row = x => `<li><span>${x.n}</span><b>${x.p || ""}${x.v}</b></li>`;
   function paint(){
-    if(!S) return; const W = S.W && S.W.length ? S.W : null; let w = W ? `<div class="ta-w"><span class="h">聽</span><span class="h">剩</span><span class="h">放槍</span><span class="h">自摸</span>${W.map(t => `<div class="${t.left ? "" : "no"}">${tile(t.k, 31)}<s>剩</s><b class="r">${t.left}</b><s>放槍</s><b>${t.ron.tai}</b><s>自摸</s><b>${t.zimo.tai}</b></div>`).join("")}</div>` : "";
-    if(open && W && box.dataset.m === "mac") w = "";      /* 電腦上這塊只能往上長：聽牌表和明細疊在一起會頂到左家身上，點開時只換成明細 */
+    if(!S) return; const W = S.W && S.W.length ? S.W : null; const up = box.dataset.m !== "ph", two = up && W && W.length > (box.dataset.m === "land" ? 4 : 7), head = `<span class="h">聽</span><span class="h">剩</span><span class="h">放槍</span><span class="h">自摸</span>`;      /* 聽很多張：排成兩欄，不然會頂到最上面那一列 */
+    let w = W ? `<div class="ta-w${two ? " two" : ""}">${two ? head + head : head}${W.map(t => `<div class="${t.left ? "" : "no"}">${tile(t.k, 31)}<s>剩</s><b class="r">${t.left}</b><s>放槍</s><b>${t.ron.tai}</b><s>自摸</s><b>${t.zimo.tai}</b></div>`).join("")}</div>` : "";
+    if(open && W && (up || room < 124)) w = "";      /* 電腦和橫拿這塊只能往上長：聽牌表和明細疊在一起會頂到左家身上、蓋住返回；矮手機會蓋到手牌。點開時只換成明細 */
     const d = open ? `<ul>${S.N.list.map(row).join("")}</ul>${S.N.more.length ? `<ul class="m">${S.N.more.map(x => row({n:x.n, v:x.v, p:"+"})).join("")}</ul>` : ""}` : "", html = w + d;
     if(html === seen) return; const was = seen; seen = html; pan.innerHTML = html; pan.hidden = !html; box.classList.toggle("open", !!html); if(html && was) pan.style.animation = "none"; else pan.style.animation = "";
     fit(); card.setAttribute("aria-expanded", open); card.setAttribute("aria-label", `現在 ${S.N.sum} 台`);
@@ -123,7 +124,9 @@ export default K => {
     const slot = (T.handTop(1).x - T.handTop(0).x) / 4, edge = T.handFoot().x - slot / 2, h = Math.max(66, Math.min(104, (edge - 30) / 1.52)), w = h * 1.52, x = Math.max(14, (T.rackLeft().x - w) * .26);
     box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = "calc(14px + var(--sab))"; box.classList.add("up"); fit();
   }
-  function fit(){ if(pan.hidden || box.dataset.m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8); }
+  function fit(){
+    if(pan.hidden) return; const m = box.dataset.m; pan.style.maxHeight = m === "ph" ? Math.max(28, room - 6) + "px" : Math.max(80, card.getBoundingClientRect().top - 8 - 52) + "px";      /* 再長也不准蓋到最上面那一列、不准蓋到手牌：放不下就自己捲 */
+    if(m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8); }
   card.onclick = () => { open = !open; K.SND.sfx.tap({}); paint(); };
   const poke = track(K, x => {
     S = x; box.classList.toggle("off", !x); if(!x){ n = null; open = false; K.MJ.redraw("waits"); return; } if(n === null) K.MJ.redraw("waits");
@@ -132,7 +135,7 @@ export default K => {
   const own = () => { base.classList.toggle("on", me.classList.contains("on")); for(const q of ["b", "i"]){ const v = me.querySelector(q).textContent, o = base.querySelector(q); if(o.textContent !== v) o.textContent = v; } };
   const ob = new MutationObserver(own); ob.observe(me, {attributes:true, childList:true, subtree:true, characterData:true}); K.on(() => ob.disconnect()); own();
   const fit2 = () => {
-    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip"); box.classList.remove("slim"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ const room = innerHeight - foot(K) - 4, h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); if(K.bag.right && K.bag.right.px) box.style.right = K.bag.right.px + "px"; box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
+    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip"); box.classList.remove("slim"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); if(K.bag.right && K.bag.right.px) box.style.right = K.bag.right.px + "px"; box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
     if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; return; }
     dock();
   };

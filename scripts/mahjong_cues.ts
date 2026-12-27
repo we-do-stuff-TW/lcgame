@@ -1,0 +1,64 @@
+// 提示與喊牌（show_act／turn／hint／tai／call／lian）：deno run -A scripts/mahjong_cues.ts [存圖的資料夾]
+//   真的開瀏覽器、用真的滑鼠按桌上的毛筆字，一個人打一局。每次問你要不要吃碰槓胡都查：每個字按得到、沒有被蓋住、
+//   彼此沒有疊到、沒有壓到手牌和計台牌；輪到你的時候查：亮起來的一定是能打的牌、最亮那張就是 advice.js 說的那張、
+//   計台牌的數字跟 tai_now.js 一樣。再查：關掉推薦牌就一點光都不留、毛筆字的畫布被系統收走時原本的按鈕補得出來。
+//   MJ_PEOPLE=<素材資料夾> 有給就查桌邊坐著人的樣子，沒給查沒有人的（鏡頭不一樣，字擺的地方也不一樣）：兩種都要跑。
+// 抓不到的：好不好看、光夠不夠淡（那要用眼睛看圖）、真手機。
+import { Page, sleep } from "./_mahjong.ts";
+import { rng } from "../docs/mahjong/engine.js";
+const OUT = Deno.args[0], PPL = Deno.env.get("MJ_PEOPLE"); let bad = 0;
+const ok = (c: unknown, m: string) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) bad++; };
+type Any = any; // deno-lint-ignore-line
+const LOOK = `(() => { const m = MJ.mine; if(!m) return null; const r = n => { const q = n.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }, B = [...document.querySelectorAll(".ak button")];
+  /* 按得到的範圍比字大一圈（14），所以容許超出畫面那麼多 */
+  const card = document.querySelector(".ta:not(.off) .ta-c"), hand = MJ.G.p[0].hand, glow = hand.map(id => [id, MJ.TB.debug().S.tiles[id].wglow || 0]).filter(x => x[1] > .01).sort((a, b) => b[1] - a[1]);
+  return {n:MJ.G.log ? MJ.G.log.length : 0, own:!!m.own, ask:MJ.acts.length, can:m.o.discard || null, glow, old:!document.getElementById("act").hidden && !document.getElementById("act").classList.contains("else") && [...document.querySelectorAll("#act button")].filter(b => b.getClientRects().length).length,
+    card:card && r(card), top:MJ.TB.handTop(1).y, port:innerHeight > innerWidth, B:B.map(b => { const q = r(b), t = document.elementFromPoint((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); return {name:b.getAttribute("aria-label"), q, hit:t === b, in:q[0] >= -14 && q[1] >= 0 && q[2] <= innerWidth + 14 && q[3] <= innerHeight + 14}; })}; })()`;
+const cross = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
+async function one(name: string, o: Any, seed: number, q: string, want = 3) {
+  const p = await Page.start(o), hit = (x: number, y: number) => o.mobile ? p.tap(x, y) : p.click(x, y), rnd = (rng as Any)(seed) as () => number; let asks = 0, turns = 0; const err = new Set<string>(), no = (c: unknown, m: string) => { if (!c) err.add(m); };
+  try {
+    await p.go("/mahjong/?" + q); await p.until("window.MJ&&MJ.SHOW&&MJ.G", "開局", 60000);
+    await p.eval(`MJ.pref.tips=true;MJ.SHOW.emit("tips");MJ.TB.setRate(20)`); if (q.includes("ppl")) await p.until("[1,2,3].every(r=>MJ.SHOW.bag.people&&MJ.SHOW.bag.people[r])", "人坐好", 30000);
+    const until = (js: string, m: string, ms = 45000) => p.until(js, m, ms);
+    /* 等到輪到自己打：中間問要不要吃碰一律過，打完了就開下一局 */
+    const mineNow = async (m: string) => { for (let k = 0; k < 40; k++) { await until("MJ.mine||MJ.G.phase==='over'&&!document.getElementById('res').hidden", m); if (await p.eval("!!(MJ.mine&&MJ.mine.own)")) return; if (await p.eval("!!MJ.mine")) await p.eval("MJ.press('過')"); else await p.eval("document.querySelector('#res .big').click()"); await sleep(120); } throw new Error(m + "：一直沒輪到"); };
+    for (let hand = 0; hand < 6 && (hand < 1 || asks < want); hand++) {
+      for (let last = -1, k = 0; k < 90; k++) {
+        await until("MJ.mine||MJ.G.phase==='over'&&!document.getElementById('res').hidden", "輪到我或打完"); if (await p.eval("MJ.G.phase==='over'")) break; await p.eval("MJ.TB.setRate(1)");
+        await until(`!MJ.mine||(MJ.mine.own&&!MJ.acts.length?MJ.G.p[0].hand.some(id=>(MJ.TB.debug().S.tiles[id].wglow||0)>.1):document.querySelector(".ak button")||!document.getElementById("act").hidden)`, "提示出來", 9000); await sleep(420);
+        const s = await p.eval<Any>(LOOK); if (!s) continue;
+        if (s.ask) { asks++;
+          no(s.B.length >= (s.own ? 1 : 2), `要不要吃碰胡時桌上只有 ${s.B.length} 個字`); no(!s.old, "原本那一列按鈕也還在");
+          for (const [i, b] of s.B.entries()) { no(b.hit, `「${b.name}」被蓋住`); no(b.in, `「${b.name}」有一部分在畫面外`); if (s.card) no(!cross(b.q, s.card), `「${b.name}」壓到計台牌`); if (!s.port) no(b.q[3] < s.top + 14, `「${b.name}」壓到手牌`); for (const c of s.B.slice(i + 1)) no(!cross(b.q, c.q), `「${b.name}」跟「${c.name}」疊在一起`); }
+          if (OUT && asks <= 3) await p.shot(`${OUT}/${name}-ask${asks}.png`);
+          const win = s.B.find((b: Any) => b.name === "胡"), b = win ?? s.B[Math.floor(rnd() * s.B.length)] ?? null; if (!b) break; const x = (b.q[0] + b.q[2]) / 2, y = (b.q[1] + b.q[3]) / 2; await p.eval("window.__m=MJ.mine"); await hit(x, y);
+          await until("MJ.mine!==window.__m||MJ.acts.some(a=>a.sub)||document.querySelectorAll('.ak button').length", "按下去有反應", 6000); await sleep(320); continue; }
+        if (s.own) { turns++; const best = await p.eval<Any>(`import("./advice.js").then(A=>{const a=A.advise(MJ.G,MJ.mine.o);return a&&a.t==="discard"?a.id:null})`);
+          if (best !== null) { no(s.glow.length >= 1 && s.glow.length <= 3, `輪到我，亮了 ${s.glow.length} 張`); no(s.glow[0] && s.glow[0][0] === best, "最亮的不是推薦的那張"); if (s.can) no(s.glow.every((g: Any) => s.can.includes(g[0])), "亮的牌裡有不能打的"); }
+          if (OUT && turns === 2) await p.shot(`${OUT}/${name}-turn.png`); if (last === turns) break; last = turns; const id = best ?? s.can?.[0] ?? (await p.eval<number>("MJ.G.p[0].hand[0]")); await p.eval(`MJ.TB.setRate(20);MJ.toss(${id})`); await sleep(60); }
+      }
+      await until("MJ.G.phase==='over'&&!document.getElementById('res').hidden", "這一局打完", 60000); no(await p.eval("!document.querySelector('.ak button')&&MJ.G.p[0].hand.every(id=>!(MJ.TB.debug().S.tiles[id].wglow>0.01))"), "打完了桌上還留著字或光");
+      if (asks < want) { await p.eval("MJ.TB.setRate(20);document.querySelector('#res .big').click()"); await until("MJ.G.phase!=='over'", "下一局", 20000); }
+    }
+    ok(!err.size && asks > 0, `${name}：問了 ${asks} 次、輪到 ${turns} 次，字都按得到、不互相疊，光只在能打的牌上${err.size ? "：" + [...err].slice(0, 8).join("；") : ""}`);
+    // 關掉推薦牌
+    if (await p.eval("MJ.G.phase==='over'")) { await p.eval("document.querySelector('#res .big')&&document.querySelector('#res .big').click()"); await until("MJ.G.phase!=='over'", "再一局", 20000); }
+    await p.eval("MJ.pref.tips=false;MJ.SHOW.emit('tips');MJ.TB.setRate(20)"); await mineNow("關掉之後輪到我"); await sleep(900); ok(await p.eval("MJ.G.p[0].hand.every(id=>!(MJ.TB.debug().S.tiles[id].wglow>0.01))"), `${name}：關掉推薦牌，一點光都不亮`);
+    // 選著一張牌就離開、換到另一副：那副沒有這種牌
+    await p.eval(`(()=>{const G=structuredClone(MJ.G),h=G.p[0].hand,k=h[0]>>2;window.__s={v:1,M:structuredClone(MJ.M),G,cast:MJ.cast};
+      const other=G.p[1].hand.filter(id=>id>>2!==k&&id<136);h.forEach((id,i)=>{if(id>>2===k){const j=G.p[1].hand.indexOf(other.pop());[h[i],G.p[1].hand[j]]=[G.p[1].hand[j],id];}});if(!h.includes(G.p[0].drew))G.p[0].drew=h[h.length-1];h.sort((a,b)=>a-b);window.__k=k;
+      for(let i=0;i<20;i++){dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));if(MJ.pick!==null&&MJ.pick>>2===k)break;}window.__had=MJ.pick!==null&&MJ.pick>>2===k;MJ.resume(window.__s);})()`);
+    await mineNow("換過去輪到我"); await sleep(500); ok(await p.eval("window.__had&&!MJ.G.p[0].hand.some(id=>id>>2===window.__k)&&(MJ.pick===null||MJ.G.p[0].hand.includes(MJ.pick))"), `${name}：選著一張就換到另一副牌，上一副選的不留著`);
+    // 毛筆字的畫布被系統收走
+    for (let k = 0; k < 60; k++) { await until("MJ.mine||MJ.G.phase==='over'", "等到能吃碰"); if (await p.eval("!!(MJ.mine&&MJ.acts.length)")) break; if (await p.eval("MJ.G.phase==='over'")) { await until("!document.getElementById('res').hidden", "結算"); await p.eval("document.querySelector('#res .big').click()"); await until("MJ.G.phase!=='over'", "再一局", 20000); continue; } await p.eval("MJ.toss(MJ.mine.o.discard?MJ.mine.o.discard[0]:MJ.G.p[0].hand[0])"); await sleep(80); }
+    await until("document.querySelector('.ak button')", "字出來", 8000); await p.eval(`document.querySelector(".ink-act").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()`); await sleep(500);
+    const v = await p.eval<Any>(`(()=>{const A=document.getElementById("act"),L=A.hidden||A.classList.contains("else")?[]:[...A.querySelectorAll("button")].filter(b=>b.getClientRects().length),b=L[L.length-1];if(!b)return null;const r=b.getBoundingClientRect();return {n:L.length,x:r.left+r.width/2,y:r.top+r.height/2,left:document.querySelectorAll(".ak button").length}})()`);
+    if (!v) ok(false, `${name}：畫布被收走之後，按鈕沒有補出來`); else { await p.eval("window.__m=MJ.mine"); await hit(v.x, v.y); await until("MJ.mine!==window.__m", "原本的按鈕按得動", 8000); ok(!v.left, `${name}：畫布被收走，原本的按鈕補出來、按得動`); }
+  } catch (e) { ok(false, `${name}：${e}`); if (OUT) await p.shot(`${OUT}/${name}-fail.png`).catch(() => {}); }
+  ok(!p.logs.some((l) => /^(例外|error|載不到)/.test(l)), `${name}：主控台零錯誤` + (p.logs.length ? "：" + [...new Set(p.logs)].join(" | ").slice(0, 400) : "")); await p.close();
+}
+if (OUT) await Deno.mkdir(OUT, { recursive: true });
+const jobs: [string, Any, number, string][] = [["電腦", { w: 1440, h: 900 }, 11, "seed=11"], ["直拿", { w: 393, h: 852, dpr: 2, mobile: true }, 12, "seed=12"], ["橫拿", { w: 844, h: 390, dpr: 2, mobile: true }, 13, "seed=13"]];
+await Promise.all(jobs.map(([n, o, s, q]) => PPL ? one(n + "有人", o, s + 20, `ppl=/__ppl/&seed=${s + 20}`) : one(n, o, s, q)));
+console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);
