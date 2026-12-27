@@ -113,7 +113,7 @@ export function watch(K, live){
   /* 其他人看過去：不會同時轉頭，也不是每次都看 */
   const others = (r, id, k, ms) => { if(reduced) return; for(const x of [1, 2, 3]){ const g = rigs[x]; if(!g || x === r || Math.random() > .85) continue; const t = 90 + Math.random() * 260; g.look = {t:now + t, id, k:k * (.8 + Math.random() * .4), ms:ms * (.8 + Math.random() * .5)}; } };
   /* 有人喊吃碰槓：事件比牌桌動手早，這時候 D 還是喊之前的樣子 */
-  const shout = r => { const D = K.D, g = rigs[r]; if(D.last === null) return; act(g, "ready", {at:g.rig_at(D.last)}); others(r, D.last, .5, 700); };
+  const shout = r => { const D = K.D, g = rigs[r]; if(!g || !D || D.last === null) return; act(g, "ready", {at:g.rig_at(D.last)}); others(r, D.last, .5, 700); };
   let wonAt = 0; const won = W => {
     over = true; wonAt = performance.now(); const r = W[0]; for(const x of [1, 2, 3]){ const g = rigs[x]; if(!g) continue; if(W.includes(x)) act(g, "hu", {table:true});
       else{ const h = r ? rigs[r] && rigs[r].A.root.localToWorld(V(0, 2.4, .4)) : V(0, .4, 5.6); act(g, "lose", {at:h && (h => [h.x, h.y, h.z])(g.A.root.worldToLocal(h)), wait:Math.random() * 260, hold:4600}); } } };

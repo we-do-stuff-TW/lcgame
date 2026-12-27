@@ -22,6 +22,8 @@ const CSS = `
   .w4>li{grid-template-columns:1fr auto;gap:8px 10px;min-height:0;padding:9px 0 10px}.w4 .who{display:flex;align-items:baseline;gap:9px}.w4 .who em{order:3}.w4 .cards{grid-column:1/3;grid-row:2;--w:27px;gap:6px 7px}.w4 .cards div{gap:1px}.w4 .op,.w4 .fl{--w:26px}
   /* 十幾張的手牌拆成兩排，一張才放得到看得清楚的大小 */
   .w4 .cards .long{display:grid;grid-template-columns:repeat(var(--half),var(--w));gap:4px 1px}
+  /* 矮手機一頁放不下：「下一局」留在畫面底，不必每一局都先捲到底 */
+  .res:has(.w4) .go{position:sticky;bottom:calc(8px + var(--sab));z-index:1;margin-top:0}.res:has(.w4) .go .big{box-shadow:inset 0 1px 0 oklch(1 0 0/.5),0 0 34px 22px rgb(7 10 8/.94)}
   .w4 .who{grid-area:1/1}.w4 .hear{grid-area:1/2}.w4 .hear .t{--w:20px}.w4 .hear em{font-size:16px}
 }
 @media (max-height:520px){
