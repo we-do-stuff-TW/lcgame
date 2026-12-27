@@ -101,7 +101,7 @@ export async function actor(id, o){
       /* 握拳時拇指要橫過來壓在四指外面。只往掌心彎，彎完是直直指出去的，舉拳看起來像拿拇指比自己 */
       const ac = o.thumb.r.clone().addScaledVector(f0, -o.thumb.r.dot(f0)); ac.addScaledVector(n0, -ac.dot(n0)).normalize().negate();
       o.tuck = [[.78, .58, .10], [.42, .34, .84], [.10, -.12, .98]].map(([a, b, c]) => new THREE.Quaternion().setFromUnitVectors(d, V().addScaledVector(f0, a).addScaledVector(n0, b).addScaledVector(ac, c).normalize())); }
-    o.H = Q(); o.Hv = V(); o.twist = 0; o.T = V(); o.off = V(); o.offv = V(); o.last = V(); o.v = V(); o.len = palm[s];
+    o.tw = [1, 2, 3].map(k => B[s + "LowerArmTwist" + k]); if(o.tw.some(b => !b)) o.tw = null; o.ax = o.ha.l.clone().normalize(); o.H = Q(); o.Hv = V(); o.twist = 0; o.T = V(); o.off = V(); o.offv = V(); o.last = V(); o.v = V(); o.len = palm[s];
   }
   /* 下巴在哪（頭骨的座標）：手托著的時候要貼著它走。大頭公仔的下巴位置差很多，從模型量：臉的正面、頭骨往上一點的範圍裡最低的那一圈 */
   const chin = V(0, 0, 0); { const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, hi = mesh.skeleton.bones.indexOf(B.Head), v = V(); let zf = -9, n = 0; root.updateMatrixWorld(true); const pts = [];
@@ -178,9 +178,13 @@ export async function actor(id, o){
     /* 大臂：一半照手肘彎的方向扭、一半只管指過去。全扭，肩膀的布會絞在一起；都不扭，手肘會從側面折 */
     t1.copy(o.u0).applyQuaternion(sh.D); qa.setFromUnitVectors(t1, u).multiply(sh.D); fr(qb, u, hinge).multiply(o.uf); ua.D.slerpQuaternions(qa, qb, .55); set(ua);
     fr(la.D, v, hinge).multiply(o.vf); ha.D.copy(o.H).multiply(o.hf);
-    /* 手掌翻面的那一扭，小臂分一半去，手腕才不會像擰毛巾 */
-    qa.copy(la.D).invert().premultiply(ha.D); let tw = 2 * Math.atan2(qa.x * v.x + qa.y * v.y + qa.z * v.z, qa.w); tw -= Math.round((tw - o.twist) / (2 * Math.PI)) * 2 * Math.PI; o.twist = tw = clamp(tw, -2.9, 2.9); la.D.premultiply(qa.setFromAxisAngle(v, tw * .55));
+    /* 手掌翻面的那一扭（tw，接著上一格算，才不會突然轉一圈）。小臂裡有三節專門管扭的骨頭（LeftLowerArmTwist1～3）：手肘不扭，沿路慢慢轉，到手腕剛好轉完。
+       扭超過 200 度就改走另一邊：手的方向一樣，小臂的皮卻會皺成一團；不設在 180，免得手剛好停在正反面交界的時候兩邊跳來跳去。
+       沒有這三節的模型：整條小臂分一半去，剩下的擠在手腕 */
+    qa.copy(la.D).invert().premultiply(ha.D); let tw = 2 * Math.atan2(qa.x * v.x + qa.y * v.y + qa.z * v.z, qa.w); tw -= Math.round((tw - o.twist) / (2 * Math.PI)) * 2 * Math.PI;
+    if(o.tw){ if(Math.abs(tw) > 3.5) tw -= Math.sign(tw) * 2 * Math.PI; o.twist = tw; } else { o.twist = tw = clamp(tw, -2.9, 2.9); la.D.premultiply(qa.setFromAxisAngle(v, tw * .55)); }
     la.arm.copy(la.p).sub(ua.p).multiplyScalar(st); la.b.position.copy(la.l).multiplyScalar(st); set(la); ha.arm.copy(ha.p).sub(la.p).multiplyScalar(st); ha.b.position.copy(ha.l).multiplyScalar(st); set(ha);
+    if(o.tw) o.tw.forEach((n, i) => { const k = (i + 1) / 3; n.quaternion.setFromAxisAngle(o.ax, tw * k); n.position.copy(ha.b.position).multiplyScalar(k); });      /* 手臂拉長的時候這三節跟著攤開，皮才不會只在手腕那裡被扯長 */
     /* 手指。五根的，小指彎得比食指多；敲桌面是一根接一根，黏在一起的就整片輕輕點 */
     const cu = cur[c + "c"], tap = cur[c + "k"]; for(let i = 0; i < o.fingers.length; i++){ const n = o.fingers.length, l = o.fingers[i].l, w = n > 2 ? .88 + i * .08 : 1, lift = tap > .01 ? tap * Math.max(0, Math.sin(now * .0125 - i * .75)) : 0, g = cu * w; for(let k = 0; k < l.length; k++){ l[k].D.copy(l[k].top.D).multiply(qa.setFromAxisAngle(o.bend, (g * BEND[k] - (k ? 0 : lift * 42)) * deg)); set(l[k]); } }
     if(o.thumb){ const g = cur[c + "t"], l = o.thumb.l, r = ramp(.6, 1, g); for(let k = 0; k < l.length; k++){ l[k].D.copy(l[k].top.D).multiply(qa.setFromAxisAngle(o.close, g * THUMB[k] * deg)); if(r) l[k].D.slerp(qa.copy(ha.D).multiply(o.tuck[k]), r); set(l[k]); } }
