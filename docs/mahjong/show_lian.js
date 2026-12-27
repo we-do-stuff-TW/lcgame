@@ -1,5 +1,6 @@
 /* 連莊：莊家身邊立起戲台的旗子，連一次多開一幅。換人當莊就收掉。
    三種布都接好了，換一種只改 WAY：a 廟裡的繡帳、b 戲台帥旗、c 藍染暖簾 */
+import { corner } from "./lian_stand.js";
 import { quick } from "./lian_kit.js";
 const WAY = "a", FILE = {a:() => import("./lian_flag_a.js"), b:() => import("./lian_flag_b.js"), c:() => import("./lian_flag_c.js")};
 
@@ -7,7 +8,7 @@ export default K => {
   const S = K.S; let T = null, who = -1, n = 0, seen = "", me = 0, timer = 0, make = null, past = null;
   const goal = () => K.G && K.G !== past && K.G.streak > 0 ? {who:K.G.dealer, n:K.G.streak} : null;
   /* 站的位置跟著這些東西走：變了就重擺一次，直接擺好、不重演 */
-  const place = () => { const P = K.bag.people && K.bag.people[who]; return [innerWidth, innerHeight, K.port, P ? P.ch : "", K.port && who === 2 && K.D && K.D.melds[2].length > 3].join(); };
+  const place = () => { const P = K.bag.people && K.bag.people[who]; return [innerWidth, innerHeight, K.port, who ? 0 : corner(K), P ? P.ch : "", K.port && who === 2 && K.D && K.D.melds[2].length > 3].join(); };
   const still = () => Math.abs(S.now.d - S.shot.d) < .01 && Math.abs(S.now.cv - S.shot.cv) < .01;      /* 鏡頭走到定位了：位置是照畫面量的，走到一半量會歪 */
   const fit = () => { if(!K.dead && K.bag.refit) K.bag.refit(); };      /* 直拿時我自己連莊：計台牌那一排要讓出旗子的寬 */
   const drop = () => { if(!T) return; const old = T; T = null; who = -1; seen = ""; old.kill(); old.free(); K.wake(); fit(); };

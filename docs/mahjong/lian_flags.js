@@ -25,7 +25,7 @@ export const flags = (make, reach) => async F => {
   /* 平常不動；隔幾秒有一陣很輕的風，過了就停。停著的時候牌桌不必重畫 */
   const blow = () => { if(dead || still() || K.slow) return; K.later(5200 + Math.random() * 3600, async () => { if(dead) return; if(!busy && !away && now) await run(K, 3400, (_, k) => { if(!busy && !dead) for(const s of sets) if(s.on) s.T.breeze(k); }, {ease:t => t}); blow(); }); }; blow();
   /* 直拿時吃碰按鈕也在手牌下面那一條：按鈕一出來旗子就收起來讓開，選完再打開 */
-  const room = who === 0 && port ? {px:S.tight ? 0 : S.px * 2 + 22} : null; if(room) K.bag.right = room;      /* 計台牌那一排右邊讓出來多少（show_tai.js） */
+  const room = who === 0 && port ? {px:S.tight ? 0 : S.px * 2 + 22 + S.side} : null; if(room) K.bag.right = room;      /* 計台牌那一排右邊讓出來多少（show_tai.js） */
   let eye = null; if(who === 0 && port){ const act = document.getElementById("act"); let turn = 0; const sync = async () => { const on = !act.hidden && act.childElementCount > 0; if(on === away || K.dead || dead) return; away = on; const me = ++turn; g.visible = true; await run(K, on ? 240 : 420, k => { if(me === turn) for(const s of sets) if(s.on) s.T.open(on ? 1 - k : k); }); if(me === turn && on) g.visible = false; K.wake(); }; eye = new MutationObserver(sync); eye.observe(act, {childList:true, attributes:true, attributeFilter:["hidden"]}); K.on(() => eye.disconnect()); }
   return {
     kill(){ dead = true; if(K.bag.right === room) K.bag.right = null; if(eye) eye.disconnect(); g.removeFromParent(); },

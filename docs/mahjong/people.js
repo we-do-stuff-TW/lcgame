@@ -63,8 +63,9 @@ export function table(K){
     drop(r); const g = new THREE.Group(); g.add(a.root); g.visible = false; S.scene.add(g); P[r] = {g, a, ch, at:""}; if(out) out.got(out.who[r], P[r]); else live[r] = a; settle(true);
   }
   /* 有人來、有人走：鏡頭和名牌跟著改。三家都沒有人就整個還回去。正在載的不算沒有 */
+  const plates = document.getElementById("seats"); K.on(() => plates.classList.remove("sat"));
   function settle(ok){
-    const any = Object.keys(P).length > 0 || cast().some(r => tries[r] === 0);
+    const any = Object.keys(P).length > 0 || cast().some(r => tries[r] === 0); plates.classList.toggle("sat", any);      /* 手機連線的名牌改成一行（mahjong.css）：兩行高會蓋到人的下巴 */
     if(any && !shot){ shot = K.over("shot", frame); plate = K.over("plate", tag); }
     else if(!any && shot){ shot(); plate(); shot = plate = null; }
     else if(ok){ K.TB.reframe(500); K.MJ.redraw("plate"); }

@@ -81,7 +81,9 @@ export default K => {
     /* 讓金光跑一下再送出去；快沒時間了就馬上送 */
     if(!reduced && (!end || end - performance.now() > 900)) await K.wait(230); if(now !== g) return; busy = false; if(K.mine === me) v.press(g.L[i].x);
   };
-  const over = K.over("acts", v => { kill(); const L = read(K, v); now = make(L, press(v)); now.L = L; return true; });
+  /* 手機正在打字（chat.js）：毛筆字站的地方在鍵盤底下，碰、胡看不到也按不到，時間到就算過（2026-12-28 查到）。
+     這時候不接手，遊戲原本那一列會自己搬到打字框上面；打字的樣子一換 chat.js 就叫這裡重擺，收起鍵盤字就回來 */
+  const over = K.over("acts", v => { kill(); if(document.body.classList.contains("typing")) return false; const L = read(K, v); now = make(L, press(v)); now.L = L; return true; });
   K.hear("ask", m => { const left = m.until ? parseFloat(document.getElementById("act").style.getPropertyValue("--dur")) || 0 : 0; end = left ? performance.now() + left : 0; total = m.total; if(end && now) now.burn(); });
   K.hear("answer", ({a}) => { end = 0; if(!now) return; now.done(a); if(a && /^(chi|pong|kong)$/.test(a.t)) K.bag.said = {word:{chi:"吃", pong:"碰", kong:"槓"}[a.t], at:performance.now()}; kill(); });
   K.hear("restore deal settle", kill); K.on(kill);

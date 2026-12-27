@@ -1,10 +1,10 @@
 // 房間與單機開場（桌邊換人那一版，room_scene.js）走一遍：兩個真的瀏覽器、本機的伺服器，不碰線上。
 //   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back]
-// room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始
+// room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始、打字的時候輪到我吃碰
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
 // SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
 // H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
-// 抓不到的：真的手機鍵盤（iPhone 的鍵盤不會讓整頁變矮，這裡只有 Android 那種）、真的分享選單。
+// 抓不到的：真的手機鍵盤（iPhone 那種只縮 visualViewport、整頁不變矮的，是在頁面裡假裝的）、真的分享選單。
 import { Player, startNet } from "./_mjnet.ts";
 if (!Deno.env.get("MJ_PEOPLE")) { console.error("要給 MJ_PEOPLE（素材的資料夾），不然測到的是原本那一頁"); Deno.exit(1); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), OUT = (Deno.args[0] ?? await Deno.makeTempDir()).replace(/\/$/, "") + "/", PART = Deno.args[1] ?? "", SWAP = Object.fromEntries((Deno.env.get("SWAP") ?? "").split(",").filter(Boolean).map((x) => x.split("=")));
@@ -78,6 +78,19 @@ async function room() {
     await Promise.all([a, b].map(async (p) => { await skip(p); await p.until("MJ.G&&MJ.G.p[0].hand.length>=16", "拿到牌", 40000); })); await sleep(2500); await b.shot(OUT + "11-hand-b.png");
     let c = await b.eval(corner) as C; ok(c.gap !== null && c.gap >= 0 && c.hit, `手機牌桌：聊天字幕沒有壓到自己的名字（隔 ${c.gap}）`); await hit(b, ".ta-c"); await sleep(400); c = await b.eval(corner) as C; ok(c.hit && c.gap === null, "手機牌桌：計台牌展開時聊天鈕還按得到，字幕先收著"); await b.shot(OUT + "11-table-b-open.png"); await hit(b, ".ta-c"); await sleep(300);
     await a.until("MJ.G&&MJ.G.p[0].hand.length>=16", "拿到牌", 40000); ok(true, "牌發下來了");
+  });
+  // 手機打字打到一半可以吃碰胡：那幾個字要站在鍵盤上面、按得到。iPhone 的鍵盤只縮 visualViewport，頁面自己不會變矮，所以照著假裝一個
+  if (SZ[Deno.env.get("B") ?? "ph"].mobile) await step("打字的時候輪到我吃碰", async () => {
+    const kb = await b.eval("innerHeight>innerWidth?336:210"), LOOK = `(()=>{const V=window.visualViewport,y1=V.offsetTop+V.height;return [...document.querySelectorAll('.ak button, #act button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,t=document.elementFromPoint(x,y);return {n:e.getAttribute('aria-label')||e.textContent.trim(),ink:!!e.closest('.ak'),y:Math.round(y),ok:y>V.offsetTop&&y<y1&&!!t&&(t===e||e.contains(t))}})})()`;
+    await b.eval(`(()=>{const V=window.visualViewport;let on=false;Object.defineProperty(V,'height',{configurable:true,get:()=>innerHeight-(on?${kb}:0)});Object.defineProperty(V,'offsetTop',{configurable:true,get:()=>0});window.__kb=v=>{on=v;V.dispatchEvent(new Event('resize'))}})()`);
+    await b.eval("document.querySelector('.talk button').click()"); await b.until("document.activeElement.tagName==='INPUT'", "手機在打字", 5000); await b.type("等我一下"); await b.eval("__kb(true)"); await sleep(400);
+    type T = { n: string; ink: boolean; y: number; ok: boolean }; let up: T[] | null = null, shut: T[] = [];
+    // 兩個人一直丟剛摸的那張，等到手機真的被問
+    for (const t0 = Date.now(); Date.now() - t0 < 120000 && !up; await sleep(60)) for (const p of [a, b]) {
+      const m = await p.eval("MJ.G&&MJ.G.phase==='over'?'over':MJ.mine?MJ.mine.own?'own':'claim':''"); if (m === "own") await p.eval("(()=>{const q=MJ.G.p[0];MJ.toss(q.drew??q.hand[q.hand.length-1])})()"); else if (m === "over") await p.eval("(()=>{const e=document.querySelector('#res:not([hidden]) .big');if(e&&!e.disabled)e.click()})()");
+      else if (m === "claim" && p === a) await a.eval("MJ.press('過')"); else if (m === "claim") { await sleep(120); up = await b.eval(LOOK); await b.shot(OUT + "11-typing-claim.png"); await b.eval("__kb(false);MJ.CHAT.closePad()"); await sleep(250); shut = await b.eval("MJ.mine&&!MJ.mine.own?" + LOOK + ":[]"); await b.shot(OUT + "11-typing-shut.png"); await b.eval("MJ.mine&&!MJ.mine.own&&MJ.press('過')"); }
+    }
+    ok(up && up.length > 1 && up.every((x) => x.ok), "打字的時候可以吃碰：每一個字都在鍵盤上面、按得到 " + JSON.stringify(up?.map((x) => [x.n, x.y, x.ok]))); ok(shut.length > 1 && shut.every((x) => x.ink && x.ok), "收起鍵盤：毛筆字回到牌桌上 " + JSON.stringify(shut.map((x) => [x.n, x.ink, x.ok])));
   });
   await step("打到一半離開、再開一桌", async () => {
     await b.eval("document.getElementById('back').click();[...document.querySelectorAll('#dlgB button')].find(x=>x.textContent==='離開').click()"); await b.until("MJ.at==='lobby'", "回大廳", 8000); await b.eval("document.getElementById('lbHost').click()"); await b.until("MJ.NET.code&&document.querySelector('.r2')", "又開一桌", 20000); await sleep(3500); await b.shot(OUT + "12-again-b.png");

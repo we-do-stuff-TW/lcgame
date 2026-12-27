@@ -20,6 +20,9 @@ function place(K, who, m){
 /* 開滿的時候最外面那支柱子的頭要在畫面裡（離邊 12 點）。裝得下就照原本的寬，裝不下才縮。reach＝那種旗子最遠伸到全長的幾成 */
 const inside = (K, l, pw, H, reach) => { const out = w => { const L = l.n * w * Math.cos(OPEN) * reach, p = V(l.at[0] + l.sg * L * Math.cos(l.yaw), FLOOR + H, l.at[1] - l.sg * L * Math.sin(l.yaw)).project(K.S.camera); return (1 - l.sg * p.x) / 2 * K.S.boxW - 12; }; if(out(pw) >= 0) return pw; let a = pw * .3, b = pw; for(let i = 0; i < 20; i++){ const m = (a + b) / 2; if(out(m) >= 0) a = m; else b = m; } return a; };
 
+/* 直拿連線時聊天鈕站在右下角，占掉多寬（chat.css、show_sit.js 的 --corner）。沒有人可以聊、鈕不在那裡＝0 */
+export const corner = K => { const t = K.port && K.net && K.MJ.NET.chatOn() && document.querySelector(".talk"); return t ? parseFloat(getComputedStyle(t).getPropertyValue("--corner")) || 0 : 0; };
+
 /* 旗子立在哪、多大、連幾次開幾扇：原本的金畫和第三輪的三種旗子（lian_flags.js）都從這裡拿，換布不換位置。
    legs 每一組：at 從哪裡站起、sg 往哪邊打開、yaw 轉幾度、n 最多幾扇、pairs 連一二三各開幾扇。
    pose＝整組離開房間座標、正對著鏡頭擺（直拿時自己連莊，立在手牌下面那一條）*/
@@ -39,8 +42,9 @@ export function footing(K, who, m, reach = 1){
   /* 直拿時兩旁沒有位置：題字的那一幅立在手牌下面那一條的最右邊，正對著看；它左邊是計台牌和聽牌表。
      最矮的手機那一條只剩一二十點，高度算出來是負的，畫到一半就斷掉：站在手牌右邊的地毯上 */
   const y0 = K.TB.handBottom().y + 16, room = H - 10 - y0, tight = room < 60, ph = tight ? 104 : Math.min(room, 116), px = tight ? clamp((K.TB.rackLeft().x - 18) / 2, 20, 32) : Math.min(41, (W - 96) / 6), pw = px * per;
-  legs.push({at:[0, 0], sg:-1, yaw:0, n:2, base:0});
-  return {legs, pw, tight, px, H:ph * per / Math.cos(.2), ppu:ph * per > 2.6 ? 150 : 220, pose:front(W - (tight ? 10 : 20), tight ? H - 10 : y0 + ph)};
+  /* 聊天鈕也在右下角：旗子往左讓開那一顆；最矮的手機左邊是手牌，改往上讓（2026-12-28 查到「連二」的二被壓住） */
+  const talk = corner(K), side = talk ? talk - 10 : 0; legs.push({at:[0, 0], sg:-1, yaw:0, n:2, base:0});
+  return {legs, pw, tight, px, side:tight ? 0 : side, H:ph * per / Math.cos(.2), ppu:ph * per > 2.6 ? 150 : 220, pose:front(W - (tight ? 10 : 20 + side), tight ? H - 10 - (talk ? 54 : 0) : y0 + ph)};
 }
 export const need = (l, n) => l.pairs ? l.pairs[clamp(n, 1, 3) - 1] : Math.min(l.n, n * 2);
 

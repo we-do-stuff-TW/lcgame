@@ -17,13 +17,14 @@ const CSS = `
 .w4 .who span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.w4 .who em{grid-column:1;grid-row:2;font-style:normal;font-size:13px;line-height:1;color:var(--bad);white-space:nowrap}.w4 .who em.more{grid-column:1/3;grid-row:3;color:var(--ink-2);margin-top:3px}
 .w4 .cards{display:flex;flex-wrap:wrap;gap:6px 11px;--w:28px}.w4 .cards div{display:flex;gap:1.5px}.w4 .op{--w:24px;align-self:end}.w4 .fl{--w:19px;align-self:end}
 .w4 .hear{display:flex;align-items:center;gap:6px;justify-self:start}.w4 .hear em{font:700 19px/1 var(--serif);font-style:normal;color:var(--brass);margin-right:2px}.w4 .hear .t{--w:28px;outline:1.5px solid var(--brass);outline-offset:1.5px;margin-inline:2px}
-@media (max-width:760px){
+/* 小手機橫拿（667 寬）走下面矮螢幕那一段。兩段同時成立的話，「下一局」會同時釘上緣和下緣，跑到右邊中間 */
+@media (max-width:760px) and (min-height:521px){
   .res:has(.w4){gap:10px;padding-inline:16px;padding-block:calc(12px + var(--sat)) calc(12px + var(--sab))}.res:has(.w4) .tai ol{grid-template-columns:1fr 1fr;gap:0 30px}.res:has(.w4) h2{font-size:24px}.res:has(.w4) .rh{--w:29px;gap:9px 9px}.res:has(.w4) .rh .op{--w:25px}.res:has(.w4) .rh .fl{--w:20px}.res:has(.w4) .tot b{font-size:62px}.res:has(.w4) .tai li,.res:has(.w4) .tai li b{font-size:15px;line-height:1.6}
   .w4>li{grid-template-columns:1fr auto;gap:8px 10px;min-height:0;padding:9px 0 10px}.w4 .who{display:flex;align-items:baseline;gap:9px}.w4 .who em{order:3}.w4 .cards{grid-column:1/3;grid-row:2;--w:27px;gap:6px 7px}.w4 .cards div{gap:1px}.w4 .op,.w4 .fl{--w:26px}
   /* 十幾張的手牌拆成兩排，一張才放得到看得清楚的大小 */
   .w4 .cards .long{display:grid;grid-template-columns:repeat(var(--half),var(--w));gap:4px 1px}
-  /* 矮手機一頁放不下：「下一局」留在畫面底，不必每一局都先捲到底 */
-  .res:has(.w4) .go{position:sticky;bottom:calc(8px + var(--sab));z-index:1;margin-top:0}.res:has(.w4) .go .big{box-shadow:inset 0 1px 0 oklch(1 0 0/.5),0 0 34px 22px rgb(7 10 8/.94)}
+  /* 矮手機一頁放不下：「下一局」留在畫面底，不必每一局都先捲到底。鈕底下墊整條寬的深色，正要捲上來的那一排淡進去，不會露半排牌在鈕的兩旁 */
+  .res:has(.w4) .go{position:sticky;bottom:calc(-12px - var(--sab));z-index:1;margin:-18px -16px calc(-12px - var(--sab));padding:30px 16px calc(12px + var(--sab));align-self:stretch;justify-content:center;pointer-events:none;background:linear-gradient(transparent,rgb(7 10 8/.97) 28px)}.res:has(.w4) .go>*{pointer-events:auto}
   .w4 .who{grid-area:1/1}.w4 .hear{grid-area:1/2}.w4 .hear .t{--w:20px}.w4 .hear em{font-size:16px}
 }
 @media (max-height:520px){
@@ -31,6 +32,8 @@ const CSS = `
   .w4>li{grid-template-columns:104px auto 1fr;min-height:36px;padding:4px 2px}.w4 .cards{--w:19px;gap:4px 8px}.w4 .op{--w:17px}.w4 .fl{--w:14px}.w4 .who b{font-size:15px}.w4 .who span{font-size:13.5px}.w4 .who i{display:none}.w4 .who em,.w4 .who em.more{display:none}.w4 .hear .t{--w:19px}.w4 .hear em{font-size:15px}
   .res:has(.w4) .go{position:fixed;right:calc(14px + var(--sar));top:12px}
 }
+/* 小手機橫拿：胡的那一排牌寬到右上角，往下讓開「下一局」 */
+@media (max-height:520px) and (max-width:760px){.res:has(.w4) .rh{margin-top:26px}}
 `;
 const num = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"), sign = n => (n > 0 ? "+" : "") + num(n), tone = n => n > 0 ? "pos" : n < 0 ? "neg" : "";
 /* Bodoni 的加減號細到看不見（−200 會被讀成 200），符號換一套字 */
