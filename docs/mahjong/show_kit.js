@@ -124,7 +124,7 @@ export function createShow({game, list, only}){
        ⚠️ 以前是照登記的順序各講各的：先聽到「等我選」亮了燈、畫了字，才聽到「整桌擺好了」又收掉，「碰／過」整排不見，只能等時間到 */
     late(t, f){ if(!this.owe){ this.owe = []; queueMicrotask(() => { const L = this.owe; this.owe = null; for(const w of LATE) for(const [k, g] of L) if(k === w && !this.dead) g(); }); } this.owe.push([t, f]); }
     /* 蓋掉某一塊的畫法。f 回 true（或要的值）＝我畫了；回空的＝這次不管，照原本的。有哪幾塊見 接口 */
-    over(slot, f){ this.live(); this.slots[slot] = f; if(slot === "shot") TB.reframe(500); else this.late("draw", () => { if(this.slots[slot] === f && game.redraw) game.redraw(slot); }); return () => { if(this.slots[slot] !== f) return; delete this.slots[slot]; if(slot === "shot") TB.reframe(500); else if(game.redraw) game.redraw(slot); }; }
+    over(slot, f){ this.live(); this.slots[slot] = f; if(slot === "shot") TB.reframe(game.now("restore") ? 500 : 0) /* 這一局的牌還沒擺出來：直接到位，不要讓人看到桌子在滑 */; else this.late("draw", () => { if(this.slots[slot] === f && game.redraw) game.redraw(slot); }); return () => { if(this.slots[slot] !== f) return; delete this.slots[slot]; if(slot === "shot") TB.reframe(500); else if(game.redraw) game.redraw(slot); }; }
     /* 讓牌局等我一下：f(ctx) 回 Promise。⚠️ 要在第一個 await 之前掛好，不然那一次就不等 */
     gate(name, f){ this.live(); this.gates[name] = f; return () => { delete this.gates[name]; }; }
     sfx(n, f){ this.live(); const L = wrap(n), x = {k:this, f}; L.push(x); return this.own(() => { const i = L.indexOf(x); if(i >= 0) L.splice(i, 1); }); }

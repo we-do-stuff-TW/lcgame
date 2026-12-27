@@ -414,7 +414,7 @@ function menu(){
   $("go").textContent = has ? "回到牌桌" : "坐下"; $("resume").hidden = !has; SHOW.enter("start"); SHOW.emit("menu", {has:saved});
   /* 桌邊的房間蓋著這一頁（show_start.js 把它藏起來）的話，走的時候直接收掉。照樣淡出的話，房間一拆它就露出來，像跳錯頁 */
   const leave = fn => { SND.unlock(); if(getComputedStyle(s).visibility === "hidden") s.hidden = true; else{ s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); } $("bar").hidden = false; $("seats").hidden = false; fn(); };
-  $("go").onclick = () => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } SHOW.enter("table"); if(has) return resume(old); TB.arrive(); begin(); });
+  $("go").onclick = () => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } onTable(() => { if(has) return resume(old); TB.arrive(); begin(); }); });
   $("resume").onclick = () => {
     const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
     n.onclick = () => dlg.close(); y.onclick = () => { dlg.close(); store("mj.save", null); p.innerHTML = ""; menu(); }; open("重新開始這一場？", b);
@@ -434,7 +434,10 @@ function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.d
 /* 牌桌還在搬進來（剛開網頁）就按了：等它好。
    鏡頭推近只給從頭發牌的那一桌：回到打到一半的桌子可能馬上就輪到你，牌還在滑，看準了點下去會點到隔壁那張 */
 let up = false, onUp; const booted = new Promise(r => { onUp = r; });
-function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; shy = !!live; $("seats").hidden = shy; G = null; clearBar(); paintSeats(); SHOW.enter("table"); if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }
+/* 坐到牌桌前：演出先掛好（鏡頭怎麼取景是它決定的）才擺牌。先擺牌的話，重新整理回來會看到手牌滑一張牌的寬度，剛好在你要按下去的時候。
+   檔案平常在前一頁就拿好了，這裡等不到一格；網路太慢最多等四秒，晚到的自己補上 */
+function onTable(f){ const h = hop; SHOW.enter("table"); SHOW.ready(4000).then(() => { if(h === hop && at === "table") f(); }); }
+function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; shy = !!live; $("seats").hidden = shy; G = null; clearBar(); paintSeats(); onTable(() => { if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }); }
 function toSolo(){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toSolo(); }); } clear(); ON = false; G = null; L.close(); TB.doze(false); menu(); CHAT.paint(); }
 const entered = d => { if(d.room.phase === "lobby") toRoom(); else toTable(false); };
 const login = next => { location.href = "../login.html?next=" + encodeURIComponent(location.pathname + (next || "")); };
@@ -520,7 +523,7 @@ function stageUp(){
   const seed = Q.get("seed"), dm = E.newMatch({seed:3}), d = E.startHand(dm);
   await TB.newHand(d.G, {instant:true}); up = true; onUp(); if(at === "lobby") TB.doze(true); requestAnimationFrame(() => $("table").classList.add("on"));
   window.MJ = MJ; SHOW.enter(at);
-  if(AUTO || seed){ at = "table"; $("bar").hidden = false; $("seats").hidden = false; SHOW.enter("table"); if(Q.get("rate")) TB.setRate(+Q.get("rate")); begin({seed:+seed || 1, dealer:+Q.get("dealer") || 0}); }
+  if(AUTO || seed){ at = "table"; $("bar").hidden = false; $("seats").hidden = false; if(Q.get("rate")) TB.setRate(+Q.get("rate")); onTable(() => begin({seed:+seed || 1, dealer:+Q.get("dealer") || 0})); }
   else await arrive(await who, url, last);
 })();
 async function arrive(signed, url, last){
