@@ -24,6 +24,7 @@ import { real, fonts, carve, V, Q, SERIF, io } from "./room_set.js";
 import { hud, pad, ledge, plaque } from "./room_hud.js";
 import { START } from "./room_glyph.js";
 import { live } from "./room_live.js";
+import { CHAIR } from "./people.js";
 
 const CREAM = "#e9e4cf", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", N = CAST.length;
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x)), mod = (a, n) => ((a % n) + n) % n;
@@ -111,7 +112,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     furniture();
     o.wall = low || port && h < 700 ? .92 : 1; bricks.scale.setScalar(o.wall);      /* 橫拿和矮的手機：牌牆小一圈，桌沿和牌牆中間那條布才印得下字 */
     o.c = port ? [1.32, -1.8] : low ? [1.24, -1.12] : [1.28, -1.2]; o.g = port ? {s:[1.0, 2.05], z:[2.1, .95]} : {s:[.80, low ? 1.6 : 1.72], z:[low ? 2.2 : 2.36, .75]}; o.sz = port ? -.2 : .08;
-    return port ? {el:o.el, fov:30, box:[-6, 52 + st + Math.max(0, free - o.z0 * .74) * .7, W + 6, Math.min(o.b0 - o.z0 * .5, 52 + st + Math.max(0, free - o.z0 * .74) * .7 + hn)], pts:[V(-6.15, 0, 6.15), V(6.15, 0, 6.15), V(0, P[2].position.y + 2.45 * Math.cos(o.el), P[2].position.z - 2.45 * Math.sin(o.el))]} : {el:o.el, fov:30, box:[W * .012, low ? 26 : 50, W * .988, h * .965], pts:[V(-8.5, 2.6, .1), V(8.5, 2.6, .1), V(0, low ? 2.85 : 3.3, low ? -6.35 : -6.75), V(-6.1, -.3, 6.2), V(6.1, -.3, 6.2)]};
+    return port ? {el:o.el, fov:30, box:[-6, 52 + st + Math.max(0, free - o.z0 * .74) * .7, W + 6, Math.min(o.b0 - o.z0 * .5, 52 + st + Math.max(0, free - o.z0 * .74) * .7 + hn)], pts:[V(-6.15, 0, 6.15), V(6.15, 0, 6.15), V(0, P[2].position.y + 2.45 * Math.cos(o.el), P[2].position.z - 2.45 * Math.sin(o.el))]} : {el:o.el, fov:30, box:[W * .012, low ? 6 : 14, W * .988, h * .965], pts:[V(-8.5, 2.6, .1), V(8.5, 2.6, .1), V(0, CHAIR.wide[2].p[1] + CHAIR.wide.top[2] * CHAIR.wide[2].k, CHAIR.wide[2].p[2]) /* 對面最高那位的頭頂：跟牌桌讀同一張表，這裡寫死的話人一放大頭髮就切掉 */, V(-6.1, -.3, 6.2), V(6.1, -.3, 6.2)]};
   }
   const chairs = [1, 2, 3].map(r => R.chair(r)).filter(Boolean); chairs.forEach(c => R.keep(c, "visible"));
   const furniture = () => { for(const r of [1, 2, 3]){ const c = R.chair(r); if(c) c.visible = !o.port || r === 2 && got[2] < 0; } };
@@ -156,7 +157,9 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     /* 直拿：三家的手搭在桌沿上，指尖伸到 -5.03。名字印在指尖和牌牆中間那條布的正中央，那條多高字就多大，才不會壓在手底下 */
     const tip = R.px(V(0, .05, -5.03))[1], top = R.px(V(0, .61 * o.wall, -3.52 * o.wall))[1], far = port ? zAt((tip + top) / 2 + .5, -5.4, -3) : -5.08, big = f * (port ? 1.07 : low ? 1.0 : 1.32), whoH = port ? lim(13, top - tip - 1, big) : big, P2 = [0, port ? [4.15, far] : [4.48, .8], [0, far], port ? [-4.15, far] : [-4.48, .8]];
     share.set(0, o.sz, big * 1.18); let nx = port ? 3.75 : 3.55; const zb = port && o.h < 600 ? 4.52 : 4.62; const mePx = port ? f : big * .92, meAt = () => R.px(V(nx, 0, zb))[0]; while(!port && meAt() + nam[0].full * mePx / 2 > padX() - 22 && (nx -= .1) > 2.4); nam[0].trim(mePx, port ? 1e4 : (padX() - 22 - meAt()) * 2); nam[0].set(nx, zb, mePx);      /* 螢幕窄的時候本子會蓋到桌角：這一行往裡讓，左邊那行跟著對稱 */
-    { const at = x => rule.set(x, zb, port ? Math.max(13, f * .9) : big * .92), X = port ? -3.5 : -nx, a = R.px(V(-5.55, 0, 4.62))[0] + 7; at(X); const over = a - rule.box()[0]; if(port && over > 0) at(X + over / (R.px(V(-4.55, 0, 4.62))[0] - a + 7)); }      /* 桌子小的時候這行比較寬，不要騎在桌沿的金線上 */ wait.set(0, port ? 1.9 - (1 - o.wall) * 3.6 : low ? 1.6 : 1.95, big);      /* 矮的手機牌牆縮小一圈，這行跟著往內，不然字腳被牌牆切掉 */
+    { const at = x => rule.set(x, zb, port ? Math.max(13, f * .9) : big * .92), X = port ? -3.5 : -nx, a = R.px(V(-5.55, 0, 4.62))[0] + 7; at(X); const over = a - rule.box()[0]; const u = R.px(V(-4.55, 0, 4.62))[0] - a + 7; if(port && over > 0) at(X + over / u);
+      /* 橫的：自己站在桌子中間，頭最寬的那位（戴耳機的）左右各佔高的 .47。螢幕窄的時候這行會伸到臉後面，往外讓，讓到金線為止 */
+      const hit = rule.box()[2] - (o.W / 2 - o.z0 * .47 - 8); if(!port && hit > 0) at(X - Math.min(hit, Math.max(0, -over)) / u); }      /* 桌子小的時候這行比較寬，不要騎在桌沿的金線上 */ wait.set(0, port ? 1.9 - (1 - o.wall) * 3.6 : low ? 1.6 : 1.95, big);      /* 矮的手機牌牆縮小一圈，這行跟著往內，不然字腳被牌牆切掉 */
     for(const r of [1, 2, 3]) { const [x, z] = P2[r]; if(port || r === 2){ const g = Math.sign(x); nam[r].trim(12, g ? Math.abs(R.px(V(5.5 * g, 0, z))[0] - R.px(V(0, 0, z))[0]) - Math.min(8, nam[2].full) * whoH / 2 - 12 : 1e4, 4.5); nam[r].set(x, z, whoH, r === 2 ? 0 : 66); if(r !== 2){ const e = R.px(V(5.5 * g, 0, z))[0], b = nam[r].box(), out = g > 0 ? b[2] - e + 3 : e - b[0] + 3; if(out > 0) nam[r].set(x - g * out / Math.abs(R.px(V(1, 0, z))[0] - R.px(V(0, 0, z))[0]), z, whoH, 66); } continue; } const c = R.px(V(0, 0, z))[0], a = R.px(V(3.54 * o.wall, .61 * o.wall, z))[0], b = R.px(V(5.36, 0, z))[0], u = R.px(V(1, 0, z))[0] - c;
       /* 長名字：左右兩位的手搭在桌沿上，伸進來大約到 5.0；牌牆往鏡頭這邊越來越寬，要量跟這行字一樣高的那一段。短的照樣站在整條布的正中央，長的只用牌牆到指尖那一段，再放不下就截短 */
       const y = R.px(V(0, 0, z))[1] + big * .5, wx = 3.54 * o.wall, wy = .61 * o.wall; let p = z, q = z + 4; for(let i = 0; i < 16; i++){ const m = (p + q) / 2; R.px(V(wx, wy, m))[1] < y ? p = m : q = m; }

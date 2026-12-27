@@ -18,8 +18,8 @@ import { watch } from "./actor_table.js";
    開房、開場那頁（room_live.js）橫的也用這張，進牌桌的時候人才不會忽大忽小；抓位（grab_base.js）、旗子（lian_stand.js）的直拿也讀這裡。
    直拿手機：三家排在畫面上方、離鏡頭一樣遠，倍率也一樣。左右兩位沒有椅子，身體照樣是坐姿，腿被桌沿擋住 */
 export const CHAIR = {
-  wide:{top:{1:5.14, 2:4.87, 3:5.14}, 1:{p:[6.85, -.88, .1], face:-Math.PI / 2, to:.30, k:.9}, 2:{p:[0, -1.66, -6.75], face:0, to:0, k:1.13}, 3:{p:[-6.85, -.88, .1], face:Math.PI / 2, to:-.30, k:.9}},
-  port:{top:{1:5.7, 2:5.7, 3:5.7}, 1:{p:[3.45, -.75, -7.1], face:0, to:-.12, k:.86}, 2:{p:[0, -.75, -7.1], face:0, to:0, k:.86}, 3:{p:[-3.45, -.75, -7.1], face:0, to:.12, k:.86}}
+  wide:{top:{1:5.22, 2:4.93, 3:5.22}, 1:{p:[6.85, -.88, .1], face:-Math.PI / 2, to:.30, k:.9}, 2:{p:[0, -1.66, -6.75], face:0, to:0, k:1.13}, 3:{p:[-6.85, -.88, .1], face:Math.PI / 2, to:-.30, k:.9}},
+  port:{top:{1:5.71, 2:5.71, 3:5.71}, 1:{p:[3.45, -.75, -7.1], face:0, to:-.12, k:.86}, 2:{p:[0, -.75, -7.1], face:0, to:0, k:.86}, 3:{p:[-3.45, -.75, -7.1], face:0, to:.12, k:.86}}
 };
 /* 他的頭（含頭髮）在房間的哪裡，一串點。剛坐好、還沒開始動的時候記下來：旗子要站在他頭旁邊，當場量的話，他正好歪著頭就會站歪，等他坐正又蓋到字 */
 const skull = a => { const L = [], v = new THREE.Vector3(); a.root.updateWorldMatrix(true, true); a.root.traverse(o => { if(!o.isSkinnedMesh) return; const g = o.geometry.attributes, h = o.skeleton.bones.indexOf(a.B.Head); for(let i = 0; i < g.position.count; i += 5) if(g.skinIndex.getX(i) === h && g.skinWeight.getX(i) > .5) L.push(...o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)); }); return L; };
