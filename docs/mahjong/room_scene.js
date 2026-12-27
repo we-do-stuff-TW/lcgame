@@ -306,7 +306,7 @@ body.r2on .table::after{height:92px!important;background:linear-gradient(rgb(8 5
 .r2-msg{position:absolute;z-index:7;top:calc(58px + var(--sat));left:50%;translate:-50% 0;margin:0;padding:8px 18px;max-width:calc(100% - 48px);border-radius:99px;font-size:max(14px,calc(var(--f)*.9));color:var(--ink);background:rgb(96 20 14/.94);box-shadow:0 6px 20px rgb(0 0 0/.45)}
 .r2.pick>:is(.hit,.r2-who){visibility:hidden}
 .r2 [aria-disabled=true]{cursor:default}
-.r2-who{position:absolute;z-index:2;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.r2-who{position:absolute;z-index:2;display:grid;place-items:end center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .r2-kick{min-height:44px;padding:0 20px;font:700 max(15px,calc(var(--f)*1.02))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#ffe9b8;background:linear-gradient(#9c1d13,#7d130b);border-radius:6px;box-shadow:inset 0 0 0 3px #7d130b,inset 0 0 0 4px rgb(217 169 78/.8),0 5px 14px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
 .r2-who.on .r2-kick,.r2-kick:focus-visible{opacity:1;pointer-events:auto}
 @media (hover:hover){.r2-who:hover .r2-kick{opacity:1;pointer-events:auto}}

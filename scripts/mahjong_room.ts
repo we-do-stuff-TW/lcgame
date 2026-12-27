@@ -1,0 +1,107 @@
+// 房間與單機開場（桌邊換人那一版，room_scene.js）走一遍：兩個真的瀏覽器、本機的伺服器，不碰線上。
+//   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back]
+// room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始
+// back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
+// H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
+// 抓不到的：真的手機鍵盤（iPhone 的鍵盤不會讓整頁變矮，這裡只有 Android 那種）、真的分享選單。
+import { Player, startNet } from "./_mjnet.ts";
+if (!Deno.env.get("MJ_PEOPLE")) { console.error("要給 MJ_PEOPLE（素材的資料夾），不然測到的是原本那一頁"); Deno.exit(1); }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), OUT = (Deno.args[0] ?? await Deno.makeTempDir()).replace(/\/$/, "") + "/", PART = Deno.args[1] ?? "";
+await Deno.mkdir(OUT, { recursive: true }); let bad = 0; const ok = (v: unknown, t: string) => { console.log((v ? "✓ " : "✗ ") + t); if (!v) bad++; };
+
+async function room() {
+  const net = await startNet({ speed: 4, seed: 77 });
+  const SZ: Record<string, any> = { mac: { w: 1440, h: 900 }, ph: { w: 393, h: 852, dpr: 2, mobile: true }, land: { w: 844, h: 390, dpr: 2, mobile: true }, se: { w: 375, h: 553, dpr: 2, mobile: true } };
+  const a = await Player.open(net.base, { uid: "1", name: "阿甲", ...SZ[Deno.env.get("H") ?? "mac"] }), b = await Player.open(net.base, { uid: "2", name: "小乙同學", ...SZ[Deno.env.get("B") ?? "ph"] });
+  const hit = async (p: Player, sel: string) => { const q = await p.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e||e.hidden)return null;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,t=document.elementFromPoint(x,y);return {x,y,ok:!!t&&(t===e||e.contains(t)||t.contains(e)),top:t&&(t.className+' '+(t.dataset.k||''))}})()`); if (!q) throw new Error(p.name + " 沒有 " + sel); if (!q.ok) { ok(false, p.name + " " + sel + " 被蓋住：" + q.top); return; } await p.hit(q.x, q.y); await sleep(120); };
+  const nm = (p: Player) => p.eval(`[1,2,3].map(r=>{const a=document.querySelector('.r2 [data-k=ai'+r+']'),w=document.querySelector('.r2-who[data-r="'+r+'"]');return a.hidden?(w.hidden?'坐':'可移除 '+w.firstChild.getAttribute('aria-label')):'空'}).join('|')`);
+  const step = async (t: string, f: () => Promise<void>) => { try { await f(); } catch (e) { ok(false, t + "：" + (e as Error).message.slice(0, 300)); await a.shot(OUT + "bad-a.png").catch(() => {}); await b.shot(OUT + "bad-b.png").catch(() => {}); } };
+  let code = "";
+  await step("開房", async () => {
+    await a.go("/mahjong/?ppl=/__ppl/&open=1"); await a.until("document.querySelector('.r2')", "3D 房間", 60000); code = await a.eval("MJ.NET.code"); await sleep(3500); await a.shot(OUT + "1-alone.png");
+    ok(await nm(a) === "空|空|空", "一個人：三個空位都能放電腦 " + await nm(a)); ok(await a.eval("document.querySelector('.r2-ch').hidden"), "沒有人可以聊：沒有本子");
+  });
+  await step("放電腦", async () => {
+    await hit(a, ".r2 [data-k=ai2]"); await a.until("MJ.NET.room.seats.filter(s=>s.kind==='ai').length===1", "電腦坐下", 5000); await sleep(3500); await a.shot(OUT + "2-ai.png"); ok(true, "放一個電腦 " + await nm(a));
+  });
+  await step("朋友進來", async () => {
+    await b.go(`/mahjong/?ppl=/__ppl/&room=${code}`); await b.until("document.querySelector('.r2')", "3D 房間", 60000); await a.until("MJ.NET.chatOn()", "看到朋友", 5000); await sleep(4000); await a.shot(OUT + "3-two-a.png"); await b.shot(OUT + "3-two-b.png");
+    ok(await b.eval("document.querySelector('.r2 [data-k=go]').hidden && document.querySelector('.r2 [data-k=rule]').getAttribute('aria-label').startsWith('看規則')"), "不是房主：沒有開始、看規則");
+    ok(!(await b.eval("[...document.querySelectorAll('.r2-who')].some(e=>!e.hidden)")), "不是房主：不能移除人");
+  });
+  await step("聊天", async () => {
+    if (await a.eval("innerWidth>760")) { await hit(a, ".r2-ch .ch-box input"); await a.type("我開好桌了"); await a.page.key("Enter"); await a.eval("(()=>{const i=document.querySelector('.r2-ch .ch-box input');i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()"); }
+    await b.until("MJ.NET.chat.length", "收到", 6000); await hit(b, await b.eval("innerWidth>760") ? ".r2-ch .ch-in, .r2-ch .ch-fake" : ".r2-ch .ch-fake"); await sleep(400); await b.shot(OUT + "4-pad.png"); ok(await b.eval("document.activeElement.tagName==='INPUT'"), "手機點「說點什麼」：游標在打字框");
+    await b.type("來了，再等我一下"); await b.eval("document.querySelector('.ch-sheet .ch-send').click()"); await a.until("MJ.NET.chat.length===2", "收到回話", 6000); await sleep(500); await a.shot(OUT + "4-chat-a.png");
+    // 鍵盤出來：Android 是整頁變矮
+    if (SZ[Deno.env.get("B") ?? "ph"].h > 800) { await b.page.size(393, 520, 2, true); await sleep(900); await b.shot(OUT + "4-kb-short.png"); await b.page.size(393, 852, 2, true); await sleep(600); }
+    await b.eval("document.querySelector('.ch-sheet .ch-x').click()"); await sleep(600); await b.shot(OUT + "4-chat-b.png");
+  });
+  await step("改規則", async () => {
+    await hit(a, ".r2 [data-k=rule]"); await sleep(400); await a.shot(OUT + "5-rule-a.png"); await a.eval("[...document.querySelectorAll('.r2-rule [data-p]')].find(x=>x.textContent==='兩圈').click();[...document.querySelectorAll('.r2-rule [data-p]')].find(x=>x.textContent==='開').click()"); await b.until("MJ.NET.room.cfg.rounds===2&&MJ.NET.room.cfg.tips===true", "收到新規則", 6000); await hit(a, ".r2-rule .dn"); await hit(b, ".r2 [data-k=rule]"); await sleep(500); await b.shot(OUT + "5-rule-b.png"); ok(await b.eval("!document.querySelector('.r2-rule [data-p]')"), "不是房主：只能看"); await hit(b, ".r2-rule .dn"); ok(true, "改圈數、推薦牌，兩邊都看到");
+  });
+  await step("換角色", async () => {
+    await hit(b, ".r2 [data-k=sw]"); await sleep(1800); await b.shot(OUT + "6-pick-b.png"); const mine = await a.eval("MJ.NET.room.seats[MJ.NET.seat()].ch"), i = +mine.slice(1) - 1;
+    ok(await b.eval(`document.querySelectorAll('.r2 .tl')[${i}].getAttribute('aria-disabled')==='true'`), "被選走的不能選"); const was = await b.eval("MJ.NET.room.seats[MJ.NET.seat()].ch"); await b.eval(`document.querySelectorAll('.r2 .tl')[${i}].click()`); await sleep(700); ok(await b.eval("MJ.NET.room.seats[MJ.NET.seat()].ch") === was, "點被選走的：沒有反應");
+    const ai = await a.eval("MJ.NET.room.seats.find(s=>s.kind==='ai').ch"); await b.eval(`document.querySelectorAll('.r2 .tl')[${+ai.slice(1) - 1}].click()`); await b.until(`MJ.NET.room.seats[MJ.NET.seat()].ch===${JSON.stringify(ai)}`, "換成電腦那位", 5000); await a.until(`MJ.NET.room.seats.find(s=>s.kind==='ai').ch!==${JSON.stringify(ai)}`, "電腦換一位", 5000); ok(await b.eval("MJ.wish") === ai, "想要的角色有記住");
+    // 兩邊同一刻搶同一位
+    await hit(a, ".r2 [data-k=sw]"); await sleep(1500); await a.shot(OUT + "6-pick-a.png"); const free = await a.eval("(()=>{const u=MJ.NET.room.seats.map(s=>s.ch);return ['p01','p02','p03','p04','p05','p06','p07','p08'].find(c=>!u.includes(c))})()"), j = +free.slice(1) - 1; await Promise.all([a, b].map((p) => p.eval(`document.querySelectorAll('.r2 .tl')[${j}].click()`))); await sleep(2500);
+    const s = await a.eval("MJ.NET.room.seats.filter(s=>s.kind==='human').map(s=>s.ch)"), sel = await Promise.all([a, b].map((p) => p.eval("[...document.querySelectorAll('.r2 .tl')].findIndex(t=>t.getAttribute('aria-checked')==='true')"))), own = await Promise.all([a, b].map((p) => p.eval("+MJ.NET.room.seats[MJ.NET.seat()].ch.slice(1)-1")));
+    ok(s[0] !== s[1] && s.includes(free), "同時搶同一位：只有一個人拿到 " + s); ok(sel[0] === own[0] && sel[1] === own[1], `畫面跟伺服器一樣 ${sel} / ${own}`); const msg = await Promise.all([a, b].map((p) => p.eval("document.querySelector('.r2-msg').textContent"))); ok(msg.some((x) => /選/.test(x)), "沒搶到的看到原因：" + msg); await b.shot(OUT + "6-race-b.png");
+    await hit(a, ".r2 [data-k=ok]"); await hit(b, ".r2 [data-k=ok]"); await sleep(900);
+  });
+  await step("到齊", async () => { for (const r of [1, 2, 3]) if (!(await a.eval(`document.querySelector('.r2 [data-k=ai${r}]').hidden`))) { await hit(a, `.r2 [data-k=ai${r}]`); await sleep(700); } await sleep(3500); await a.shot(OUT + "7-full-a.png"); await b.shot(OUT + "7-full-b.png"); ok(await nm(a) !== "", "到齊 " + await nm(a)); });
+  await step("移除", async () => {
+    const r = await a.eval("[1,2,3].find(r=>{const s=MJ.NET.around()[r];return s.kind==='ai'})"), q = await a.eval(`(()=>{const r=document.querySelector('.r2-who[data-r="${r}"]').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); await a.page.move(q[0], q[1]); await sleep(300); await a.shot(OUT + "8-kick.png"); if (await a.eval("matchMedia('(hover:hover)').matches")) await hit(a, `.r2-who[data-r="${r}"] button`); else { await a.hit(q[0], q[1]); await sleep(250); await a.shot(OUT + "8-kick.png"); await hit(a, `.r2-who[data-r="${r}"] button`); }
+    await a.until("MJ.NET.around()[" + r + "].kind==='open'", "空出來", 5000); await sleep(1200); await a.shot(OUT + "8-gone.png"); ok(true, "移除電腦");
+    const h = await a.eval("[1,2,3].find(r=>MJ.NET.around()[r].kind==='human')"); await a.eval(`document.querySelector('.r2-who[data-r="${h}"] button').click()`); await b.until("MJ.at==='lobby'", "被移出去回大廳", 5000); ok(await b.eval("document.getElementById('lbErr').textContent"), "被移走的回大廳，看到：" + await b.eval("document.getElementById('lbErr').textContent")); ok(await b.eval("!document.querySelector('.r2')&&!document.body.classList.contains('r2on')&&!!document.querySelector('#room #chBar')&&!!document.querySelector('.rm-sheet #chRoom')"), "3D 房間拆乾淨、聊天的節點還回去了"); await b.shot(OUT + "8-lobby-b.png");
+  });
+  await step("回來、房主走", async () => {
+    await b.go(`/mahjong/?ppl=/__ppl/&room=${code}`); await b.until("document.querySelector('.r2')", "回到房間", 30000); ok(await b.eval("MJ.NET.room.seats[MJ.NET.seat()].ch===MJ.wish"), "回來坐的是 " + await b.eval("MJ.NET.room.seats[MJ.NET.seat()].ch+' 想要 '+MJ.wish"));
+    await hit(a, ".r2-t[data-t=leave]"); await a.until("MJ.at==='lobby'", "離開", 5000); await b.until("!document.querySelector('.r2 [data-k=go]').hidden", "變成房主", 40000); await sleep(1500); await b.shot(OUT + "9-host-b.png"); ok(true, "房主走了：朋友變房主，有開始");
+    await a.go(`/mahjong/?ppl=/__ppl/&room=${code}`); await a.until("document.querySelector('.r2')", "回來當客人", 30000); await sleep(2500); await a.shot(OUT + "9-guest-a.png"); ok(await a.eval("document.querySelector('.r2 [data-k=go]').hidden"), "回來的人不是房主");
+  });
+  await step("斷線", async () => {
+    await a.page.cdp("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await a.eval("dispatchEvent(new Event('offline'))"); await a.until("MJ.NET.lost", "知道斷線", 40000).catch(() => {}); await sleep(700); await a.shot(OUT + "10-lost-a.png"); ok(await a.eval("document.querySelector('.r2-msg').textContent") === "連不上，重連中", "斷線：" + await a.eval("document.querySelector('.r2-msg').textContent"));
+    await a.page.cdp("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await a.eval("dispatchEvent(new Event('online'))"); await a.until("!MJ.NET.lost&&document.querySelector('.r2-msg').hidden", "接回來", 40000); ok(true, "接回來，那句話不見了");
+  });
+  await step("開始（有空位）", async () => {
+    a.news(); b.news(); await hit(b, ".r2 [data-k=go]"); await Promise.all([a, b].map((p) => p.until("MJ.at==='table'", "上桌", 15000))); await sleep(5000); await a.shot(OUT + "11-table-a.png"); await b.shot(OUT + "11-table-b.png"); ok(await a.eval("!document.querySelector('.r2')&&MJ.NET.room.seats.every(s=>s.kind!=='open')"), "兩邊都上桌，空位補電腦");
+    await a.until("MJ.G&&MJ.G.p[0].hand.length>=16", "拿到牌", 40000); ok(true, "牌發下來了");
+  });
+  for (const p of [a, b]) { const l = p.news(); console.log(p.name, "紀錄：", l.slice(0, 8).join("\n   ") || "無"); }
+    await a.close(); await b.close(); await net.stop().catch(() => {});
+}
+
+async function back() {
+  const step = async (t: string, p: Player, f: () => Promise<void>) => { try { await f(); } catch (e) { ok(false, t + "：" + (e as Error).message.slice(0, 300)); await p.shot(OUT + "bad.png").catch(() => {}); } };
+  const net = await startNet({ speed: 4, seed: 5 }), old = await startNet({ speed: 4, seed: 6, tamper: [["R.seats[i].ch = ok ? want as string : drawCast(R, i);", "delete R.seats[i].ch;"], ["ch: isCast(ch) ? ch : drawCast(R), ...(auto", "...(auto"], ["R.seats.forEach((s, k) => { if (k !== i && s.kind === \"ai\" && s.ch === R.seats[i].ch) s.ch = drawCast(R, k); });", ""], ["if (!isCast(x.ch)) setCast(S.R, i, null);", ""]] });
+  const a = await Player.open(net.base, { uid: "1", name: "阿甲", w: 1440, h: 900 }), b = await Player.open(net.base, { uid: "2", name: "小乙", w: 393, h: 852, dpr: 2, mobile: true });
+  await step("素材拿不到", a, async () => {
+    await a.go("/mahjong/?ppl=/__none/&open=1"); await a.until("MJ.at==='room'", "房間", 40000); await a.until("!MJ.SHOW.kits.includes('room')&&getComputedStyle(document.getElementById('room')).visibility==='visible'", "退回原本的房間", 30000); await sleep(500); await a.shot(OUT + "none-room.png"); ok(!(await a.eval("document.querySelector('.r2')")), "素材拿不到：原本的房間頁");
+    await a.press("放一個 AI", "#room").catch(async () => { await a.eval("document.querySelector('#room [data-do=ai]').click()"); }); await a.until("MJ.NET.room.seats.some(s=>s.kind==='ai')", "放電腦", 5000); await a.press("開始", "#room"); await a.until("MJ.at==='table'&&MJ.G&&MJ.G.p[0].hand.length>=16", "上桌", 40000); ok(true, "退回的房間照樣開得了");
+    await a.eval("MJ.NET.leave()"); await a.go("/mahjong/?ppl=/__none/"); await a.until("window.MJ&&MJ.at", "大廳", 30000); if (await a.eval("MJ.at") !== "lobby") await a.eval("0"); await a.eval("document.getElementById('lbSolo').click()"); await a.until("MJ.at==='start'&&!MJ.SHOW.kits.includes('start')&&getComputedStyle(document.getElementById('start')).visibility==='visible'", "退回原本的開場", 30000); await a.shot(OUT + "none-start.png"); ok(true, "素材拿不到：原本的開場頁"); console.log(a.news().slice(0, 5).join("\n"));
+  });
+  await step("舊函式", a, async () => {
+    const base = a.base; a.base = old.base; await a.go("/mahjong/?ppl=/__ppl/&open=1"); await a.until("MJ.at==='room'", "房間", 40000); await a.until("getComputedStyle(document.getElementById('room')).visibility==='visible'&&!MJ.SHOW.kits.includes('room')", "舊函式退回原本的房間", 20000); ok(await a.eval("!MJ.NET.room.seats[0].ch"), "舊的伺服器沒有角色：原本的房間頁"); await a.press("開始", "#room"); await a.until("MJ.at==='table'&&MJ.G&&MJ.G.p[0].hand.length>=16", "上桌", 40000); ok(true, "舊函式照樣開得了"); await a.eval("MJ.NET.leave()"); a.base = base; console.log(a.news().slice(0, 5).join("\n"));
+  });
+  await step("存檔", a, async () => {
+    await a.go("/mahjong/?ppl=/__ppl/"); await a.until("window.MJ&&MJ.at", "大廳", 30000); await a.eval("MJ.at==='start'||document.getElementById('lbSolo').click()"); await a.until("document.querySelector('.r2 [data-k=go]')", "開場", 20000); await sleep(1500); const cast = await a.eval("(document.querySelector('.r2 [data-k=go]').click(),0)"); await a.until("MJ.at==='table'&&localStorage.getItem('mj.save')", "上桌", 20000); await a.until("MJ.mine", "輪到我", 60000); const who = await a.eval("MJ.cast.join()");
+    await a.eval("document.getElementById('back').click()"); await a.until("MJ.at==='lobby'", "回大廳", 5000); await a.eval("document.getElementById('lbSolo').click()"); await a.until("document.querySelector('.r2')", "開場", 20000); await sleep(3000); await a.shot(OUT + "resume.png"); ok(await a.eval("document.querySelector('.r2 [data-k=go]').getAttribute('aria-label')") === "繼續" && await a.eval("document.querySelector('.r2 [data-k=sw]').hidden"), "有打到一半的：繼續、不能換角色");
+    await a.eval("document.querySelector('.r2 [data-k=go]').click()"); await a.until("MJ.at==='table'&&MJ.mine", "回到牌桌", 30000); ok(await a.eval("MJ.cast.join()") === who, "坐著的還是那四位"); await sleep(1500); await a.shot(OUT + "resumed-table.png");
+    await a.eval("document.getElementById('back').click()"); await a.until("MJ.at==='lobby'", "回大廳", 5000); await a.eval("document.getElementById('lbSolo').click()"); await a.until("document.querySelector('.r2')", "開場", 20000); await sleep(1200); await a.eval("document.querySelector('.r2 [data-k=rule]').click()"); await sleep(300); await a.shot(OUT + "again-ask.png"); await a.eval("[...document.querySelectorAll('#dlgB button')].find(x=>x.textContent==='重新開始').click()"); await sleep(1500); await a.shot(OUT + "again.png"); ok(await a.eval("document.querySelector('.r2 [data-k=go]').getAttribute('aria-label')") === "開始" && !(await a.eval("document.querySelector('.r2 [data-k=sw]').hidden")), "重新開始：換回開始、可以換角色");
+    await a.eval("document.querySelector('.r2-t[data-t=leave]').click()"); await a.until("MJ.at==='lobby'&&!document.querySelector('.r2')", "回大廳", 5000); ok(true, "回大廳，拆乾淨"); console.log(a.news().slice(0, 5).join("\n"));
+  });
+  await step("打字打到一半開局", b, async () => {
+    await a.go("/mahjong/?ppl=/__ppl/&open=1"); await a.until("document.querySelector('.r2')", "房間", 40000); const code = await a.eval("MJ.NET.code"); await b.go(`/mahjong/?ppl=/__ppl/&room=${code}`); await b.until("document.querySelector('.r2')", "房間", 40000); await a.until("MJ.NET.chatOn()", "朋友到了", 8000); await sleep(1200);
+    await a.eval("document.querySelector('.r2-ch .ch-box input').focus()"); await a.type("打到一半"); await b.eval("document.querySelector('.r2-ch .ch-fake').click()"); await sleep(300); await b.type("我也是"); await sleep(300); await b.shot(OUT + "kb-pad.png");
+    await a.eval("document.querySelector('.r2 [data-k=go]').click()"); await Promise.all([a, b].map((p) => p.until("MJ.at==='table'", "上桌", 15000))); await sleep(1500);
+    ok(await a.eval("document.activeElement.tagName==='INPUT'&&document.activeElement.value") === "打到一半", "電腦：字帶到牌桌、游標還在 " + await a.eval("document.activeElement.tagName+':'+document.activeElement.value")); ok(await b.eval("document.activeElement.tagName==='INPUT'&&document.activeElement.value") === "我也是", "手機：字帶到牌桌、鍵盤還在"); await b.shot(OUT + "kb-table.png");
+    ok(await a.eval("!!document.querySelector('.rm-sheet #chRoom')&&!!document.querySelector('#room #chBar')&&!document.querySelector('.r2')"), "聊天的節點還回去了"); console.log(a.news().concat(b.news()).slice(0, 8).join("\n"));
+  });
+    await a.close(); await b.close(); await net.stop().catch(() => {}); await old.stop().catch(() => {});
+}
+
+if (PART !== "back") await room();
+if (PART !== "room") await back();
+console.log(bad ? `壞了 ${bad} 條` : "全部過"); Deno.exit(bad ? 1 : 0);
