@@ -17,11 +17,10 @@ button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulati
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .hid{visibility:hidden!important;pointer-events:none!important}
 #stage{position:fixed;inset:0;display:grid;place-items:center}
-html.pad{background:#1b110a}
 #fr{width:100%;height:100%;border:0;display:block;background:#0b0d0c}
 .ph #fr{width:393px;height:min(852px,100%);border-radius:6px;box-shadow:0 18px 50px rgb(40 28 10/.28)}
-/* 右邊有東西要按的題（房間、規則、罐頭話）：示範縮一條出來，控制列不蓋到它 */
-.pad:not(.ph) #stage{right:128px}.pad:not(.ph){background:#1b110a}
+/* 示範縮一條出來，控制列不蓋到遊戲自己的鈕 */
+body:not(.ph) #stage{right:128px}body:not(.ph){background:#1b110a}
 /* 控制列：右下角一直排 */
 #ctl{position:fixed;right:12px;bottom:calc(12px + var(--sb));width:104px;display:grid;gap:4px;z-index:5}
 #ctl button{height:40px;background:var(--paper);border-radius:5px;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;box-shadow:0 1px 3px rgb(0 0 0/.3)}
@@ -29,7 +28,7 @@ html.pad{background:#1b110a}
 #ctl button[aria-pressed=true]{background:var(--red);color:#fff}
 #ctl button.got::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:6px;vertical-align:2px}
 #cT{height:52px!important;line-height:1.25;font-weight:700!important;white-space:normal!important}
-#cT small{display:block;font:600 13px var(--num);color:var(--mut)}
+#cT small,#cS small{display:block;font:600 13px var(--num);color:var(--mut)}
 #vs{display:grid;gap:4px}
 /* 狀態另外一塊；五顆以上收成兩欄，不然整排長到蓋住示範 */
 #vs .ss{display:grid;gap:4px;grid-column:1/-1}#vs [data-v]+.ss{margin-top:8px}#vs .two{grid-template-columns:1fr 1fr;grid-template-rows:repeat(var(--r),auto);grid-auto-flow:column}#vs .two button{padding:0 2px}
@@ -37,7 +36,10 @@ html.pad{background:#1b110a}
 @media (min-width:761px){#vs{display:grid;grid-template-columns:1fr 1fr;gap:4px}#vs [data-v]{padding:0 2px}#vs:has([data-v="0"]):not(:has([data-v="c"])) [data-v="0"]{grid-column:1/-1}}
 #ctl #cK{background:var(--green);color:#fff;font-weight:700}#ctl #cK[aria-pressed=true]{background:var(--paper);color:var(--green)}#ctl #cK.hid{display:none}
 ::selection{background:#e6c98a;color:var(--ink)}html{scrollbar-color:#8a7a5c transparent}
-body.min #ctl .m,#cS{display:none}
+#cS{display:none}
+button{transition:scale .14s cubic-bezier(.2,.8,.2,1)}button:active{scale:.96;transition-duration:.06s}
+/* 說明蓋上來的時候控制列整排收起來，不留半顆 */
+body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
 /* 說明 */
 #sheet{position:fixed;left:0;right:0;bottom:0;max-height:82%;overflow:auto;background:var(--paper);z-index:9;padding:22px clamp(18px,4vw,56px) calc(26px + var(--sb));box-shadow:0 -10px 40px rgb(40 28 10/.28);transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility .22s}
 #sheet.hid{transform:translateY(100%)}
@@ -63,7 +65,7 @@ body.min #ctl .m,#cS{display:none}
 .nav{display:none}
 @media (max-width:520px){
  body:not(.ph) #stage{right:0!important;bottom:calc(60px + var(--sb))}html,body{background:#1b110a}
- #ctl{display:flex;width:auto;left:8px;right:8px;justify-content:flex-end;pointer-events:none;bottom:calc(8px + var(--sb))}#ctl button{pointer-events:auto}#cS:not(.hid){display:block;margin-right:auto;min-width:0!important;background:#ddd4c1!important;box-shadow:none!important}#ctl .row,#cT,#vs .ss{display:none}#ctl #cK{order:1}#ctl #cI{order:2}#vs{display:flex}#vs:empty{display:none}
+ #ctl{display:flex;width:auto;left:8px;right:8px;justify-content:flex-end;pointer-events:none;bottom:calc(8px + var(--sb))}#ctl button{pointer-events:auto}#cS:not(.hid){display:block;margin-right:auto;min-width:0!important;background:#ddd4c1!important;box-shadow:none!important}#ctl .row,#cI,#vs .ss{display:none}#ctl #cK{order:1}#ctl #cT{order:2;height:44px!important;line-height:1.15;font-size:14px}#ctl #cT small{font-size:12px}#vs{display:flex}#vs:empty{display:none}
  #ctl button{height:44px;min-width:44px}#ctl button.got::after{display:block;margin:-2px auto 0;width:5px;height:5px}
  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.nav button{height:44px;padding:0 16px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);font-weight:500}.nav button[aria-pressed=true]{background:var(--red);color:#fff;box-shadow:none}
 }
@@ -90,7 +92,7 @@ const L = (t, v) => v === "x" ? "都不要" : v === "0" ? "現況" : "甲乙丙�
 const ls = {get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }, set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ /* 這個視窗不給存 */ } }};
 /* 答案：{題:{v, note}}，四位還沒取名的朋友存在 names。先存這台，連得上再存雲端 */
 let ans = ls.get("mj2") || {}, db = null, loaded = false, i = 0, v = "a", st = "", ready = false, turn = 0;
-const T = () => TOPICS[i]; let kt = 0;
+const T = () => TOPICS[i], phone = matchMedia("(max-width:520px)"); let kt = 0;      /* 手機直拿只有一排：題名那顆開說明，換題也在裡面 */
 /* 這一輪重問的題（r）答案另外存一格：上一輪挑的不會被當成這一輪挑的，也不會被蓋掉 */
 const A = t => t.k + (t.r || "");
 /* 出錯就記到雲端：我不能在他的瀏覽器裡看，這是唯一看得到的地方。一題一筆，不洗版 */
@@ -125,7 +127,7 @@ function go(n, keep, want){ i = (n + TOPICS.length) % TOPICS.length; const o = T
 function paint(){
   const t = T(), a = ans[A(t)] || {}; $("#cT").innerHTML = `<small>${i + 1}／${TOPICS.length}</small>${esc(t.n)}`;
   $("#vs").innerHTML = (t.o.length > 1 ? t.o.map(o => `<button type="button" data-v="${o.v}" aria-pressed="${o.v === v}" class="${a.v === o.v ? "got" : ""}">${L(t, o.v)}</button>`).join("") : "") + (t.s ? `<div class="ss${t.s.length > 4 ? " two" : ""}" style="--r:${Math.ceil(t.s.length / 2)}">${t.s.map(([k, n, short]) => `<button type="button" data-s="${k}" aria-pressed="${k === st}">${esc(t.s.length > 4 && short || n)}</button>`).join("")}</div>` : ""); $("#ctl").classList.toggle("odd", t.o.length > 1 && t.o.length % 2 > 0);
-  document.documentElement.classList.toggle("pad", !!t.pad); document.body.classList.toggle("pad", !!t.pad); const one = (t.s || []).find(x => x[0] === st); $("#cS").classList.toggle("hid", !one || t.s.length < 2); $("#cS").textContent = one ? one[1] : "";
+  const one = (t.s || []).find(x => x[0] === st); $("#cS").classList.toggle("hid", !one || t.s.length < 2); $("#cS").innerHTML = one ? `<small>${t.s.indexOf(one) + 1}／${t.s.length}</small>${esc(one[1])}` : "";
   const k = $("#cK"), on = a.v === v; k.textContent = (on ? "已選" : "選") + (t.o && t.o.length > 1 ? L(t, v) : "這個"); k.setAttribute("aria-pressed", on);
 }
 /* 挑一案（再按一次收回）。右下角那顆和說明裡那一排都走這裡 */
@@ -138,7 +140,7 @@ function info(){
 }
 function toc(){ const el = $("#sheet"); el.innerHTML = `<div class="top"><h2>題目</h2><button type="button" class="x" data-x>收起</button></div><div id="toc">${TOPICS.map((t, n) => { const a = ans[A(t)], got = a && a.v ? a.v !== "x" && t.o.length < 2 ? "可以" : L(t, a.v) : ""; return `<button type="button" data-go="${n}" aria-current="${n === i}"><i>${n + 1}</i><span>${esc(t.n)}</span><em>${got}</em></button>`; }).join("")}</div>`; show(el, true); }
 $("#sheet").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.x !== undefined) show($("#sheet"), false); else if(b.dataset.go) go(+b.dataset.go); else if(b.dataset.toc !== undefined) toc(); else if(b.dataset.re !== undefined){ show($("#sheet"), false); send(); } else if(b.dataset.st !== undefined){ st = b.dataset.st; show($("#sheet"), false); paint(); send(); } else if(b.dataset.pick !== undefined){ const k = A(T()); choose(b.dataset.pick); $("#sheet").querySelectorAll("[data-pick]").forEach(x => x.setAttribute("aria-pressed", x.dataset.pick === ans[k].v)); if(v !== b.dataset.pick && T().o.some(o => o.v === ans[k].v)){ v = ans[k].v; paint(); send(); } } };
-$("#ctl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const sheet = !$("#sheet").classList.contains("hid"); if(b.dataset.v !== undefined){ v = b.dataset.v; paint(); send(); } else if(b.dataset.s !== undefined){ st = b.dataset.s; paint(); send(); } else if(b.id === "cS"){ const l = T().s; st = l[(l.findIndex(x => x[0] === st) + 1) % l.length][0]; paint(); send(); } else if(b.id === "cK") choose(v); else if(b.id === "cR") send(); else if(b.id === "cP"){ const p = document.body.classList.toggle("ph"); b.setAttribute("aria-pressed", p); setTimeout(send, 120); } else if(b.id === "cI") sheet ? show($("#sheet"), false) : info(); else if(b.id === "cT") toc(); else if(b.id === "cB") go(i - 1); else if(b.id === "cN") go(i + 1); };
+$("#ctl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const sheet = !$("#sheet").classList.contains("hid"); if(b.dataset.v !== undefined){ v = b.dataset.v; paint(); send(); } else if(b.dataset.s !== undefined){ st = b.dataset.s; paint(); send(); } else if(b.id === "cS"){ const l = T().s; st = l[(l.findIndex(x => x[0] === st) + 1) % l.length][0]; paint(); send(); } else if(b.id === "cK") choose(v); else if(b.id === "cR") send(); else if(b.id === "cP"){ const p = document.body.classList.toggle("ph"); b.setAttribute("aria-pressed", p); setTimeout(send, 120); } else if(b.id === "cI") sheet ? show($("#sheet"), false) : info(); else if(b.id === "cT") phone.matches ? info() : toc(); else if(b.id === "cB") go(i - 1); else if(b.id === "cN") go(i + 1); };
 addEventListener("keydown", e => { if(e.target.closest("textarea,input")) return; if(e.key === "ArrowRight") go(i + 1); else if(e.key === "ArrowLeft") go(i - 1); else if(e.key === "Escape") show($("#sheet"), false); else if(e.key === "r" || e.key === "R") send(); else if(/^[0-4]$/.test(e.key)){ const l = T().o.filter(o => o.v !== "0"), w = e.key === "0" ? "0" : (l[e.key - 1] || {}).v; if(T().o.some(o => o.v === w)){ v = w; paint(); send(); } } });
 if(innerWidth < 520) $("#cP").classList.add("hid");
 /* 網址 #題、#題-案、#題-案-狀態 直接到那裡 */

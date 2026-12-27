@@ -43,12 +43,16 @@ const Q = {
   },
   bar(MJ){ MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); },
   async emote(MJ, v, s, my){
-    MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); if(s === "bots") tour(MJ, my, [2, 1, 3], ACTS);
+    MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); if(s === "bots"){ tour(MJ, my, [2, 1, 3], ACTS); return; }
+    /* 我做：自己打開那一排，不用找鈕。入口要等自己那一位載好才出來 */
+    for(let i = 0, n = 0; my === turn && i < 60; i++){ await nap(200); const b = document.querySelector(".em-go:not([hidden])"); if(!b){ n = 0; continue; } if(++n < 4) continue; if(b.getAttribute("aria-expanded") !== "true") b.click(); return; }
   },
   /* 只看中指：四家輪著比，自己也冒出來比一次 */
   async flip(MJ, v, s, my){ MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); tour(MJ, my, s === "me" ? [0] : [2, 1, 3], ["finger"]); }
 };
 
+/* 換題的時候上一題還在等：牌桌丟 Gone 叫它停手，不是壞掉 */
+const left = e => !!e && e.name === "Gone";
 let turn = 0, tier = "", at = "";
 async function go(q, v, s){
   const my = ++turn, MJ = await booted; if(my !== turn) return; clearInterval(auto); const X = MJ.TB.debug().X;
@@ -58,12 +62,12 @@ async function go(q, v, s){
     if(!tier) tier = X.FX.tier; else if(X.FX.tier !== tier && !X.FX.forced) MJ.TB.autoFx();
     if(PICK[q] !== v){ PICK[q] = v; MJ.SHOW.enter(""); } MJ.SHOW.enter("table"); await MJ.SHOW.ready(8000); if(my !== turn) return;
     document.getElementById("res").hidden = true; await Q[q](MJ, v, s || "", my); if(my === turn){ at = q + "/" + v; tell({at}); }
-  }catch(e){ console.error(e); tell({err:String(e && e.message || e)}); }
+  }catch(e){ if(left(e)) return; console.error(e); tell({err:String(e && e.message || e)}); }
 }
 /* 外殼怕漏接會重送，同一個號碼（n）只演一遍 */
 let heard = parent === window, got = 0;
 addEventListener("message", e => { const m = e.data; if(!m || !m.mj || !m.q) return; heard = true; if(m.n && m.n === got) return; got = m.n; go(m.q, m.v, m.s); });
-for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(x && x.constructor && x.constructor.name === "Gone" || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
+for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(left(x) || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
 window.LAB = {go, find, get at(){ return at; }, set at(x){ at = x; }};
 booted.then(MJ => { MJ.SND.setOn(true); const h = /^#?(\w+)-(\w+)(?:-(\w+))?$/.exec(location.hash); if(h) go(h[1], h[2], h[3]); });
 /* 「我可以聽了」要喊到外殼回話為止 */

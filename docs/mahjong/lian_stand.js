@@ -24,18 +24,19 @@ const inside = (K, l, W, H, reach, lim) => { const out = w => { const L = l.n[2]
 /* 旗子立在哪、多大、連幾次開幾幅。回 {legs, W 一幅多寬, H 從地板到柱頭多高}。
    legs 每一組：at 從哪裡站起、sg 往哪邊打開、yaw 轉幾度、n 連一二三各開幾幅、ids 這一組的每一幅是整套裡的第幾面（0＝題字）。
    pose＝整組離開房間座標、正對著鏡頭擺（自己連莊、旁邊又沒有地方立的時候）。people＝{座位:{a, …}}，還沒到的沒有 */
-export function footing(K, who, people, reach = 1){
+export function footing(K, who, people, reach = 1, under = false){
+  const nav = under && document.querySelector(".tools"), sky = nav ? nav.getBoundingClientRect().bottom + 2 : 0;
   const port = K.port, w = K.S.boxW, h = K.S.boxH, s = h / 900, m = people[who], three = (at, sg, yaw) => ({at, sg, yaw, n:[1, 2, 3], ids:[0, 1, 2]});
   /* 那一塊有 room 點寬：三幅、兩幅、一幅，挑裝得下的最多幅。一幅窄過 min 字就看不清了 */
   const row = (room, min, max) => { const n = room >= min * 3 ? 3 : room >= min * 2 ? 2 : 1; return {n:[1, Math.min(2, n), n], ids:[0, 1, 2].slice(0, n), W:clamp(room / n, min, max)}; };
   if(who && port){
     /* 直拿時三家排成一排，頭跟頭中間只站得下兩幅：對面那位左右各站一邊，左右兩位兩幅在裡側、一幅在靠畫面邊。題字都貼著他自己 */
-    const z = -8.77, H = topAt(K, 0, z, h < 720 ? 47 : 50) - FLOOR, X = px => atX(K, px, FLOOR + H * .7, z), [a, b, c] = [3, 2, 1].map(r => head(K, r, people[r])), back = [pxX(K, -1.16, .9, -8.1), pxX(K, 1.16, .9, -8.1)] /* 對面那張椅子的椅背 */, L = [a[1] + 3, Math.min(b[0], back[0]) - 1], R = [Math.max(b[1], back[1]) + 1, c[0] - 3], most = w * .088, least = w * .056;
+    const z = -8.77, H = topAt(K, 0, z, Math.max(h < 720 ? 47 : 50, sky)) - FLOOR, X = px => atX(K, px, FLOOR + H * .7, z), [a, b, c] = [3, 2, 1].map(r => head(K, r, people[r])), back = [pxX(K, -1.16, .9, -8.1), pxX(K, 1.16, .9, -8.1)] /* 對面那張椅子的椅背 */, L = [a[1] + 3, Math.min(b[0], back[0]) - 1], R = [Math.max(b[1], back[1]) + 1, c[0] - 3], most = w * .088, least = w * .056;
     if(who === 2){ const W = clamp(Math.min((R[1] - R[0]) / 2, L[1] - L[0]), least, most); return {legs:[{at:[X(R[0]), z], sg:1, yaw:0, n:[1, 1, 2], ids:[0, 2]}, {at:[X(L[1]), z], sg:-1, yaw:0, n:[0, 1, 1], ids:[1]}], W:X(w / 2 + W), H}; }
     const g = who === 1 ? R : L, k = who === 1 ? 1 : -1, W = clamp((g[1] - g[0]) / 2, least, most), edge = who === 1 ? Math.min(c[1] - 2, w - 3 - W) : Math.max(a[0] + 2, 3 + W);
     return {legs:[{at:[X(who === 1 ? g[1] : g[0]), z], sg:-k, yaw:0, n:[1, 2, 2], ids:[0, 1]}, {at:[X(edge), z], sg:k, yaw:0, n:[0, 0, 1], ids:[2]}], W:X(w / 2 + W), H};
   }
-  if(who === 2){ const z = -9.02, H = topAt(K, 2, z, Math.max(8, 26 * s)) - FLOOR, l = three([atX(K, Math.max(head(K, 2, m)[1], pxX(K, 1.25, .9, -7.55)) + 12 * s, FLOOR + H * .8, z), z], 1, 0); return {legs:[l], W:inside(K, l, 2.06, H, reach, w - 180), H}; }      /* 右上角那三顆鈕佔 170 點 */
+  if(who === 2){ const z = -9.02, H = topAt(K, 2, z, Math.max(8, 26 * s, sky)) - FLOOR, l = three([atX(K, Math.max(head(K, 2, m)[1], pxX(K, 1.25, .9, -7.55)) + 12 * s, FLOOR + H * .8, z), z], 1, 0); return {legs:[l], W:inside(K, l, 2.06, H, reach, w - 180), H}; }      /* 右上角那三顆鈕佔 170 點 */
   /* 手機橫拿又有聊天鈕：左邊那位背後那一塊全是聊天，旗子退到鈕和對面名牌中間那個空檔 */
   if(who === 3 && h < 520 && talk()){
     const z = -7.6, H = topAt(K, -5, z, 42) - FLOOR, X = px => atX(K, px, FLOOR + H * .8, z), x0 = talk().x1 + 10, p = document.querySelectorAll("#seats .seat")[2], x1 = p ? p.getBoundingClientRect().left - 8 : w * .34, r = row(x1 - x0, 15, 26);

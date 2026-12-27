@@ -33,7 +33,7 @@ export const glyphPath = ch => all[ch][0];
 export const glyph = (ch, w) => `<svg viewBox="-520 -520 1040 1040" stroke-width="${w || 26}" stroke-linejoin="round" aria-hidden="true"><path d="${all[ch][0]}"/></svg>`;
 const LATE = ["seats", "menu", "restore", "draw", "ask"];      /* 半路掛上來要補的，照這個順序（Kit 的 late） */
 /* 已經拆掉的模組，等到一半的程式醒過來還想加東西：丟這個讓它停手。不是錯誤，不報 */
-export class Gone extends Error {}
+export class Gone extends Error { get name(){ return "Gone"; } }      /* 名字寫死：併檔壓縮會把類別改名，隔一份的程式只能認名字 */
 
 /* game＝window.MJ 那一包；list＝show.js 的 SHOWS；only＝網址上的 ?show= */
 export function createShow({game, list, only}){

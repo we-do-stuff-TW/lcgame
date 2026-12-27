@@ -4,7 +4,7 @@ import { THREE, reduced } from "./show_kit.js";
 import { loop, tween, hand, warm, light, ease, ADD, GAIN, LIT, GLOW } from "./glow.js";
 const VS = "varying vec2 vP; uniform vec2 uSz; void main(){ vP = position.xy * uSz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
 /* 三檔亮度：core 線芯、side 線旁那圈、spill 照到牌和木頭上的、head 走過去的那個頭比整條多亮多少、breath 呼吸起伏幾成 */
-const LEVELS = {暗:{core:.36, side:.11, spill:.14, head:.3, breath:.05}, 中:{core:.62, side:.2, spill:.34, head:.5, breath:.07}, 亮:{core:1.05, side:.36, spill:.8, head:.9, breath:.1}}, LEVEL = "中";
+const LEVELS = {暗:{core:.3, side:.05, spill:.04, head:.3, breath:.05}, 中:{core:.72, side:.26, spill:.55, head:.5, breath:.07}, 亮:{core:1.15, side:.5, spill:1.5, head:.9, breath:.1}}, LEVEL = "中";
 const V = LEVELS[LEVEL], num = n => n.toFixed(3);
 /* vP 的單位＝一張手牌的寬。uHead 走到哪（0–1）、uOn 亮度、uCool 冷掉幾成、uHot 頭還在走 */
 const HEAD = `varying vec2 vP; uniform float uL, uHead, uOn, uCool, uHot;
@@ -38,7 +38,7 @@ export default K => {
     if(up && head.still && on.still && !beat && hot < .01){ const h1 = held; held = true; if(h1) return false; }else held = false;
     bars.forEach((b, i) => { b.o.visible = i < S.rows; b.u.uHead.value = h * 1.04; b.u.uOn.value = lit * br; b.u.uCool.value = cool.v; b.u.uHot.value = hot * lit; });
     if(moving && up){ const W = S.rackBars[0].l.scale.x; t0 = t;
-      for(const id of hand(K)){ const q = K.tile(id); if(done.has(id) || q.busy || q.p.x > (h - .5) * W) continue; done.add(id); if(q.want) continue; q.want = .8; K.later(120, () => { if(q.want === .8){ q.want = 0; K.wake(); } }); } }
+      for(const id of hand(K)){ const q = K.tile(id); if(done.has(id) || q.busy || q.p.x > (h - .5) * W) continue; done.add(id); if(q.want) continue; q.want = .8; K.later(120, K.own(() => { if(q.want === .8){ q.want = 0; K.wake(); } })); } }      /* K.own：光走到一半就離開這一頁，抬著的那張也要放下來，不然下次回來它還翹著 */
     return true;
   });
   const light1 = () => { up = true; held = false; done = new Set(); cool.to(0, 1); go(); if(reduced){ head.to(1, 1); on.to(1, 1); return; } head.to(0, 1); on.to(1, 60); K.later(10, () => { if(up) head.to(1, 720, ease.sine); }); };

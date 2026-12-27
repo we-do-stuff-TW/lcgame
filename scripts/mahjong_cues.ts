@@ -2,6 +2,7 @@
 //   真的開瀏覽器、用真的滑鼠按桌上的毛筆字，一個人打一局。每次問你要不要吃碰槓胡都查：每個字按得到、沒有被蓋住、
 //   彼此沒有疊到、沒有壓到手牌和計台牌；輪到你的時候查：手牌上沒有任何推薦的光（沒有哪一張自己發亮或被提亮）、
 //   計台牌的數字跟 tai_now.js 一樣。再查：毛筆字的畫布被系統收走時原本的按鈕補得出來。
+//   ONLY=lian 只查旗子、ONLY=tail 只查收尾（光走到一半離開、按了碰之後）。
 //   MJ_PEOPLE=<素材資料夾> 有給就查桌邊坐著人的樣子，沒給查沒有人的（鏡頭不一樣，字擺的地方也不一樣）：兩種都要跑。
 // 抓不到的：好不好看、牌架的燈夠不夠暗（那要用眼睛看圖）、真手機。
 import { Page, sleep } from "./_mahjong.ts";
@@ -71,8 +72,26 @@ async function lian(name: string, o: Any) {
   }
   ok(!p.logs.some((l) => /^(例外|error|載不到)/.test(l)), `${name}旗子：主控台零錯誤`); await p.close();
 }
+/** 收尾：牌架的光走到一半就離開這一頁，抬著的牌要放下來（以前會一直翹著）；直拿按了「碰」，字還在桌上的時候，搶同一塊地方的動作鈕不准先露出來 */
+async function tail() {
+  const p = await Page.start({ w: 393, h: 852, dpr: 2, mobile: true });
+  try {
+    await p.go("/mahjong/?seed=11" + (PPL ? "&ppl=/__ppl/" : "")); await p.until("MJ.G&&MJ.mine", "輪到我", 60000); if (PPL) await p.until("(b=>b&&!b.hidden)(document.querySelector('.em-go'))", "動作鈕出來", 40000);
+    const up = "MJ.G.p[0].hand.filter(id=>MJ.TB.debug().S.tiles[id].want).length", seen: number[] = [], left: number[] = [];
+    for (const ms of [250, 400, 550]) { await p.eval("MJ.SHOW.enter('table').then?.(()=>0)"); await p.until("!!MJ.SHOW.kit('turn')", "掛上去"); await sleep(400); await p.eval("MJ.SHOW.emit('ask',{own:true}),1"); await sleep(ms); seen.push(await p.eval<number>(up)); await p.eval("MJ.SHOW.enter(''),1"); await sleep(400); left.push(await p.eval<number>(up)); }
+    ok(Math.max(...seen) > 0 && !left.some(Boolean), `光走到一半就離開：那一刻抬著 ${seen} 張，離開後還翹著 ${left} 張`);
+    if (PPL) {
+      await p.eval(`(()=>{const E=MJ.E;for(let s=40;s<440;s++){const M=E.newMatch({seed:s,dealer:s%4}),G=E.startHand(M).G;for(let i=0;i<260&&G.phase!=="over";i++){const o=E.options(G,0);if(o&&!o.own&&o.pong&&!o.win){MJ.SHOW.enter("table");MJ.resume({v:1,M,G,cast:MJ.cast});return}const w=E.waiting(G)[0];E.act(M,G,w,E.think(G,w))}}})()`);
+      await p.until("document.querySelector('.ak button[aria-label^=\"碰\"]')", "碰出來", 20000); await p.until("(b=>b&&!b.hidden)(document.querySelector('.em-go'))", "動作鈕回來", 40000); await sleep(900);
+      const r = await p.eval<Any>(`(async()=>{const S=()=>{const g=document.querySelector(".em-go");return !!g&&g.getClientRects().length>0&&getComputedStyle(g).visibility!=="hidden"},early=S();document.querySelector('.ak button[aria-label^="碰"]').click();while(document.querySelector(".ak"))await new Promise(requestAnimationFrame);const t=performance.now();while(!S()&&performance.now()-t<6000)await new Promise(requestAnimationFrame);return{early,ms:performance.now()-t}})()`);
+      ok(!r.early && r.ms > 380 && r.ms < 3000, `直拿按碰：字還亮著的時候動作鈕沒有露出來，擦掉之後（${r.ms | 0} 毫秒）才回來`);
+    }
+  } catch (e) { ok(false, `收尾：${e} ${p.logs.slice(-4)}`); }
+  await p.close();
+}
 if (OUT) await Deno.mkdir(OUT, { recursive: true });
 const jobs: [string, Any, number, string][] = [["電腦", { w: 1440, h: 900 }, 11, "seed=11"], ["直拿", { w: 393, h: 852, dpr: 2, mobile: true }, 12, "seed=12"], ["橫拿", { w: 844, h: 390, dpr: 2, mobile: true }, 13, "seed=13"]];
 if (!Deno.env.get("ONLY") || Deno.env.get("ONLY") === "lian") for (const j of [0, 1]) await lian(jobs[j][0], jobs[j][1]);
-if (Deno.env.get("ONLY") !== "lian") await Promise.all(jobs.map(([n, o, s, q]) => PPL ? one(n + "有人", o, s + 20, `ppl=/__ppl/&seed=${s + 20}`) : one(n, o, s, q)));
+if (!Deno.env.get("ONLY") || Deno.env.get("ONLY") === "tail") await tail();
+if (!Deno.env.get("ONLY")) await Promise.all(jobs.map(([n, o, s, q]) => PPL ? one(n + "有人", o, s + 20, `ppl=/__ppl/&seed=${s + 20}`) : one(n, o, s, q)));
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);

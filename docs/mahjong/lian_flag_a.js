@@ -89,4 +89,4 @@ const make = X => {
     breeze(k){ const a = Math.sin(k * Math.PI); for(const b of slot) if(b){ b.st.sway = a; b.st.ph = k * 9; b.draw(); } for(const t of things) if(t) t.sway(a, k * 9); }
   };
 };
-export default flags(make);
+export default flags(make, 1, HEAD > 0);

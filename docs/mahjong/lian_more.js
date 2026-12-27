@@ -8,8 +8,8 @@ import { THREE, V, E, clamp, mix, run, orm } from "./lian_kit.js";
 import { Cloth, grid, teeth, fabric, board, dress, lathe, rod, tassel, cloud } from "./lian_flag_kit.js";
 
 export const MORE = "lamp";
-/* 令旗插在柱頭上面，帳子要先矮一截讓出來，不然會戳進標題列 */
-export const HEAD = MORE === "ling" ? .17 : 0;
+/* 令旗插在柱頭上面，帳子要先矮一截讓出來：旗桿多長就讓多少，旗尖剛好到原本柱頭那麼高。最外面那支又往外飄，會伸到右上角三顆鈕底下，所以整組還要站到那三顆的下面（lian_stand.js 的 under） */
+export const HEAD = MORE === "ling" ? .25 : 0;
 /* 連幾次加到哪：掛幾件、幾面黃緞、幾面金牌 */
 export const rank = n => ({hang:clamp(n - 3, 0, 3), gold:clamp(n - 6, 0, 3), medal:clamp(n - 9, 0, 9)});
 
@@ -41,7 +41,7 @@ export function more(X, D){
 
   /* ---- 令旗 ---- 五營的旗色：青、白、黃。從柱子後面抽起來，甩一下站定 */
   const ling = (p, lv, id) => {
-    const [base, edge] = [["#12604a", "#f0c860"], ["#e8e2d0", "#b3161d"], ["#d89a1a", "#a5121a"]][id], len = H * .27, fw = Math.min(W * .62, H * .20), fh = fw * .92, P = board(1, 1, 240, [base, "#7a7a7a", orm(.42, 0)]), w = P.W, N = 12, I = [], pt = []; P.weave(4, (x, y) => (x + y) % 4 ? 0 : 1, .05); P.ink(GOLD, T => { cloud(T, w * .30, w * .40, w * .15, 0, .18); T.lineWidth = w * .035; T.beginPath(); T.moveTo(w * .05, w * .05); T.lineTo(w * .88, w * .5); T.lineTo(w * .05, w * .95); T.closePath(); T.stroke(); });
+    const [base, edge] = [["#12604a", "#f0c860"], ["#e8e2d0", "#b3161d"], ["#d89a1a", "#a5121a"]][id], len = H * HEAD, fw = Math.min(W * .62, H * .20), fh = fw * .92, P = board(1, 1, 240, [base, "#7a7a7a", orm(.42, 0)]), w = P.W, N = 12, I = [], pt = []; P.weave(4, (x, y) => (x + y) % 4 ? 0 : 1, .05); P.ink(GOLD, T => { cloud(T, w * .30, w * .40, w * .15, 0, .18); T.lineWidth = w * .035; T.beginPath(); T.moveTo(w * .05, w * .05); T.lineTo(w * .88, w * .5); T.lineTo(w * .05, w * .95); T.closePath(); T.stroke(); });
     for(let j = 0; j <= N; j++) for(let i = 0; i <= 6; i++){ const u = j / N, v = .5 + (i / 6 - .5) * (1 - u); pt.push(u, v); } for(let j = 0; j < N; j++) for(let i = 0; i < 6; i++){ const a = j * 7 + i; I.push(a, a + 1, a + 7, a + 1, a + 8, a + 7); }
     const st = {a:0, up:1, w:0, ph:0}, g = new THREE.Group(), lean = sg * (.16 + .05 * p), foot = V(at(p, W * .1), bar + R * 1.4 + lv * H * .05, -R * 2.4), pole = rod(M.brass, R * .42, 1), tip = lathe([[0, 0], [R * .7, R * .5], [R * .55, R * 1.2], [R * 1.05, R * 2.2], [0, R * 6]], M.brass, 16);
     const f = (u, v, o) => { const s = Math.sin(lean + st.a), c = Math.cos(lean + st.a), al = len * st.up - R * 1.4 - v * fh, q = u * fw * sg, z = (Math.sin(u * 5.2 - st.ph) * .5 + Math.sin(u * 10 + v * 3 - st.ph * 1.6) * .22) * u * fw * (.16 + st.w * .30); o[0] = foot.x + s * al + c * q; o[1] = foot.y + c * al - s * q - u * u * fh * .10; o[2] = foot.z + R * .6 + z; o[3] = .62 + .38 * clamp(Math.sin(u * 5.2 - st.ph) * .9 + .5, 0, 1); };

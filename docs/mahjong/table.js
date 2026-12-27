@@ -81,7 +81,7 @@ class Tile{
   go(o, k){
     k = k || {}; const last = this.next.length ? this.next[this.next.length - 1] : this.leg; let t0 = clk + (k.delay || 0);
     if(k.chain && last) t0 = Math.max(t0, last.t1 + (k.gap || 0)); else if(!k.chain) this.next.length = 0;
-    if(REDUCED) k = {dur:Math.min(k.dur || 300, 120), on:k.on, end:k.end};
+    if(REDUCED) k = {dur:1, on:k.on, end:k.end};      /* 減少動態：不滑，直接到 */
     const dur = k.spring ? 9 / (k.spring === true ? W.STIFF : k.spring) : Math.max(1, k.dur || 300);
     this.next.push({t0, t1:t0 + dur, dur, to:o, k}); this.goal = o; wake(); return t0 + dur;
   }

@@ -70,7 +70,7 @@ body:has(.talk:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-p{padding-inline:11p
 /* 旗子也站在右下角：字幕先收著，不壓在旗面上（沒看的句數鈕上有） */
 body:has(.ta.flag[data-m=ph]:not(.off)) .talk .lines{display:none}
 /* 在選吃碰胡：那一排字要用計台牌右邊的空地 */
-body:has(.ak) .ta[data-m=ph] .ta-p{display:none}
+body:has(.ak-kb.on) .ta[data-m=ph] .ta-p{display:none}
 /* 手牌下面只剩一條縫的矮手機：整排壓成一條 */
 .ta.slim{left:8px;right:max(8px,var(--chat,0px),var(--flag,0px));gap:8px}.ta.slim .ta-l{gap:10px}.ta.slim .ta-b{display:flex;align-items:baseline;gap:6px}
 .ta.slim .ta-p{height:var(--h);flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:0 9px;border-radius:9px}.ta.slim .ta-p:has(.ta-w){padding-block:0}

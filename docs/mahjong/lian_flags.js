@@ -1,14 +1,14 @@
 /* 連莊的旗子：開幾幅、按鈕出來時讓開、平常那一陣很輕的風。站在哪裡是 lian_stand.js，布長什麼樣、怎麼動寫在 lian_flag_a／b／c.js：
    一幅的寬 W，第 i 幅的中線在 sg·W·(i+.5)，y＝0 是地板，z 朝看的人。ids＝這一組的每一幅是整套裡的第幾面（0 是題字）。
-   reach＝伸得最遠的那一支到全長的幾成（沒給就是占滿）。make(ctx) 要回 {to(n, 幾幅, first), open(k), breeze(k)}；布垂到底的那一刻叫 ctx.land()，聲音才對得上 */
+   reach＝伸得最遠的那一支到全長的幾成（沒給就是占滿）。under＝最高的地方不准超過右上角那三顆鈕的下緣。make(ctx) 要回 {to(n, 幾幅, first), open(k), breeze(k)}；布垂到底的那一刻叫 ctx.land()，聲音才對得上 */
 import { THREE, V, run, pan, still, clamp } from "./lian_kit.js";
 import { footing, ratio, FLOOR } from "./lian_stand.js";
 import { parts } from "./lian_flag_kit.js";
 
 /* 鏡頭往下看的斜度：往前伸一單位的東西，會在它後面的布上多蓋住幾單位 */
 const tilt = (K, G, H) => { const c = G.worldToLocal(K.S.camera.position.clone()); return clamp((c.y - H * .8) / Math.max(.1, c.z), 0, 3); };
-export const flags = (make, reach) => async F => {
-  const {K, who, people} = F, port = K.port, g = new THREE.Group(), S = footing(K, who, people, reach), {W, H} = S, M = parts(), sets = []; let now = 0, dead = false, away = false, busy = 0, rang = true; g.name = "lian"; K.put(g, true);
+export const flags = (make, reach, under) => async F => {
+  const {K, who, people} = F, port = K.port, g = new THREE.Group(), S = footing(K, who, people, reach, under), {W, H} = S, M = parts(), sets = []; let now = 0, dead = false, away = false, busy = 0, rang = true; g.name = "lian"; K.put(g, true);
   const land = () => { if(rang) return; rang = true; K.SND.sfx.place(Object.assign({gain:.6}, pan(who))); };
   if(S.pose){ g.position.copy(S.pose.p); g.quaternion.copy(S.pose.q); }
   const all = Math.max(...S.legs.flatMap(l => l.ids)) + 1;      /* 這個地方總共立得下幾幅 */

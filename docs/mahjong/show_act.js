@@ -27,8 +27,10 @@ export default K => {
     act.style.minHeight = Math.ceil(y1 - y0) + "px";      /* chat.js 量 #act 多高來留位子：卡片讓出整排字的高度 */
     move = () => { if(!document.body.classList.contains("typing")){ grp.style.transform = ""; return; } const b = act.getBoundingClientRect().bottom, vv = window.visualViewport, s = Math.min(1, (b - (vv ? vv.offsetTop : 0) - 4) / (y1 - y0)); grp.style.transform = `translate(${(innerWidth / 2 - s * (x0 + x1) / 2).toFixed(1)}px,${(b - s * y1).toFixed(1)}px) scale(${s.toFixed(3)})`; };
     move(); };
+  /* .on＝桌上還看得到這幾個字（按下去之後還會亮一下才擦掉）。搶同一塊地方的（聊天鈕、動作鈕、聽牌表）都等它，不要看 .ak：那是按鈕，一按就拆 */
+  const wipe = () => { ink.clear(); grp.classList.remove("on"); };
   const make = (L, press) => {
-    const port = K.port, short = K.short, ns = L.filter(x => x.tiles).length, nt = Math.max(3, ...L.map(x => x.tiles ? x.tiles.length : 0)), me = ++frame, W = port ? {n:78, win:112, pass:44} : short ? {n:62, win:86, pass:36} : {n:122, win:186, pass:54}, tw = ns ? Math.round(port ? Math.min(48, (innerWidth - 24 - 44 - 20 - 8) / (ns * nt + (ns - 1) * .7)) : short ? 30 : 68) : 0, LT = port ? 74 : short ? 56 : 112;   /* 要吃碰的那張：比手牌還大一號 */
+    grp.classList.add("on"); const port = K.port, short = K.short, ns = L.filter(x => x.tiles).length, nt = Math.max(3, ...L.map(x => x.tiles ? x.tiles.length : 0)), me = ++frame, W = port ? {n:78, win:112, pass:44} : short ? {n:62, win:86, pass:36} : {n:122, win:186, pass:54}, tw = ns ? Math.round(port ? Math.min(48, (innerWidth - 24 - 44 - 20 - 8) / (ns * nt + (ns - 1) * .7)) : short ? 30 : 68) : 0, LT = port ? 74 : short ? 56 : 112;   /* 要吃碰的那張：比手牌還大一號 */
     const P = layout(K, L, it => it.tiles ? [tw * it.tiles.length + (it.tiles.length - 1) * 2, tw * 1.34 + (innerHeight < 720 ? 3 : 12), tw * .7, tw * .31]   /* 吃是三張、選槓是四張，都照張數算；兩組之間空超過半張牌，才看得出是兩組。被吃的那張抬高、放大，頂會再高出 .31 張 */ : (n => [n, n])(it.main ? W.win : isPass(it) ? W.pass : W.n), port ? 6 : short ? 10 : 22, port ? 20 : short ? 28 : 62, port ? 0 : short ? 6 : 16, {lead:[LT, LT * 1.34 + 6]});
     const x0 = 0, w = innerWidth, y0 = Math.min(...P.map(p => p.y - p.h * .95)), y1 = Math.min(innerHeight, Math.max(...P.map(p => p.base + p.h * .30))), h = y1 - y0, real = ink.size(w, h, 3000); cv.style.transform = `translate(${x0}px,${y0.toFixed(1)}px)`;
     /* 手牌的上緣不准壓到 */
@@ -60,7 +62,7 @@ export default K => {
         if(x.t > 0 || reduced) ink.draw(set ? "吃" : p.it.g === "返回" ? "過" : p.it.g, cx, cy, big * x.sc * (set ? 1.15 : 1), {kind:"bar", seed:3 + p.i, half:1000, bar:pass ? 0 : bar, c1:TONE[set ? "吃" : p.it.g] || TONE["過"], w:set ? 0 : seg(x.t, 60, 60 + wr), e:x.e, gold:p.it.main, hot:p.it.main ? 0 : x.hot, ink:"#fff8e6", sheen:x.run < 0 ? -1 : x.run * 1.1, dry:pass ? 0 : p.w < 60 || p.it.main ? .4 : .8, splash:1}); }
       /* 被吃碰胡那張底下的筆鋒：w 是 0，只畫底、不寫字 */
       if(C){ if(lt < 300){ lt = reduced ? 9e3 : lt + dt * 1000; live = true; } const e = gone ? Math.min(1, (performance.now() - gone) / 160) : 0; ink.draw("過", C.x + bx - x0, C.base - C.w * .3 + by - y0, C.w * 1.35, {kind:"bar", seed:11, half:1000, bar:E3(seg(lt, 0, 260)) * 1.05, w:0, e, c0:"#6e4a10", c1:"#d9a441"}); }
-      if(gone && (!live || performance.now() - gone > 1100)){ ink.clear(); return false; } return live;      /* 收完一定要擦一次：「過」底下那兩筆深墨擦到底還會剩一抹灰，不擦就一直留在桌上 */
+      if(gone && (!live || performance.now() - gone > 1100)){ wipe(); return false; } return live;      /* 收完一定要擦一次：「過」底下那兩筆深墨擦到底還會剩一抹灰，不擦就一直留在桌上 */
     }); run();
     /* 字後面的牌牆壓暗一點：綠背白邊跟白字疊在一起會糊 */
     const back = P.over && P.wall ? P.wall.filter(q => P.some(p => !p.it.tiles && q[0] < p.x + p.w * .6 && q[2] > p.x - p.w * .6 && q[1] < p.base && q[3] > p.base - p.h)).map(q => q[4]) : []; for(const id of back) K.tile(id).wdim = .5; K.wake();
@@ -78,7 +80,7 @@ export default K => {
       burn, press:i => { hand.press(i); const x = X[i]; x.done = true; x.want = 1; x.wsc = 1.06; x.run = 0; if(!L[i].sub && !isPass(L[i])) K.SND.sfx.call({gain:.9}); run(); },
       /* 用鍵盤按的、時間到自動過的：沒有經過 press，補成一樣的 */
       done:a => X.forEach(x => { const b = x.p.it.a; if(a && b && a.t === b.t && a.k === b.k && String(a.pair) === String(b.pair) && a.t !== "pass"){ x.done = true; x.want = 1; } }),
-      kill:() => { move = () => {}; act.style.minHeight = ""; hand.off(); H.off(); for(const id of back) K.tile(id).wdim = 0; K.wake(); if(fuse) fuse.remove(); gone = performance.now(); if(lead){ lead.animate([{opacity:1}, {opacity:0}], {duration:reduced ? 1 : 140, fill:"forwards"}); setTimeout(() => lead.remove(), 160); } if(box){ sets.forEach(n => n.animate([{opacity:1}, {opacity:0, transform:"translateY(8px)"}], {duration:reduced ? 1 : 140, fill:"forwards"})); setTimeout(() => box.remove(), 160); } if(reduced) ink.clear(); else run(); }
+      kill:() => { move = () => {}; act.style.minHeight = ""; hand.off(); H.off(); for(const id of back) K.tile(id).wdim = 0; K.wake(); if(fuse) fuse.remove(); gone = performance.now(); if(lead){ lead.animate([{opacity:1}, {opacity:0}], {duration:reduced ? 1 : 140, fill:"forwards"}); setTimeout(() => lead.remove(), 160); } if(box){ sets.forEach(n => n.animate([{opacity:1}, {opacity:0, transform:"translateY(8px)"}], {duration:reduced ? 1 : 140, fill:"forwards"})); setTimeout(() => box.remove(), 160); } if(reduced) wipe(); else run(); }
     };
   };
 
@@ -96,5 +98,5 @@ export default K => {
   K.hear("restore deal settle", kill); K.on(kill);
   let rt = 0; K.hear("size", () => { clearTimeout(rt); rt = K.later(180, () => { if(now && K.mine) K.MJ.redraw("acts"); }); });
   /* 分頁放在背後太久，手機會把畫布收走：退回原本那一列按鈕 */
-  K.listen(cv, "webglcontextlost", () => { over(); kill(); cv.remove(); });
+  K.listen(cv, "webglcontextlost", () => { over(); kill(); wipe(); cv.remove(); });
 };
