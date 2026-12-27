@@ -2,15 +2,16 @@
 //   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back]
 // room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
+// SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
 // H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
 // 抓不到的：真的手機鍵盤（iPhone 的鍵盤不會讓整頁變矮，這裡只有 Android 那種）、真的分享選單。
 import { Player, startNet } from "./_mjnet.ts";
 if (!Deno.env.get("MJ_PEOPLE")) { console.error("要給 MJ_PEOPLE（素材的資料夾），不然測到的是原本那一頁"); Deno.exit(1); }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), OUT = (Deno.args[0] ?? await Deno.makeTempDir()).replace(/\/$/, "") + "/", PART = Deno.args[1] ?? "";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), OUT = (Deno.args[0] ?? await Deno.makeTempDir()).replace(/\/$/, "") + "/", PART = Deno.args[1] ?? "", SWAP = Object.fromEntries((Deno.env.get("SWAP") ?? "").split(",").filter(Boolean).map((x) => x.split("=")));
 await Deno.mkdir(OUT, { recursive: true }); let bad = 0; const ok = (v: unknown, t: string) => { console.log((v ? "✓ " : "✗ ") + t); if (!v) bad++; };
 
 async function room() {
-  const net = await startNet({ speed: 4, seed: 77 });
+  const net = await startNet({ speed: 4, seed: 77, extra: SWAP });
   const SZ: Record<string, any> = { mac: { w: 1440, h: 900 }, ph: { w: 393, h: 852, dpr: 2, mobile: true }, land: { w: 844, h: 390, dpr: 2, mobile: true }, se: { w: 375, h: 553, dpr: 2, mobile: true } };
   const a = await Player.open(net.base, { uid: "1", name: "阿甲", ...SZ[Deno.env.get("H") ?? "mac"] }), b = await Player.open(net.base, { uid: "2", name: "小乙同學", ...SZ[Deno.env.get("B") ?? "ph"] });
   const hit = async (p: Player, sel: string) => { const q = await p.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e||e.hidden)return null;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,t=document.elementFromPoint(x,y);return {x,y,ok:!!t&&(t===e||e.contains(t)||t.contains(e)),top:t&&(t.className+' '+(t.dataset.k||''))}})()`); if (!q) throw new Error(p.name + " 沒有 " + sel); if (!q.ok) { ok(false, p.name + " " + sel + " 被蓋住：" + q.top); return; } await p.hit(q.x, q.y); await sleep(120); };
@@ -69,13 +70,17 @@ async function room() {
     a.news(); b.news(); await hit(b, ".r2 [data-k=go]"); await Promise.all([a, b].map((p) => p.until("MJ.at==='table'", "上桌", 15000))); await sleep(5000); await a.shot(OUT + "11-table-a.png"); await b.shot(OUT + "11-table-b.png"); ok(await a.eval("!document.querySelector('.r2')&&MJ.NET.room.seats.every(s=>s.kind!=='open')"), "兩邊都上桌，空位補電腦");
     await a.until("MJ.G&&MJ.G.p[0].hand.length>=16", "拿到牌", 40000); ok(true, "牌發下來了");
   });
+  await step("打到一半離開、再開一桌", async () => {
+    await b.eval("document.getElementById('back').click();[...document.querySelectorAll('#dlgB button')].find(x=>x.textContent==='離開').click()"); await b.until("MJ.at==='lobby'", "回大廳", 8000); await b.eval("document.getElementById('lbHost').click()"); await b.until("MJ.NET.code&&document.querySelector('.r2')", "又開一桌", 20000); await sleep(3500); await b.shot(OUT + "12-again-b.png");
+    ok(await b.eval("MJ.NET.code") !== code && !(await b.eval("document.querySelector('.r2 [data-k=go]').hidden")), "從牌桌離開、沒有重新整理就再開一桌：桌邊的房間照樣出來"); await hit(b, ".r2 [data-k=go]"); await b.until("MJ.at==='table'&&MJ.G&&MJ.G.p[0].hand.length>=16", "又上桌", 40000); ok(true, "再開的那一桌也打得了");
+  });
   for (const p of [a, b]) { const l = p.news(); console.log(p.name, "紀錄：", l.slice(0, 8).join("\n   ") || "無"); }
     await a.close(); await b.close(); await net.stop().catch(() => {});
 }
 
 async function back() {
   const step = async (t: string, p: Player, f: () => Promise<void>) => { try { await f(); } catch (e) { ok(false, t + "：" + (e as Error).message.slice(0, 300)); await p.shot(OUT + "bad.png").catch(() => {}); } };
-  const net = await startNet({ speed: 4, seed: 5 }), old = await startNet({ speed: 4, seed: 6, tamper: [["R.seats[i].ch = ok ? want as string : drawCast(R, i);", "delete R.seats[i].ch;"], ["ch: isCast(ch) ? ch : drawCast(R), ...(auto", "...(auto"], ["R.seats.forEach((s, k) => { if (k !== i && s.kind === \"ai\" && s.ch === R.seats[i].ch) s.ch = drawCast(R, k); });", ""], ["if (!isCast(x.ch)) setCast(S.R, i, null);", ""]] });
+  const net = await startNet({ speed: 4, seed: 5, extra: SWAP }), old = await startNet({ speed: 4, seed: 6, tamper: [["R.seats[i].ch = ok ? want as string : drawCast(R, i);", "delete R.seats[i].ch;"], ["ch: isCast(ch) ? ch : drawCast(R), ...(auto", "...(auto"], ["R.seats.forEach((s, k) => { if (k !== i && s.kind === \"ai\" && s.ch === R.seats[i].ch) s.ch = drawCast(R, k); });", ""], ["if (!isCast(x.ch)) setCast(S.R, i, null);", ""]] });
   const a = await Player.open(net.base, { uid: "1", name: "阿甲", w: 1440, h: 900 }), b = await Player.open(net.base, { uid: "2", name: "小乙", w: 393, h: 852, dpr: 2, mobile: true });
   await step("素材拿不到", a, async () => {
     await a.go("/mahjong/?ppl=/__none/&open=1"); await a.until("MJ.at==='room'", "房間", 40000); await a.until("!MJ.SHOW.kits.includes('room')&&getComputedStyle(document.getElementById('room')).visibility==='visible'", "退回原本的房間", 30000); await sleep(500); await a.shot(OUT + "none-room.png"); ok(!(await a.eval("document.querySelector('.r2')")), "素材拿不到：原本的房間頁");

@@ -3,6 +3,7 @@
 //   ROUNDS=1    打幾圈（1、2、4）              SPEED=8   頁面時鐘幾倍快（1＝一個字都不換，見 _mjnet.ts 的 SEAMS）
 //   SEED=n      伺服器洗牌與這支的亂數          FAULTS=1  中間穿插：重新整理、斷推播、斷網、離線到電腦代打、離開
 //                                                         FAULTS=2  整場不停亂出狀況：隨機一到兩個人重新整理、斷推播、推播裝死、斷網、變慢、手機鎖屏
+//   MJ_PEOPLE=素材的資料夾  帶著人物走（桌邊的房間、坐著的人都是真的那一套）；沒給就是素材拿不到的樣子
 //   HANDS=n     打 n 局就收（不看總結算）       DROP=.1 DELAY=300  從頭到尾每個人都掉包、都慢
 //   SHOTS=資料夾 每局結算與出錯那一刻拍照       BASE=http://…  已經開著的 _mjnet.ts（預設自己起一台）
 //   SWAP=/mahjong/net.js=/絕對路徑/改過的.js   換一支檔案進去試    TAMPER='原文=>改成'  把伺服器弄壞一處，看會不會紅
@@ -37,7 +38,7 @@ const BASE = env("BASE", net?.base ?? "").replace(/\/$/, "");
 log(`SEED=${SEED} ROUNDS=${ROUNDS} SPEED=${SPEED} FAULTS=${FAULTS}${DROP ? " DROP=" + DROP : ""}${DELAY ? " DELAY=" + DELAY : ""} ${BASE}`);
 
 const P = await Promise.all([["甲", 1440, 900, 1, false], ["乙", 393, 852, 2, true], ["丙", 1440, 900, 1, false], ["丁", 393, 852, 2, true]].map(([name, w, h, dpr, mobile], i) => Player.open(BASE, { uid: String(i + 1), name: name as string, w: w as number, h: h as number, dpr: dpr as number, mobile: mobile as boolean })));
-const ALL = [0, 1, 2, 3];
+const ALL = [0, 1, 2, 3], ROOM = "#room, .r2", PPL = Deno.env.get("MJ_PEOPLE") ? "?ppl=/__ppl/&" : "";      // 有給素材的話，房間是桌邊那一版（.r2），原本那一頁藏在底下
 
 /* ---- 一直看著：四個人的畫面、伺服器的真相 ---- */
 type Look = { up: boolean; f?: number; at?: string; code?: string; phase?: string; match?: number; seat: number; pid?: string; n: number; shown: number; hand: number; gp?: string; mine: null | "own" | "claim"; asked: number; res: null | { kind: string; btn: string; off: boolean }; lost?: boolean; redo: number; audit: string[] | null; sc: number[] | null; fail: string | null; bots?: number[]; url?: string; when: number };
@@ -208,18 +209,18 @@ async function chaos() {
 const work: Promise<void>[] = [];
 try {
   work.push(...ALL.map(eye), truth());
-  await P[0].go("/mahjong/"); await wait(() => S[0].at === "lobby", "甲到大廳", 30000); await P[0].press("開一桌", "#lobby"); await wait(() => S[0].at === "room" && S[0].code, "甲開好房間", 12000); code = S[0].code!; ok(/^[A-Z0-9]{4}$/.test(code), "甲開一桌 " + code);
+  await P[0].go("/mahjong/" + PPL); await wait(() => S[0].at === "lobby", "甲到大廳", 30000); await P[0].press("開一桌", "#lobby"); await wait(() => S[0].at === "room" && S[0].code, "甲開好房間", 12000); code = S[0].code!; ok(/^[A-Z0-9]{4}$/.test(code), "甲開一桌 " + code);
   await Promise.all([
-    (async () => { await P[1].go("/mahjong/"); await wait(() => S[1].at === "lobby", "乙到大廳", 30000); await sleep(200); const r = await P[1].eval(`(() => { const r = document.getElementById("lcIn").getBoundingClientRect(); return {x:r.left + r.width / 2, y:r.top + r.height / 2}; })()`); await P[1].hit(r.x, r.y); await sleep(120); await P[1].type(code.toLowerCase()); await P[1].press("進去", "#lobby"); })(),
-    ...[2, 3].map((i) => P[i].go(`/mahjong/?room=${code}`)),
+    (async () => { await P[1].go("/mahjong/" + PPL); await wait(() => S[1].at === "lobby", "乙到大廳", 30000); await sleep(200); const r = await P[1].eval(`(() => { const r = document.getElementById("lcIn").getBoundingClientRect(); return {x:r.left + r.width / 2, y:r.top + r.height / 2}; })()`); await P[1].hit(r.x, r.y); await sleep(120); await P[1].type(code.toLowerCase()); await P[1].press("進去", "#lobby"); })(),
+    ...[2, 3].map((i) => P[i].go(`/mahjong/${PPL || "?"}room=${code}`)),
   ]);
   await wait(() => [1, 2, 3].every((i) => S[i].at === "room"), "三個人都坐下", 40000); ok(true, "乙輸入房號、丙丁點連結，都坐下了");
   await wait(() => T?.seats.every((s: Any) => s.kind === "human"), "四個位子都是人", 8000); const full = Date.now(), names = async (i: number) => await P[i].eval<string[]>(`[...document.querySelectorAll("#room .rm-p b")].map(b => b.textContent)`);
   for (const i of ALL) { let L: string[] = []; for (const t = Date.now(); Date.now() - t < 14000 && (L = await names(i)).length < 4; await sleep(80)); must(L.length === 4, `${P[i].name} 的房間裡只看到 ${L}`); }
   log(`坐滿之後 ${Date.now() - full} 毫秒，每個人的房間裡都看到四個人`);
-  if (ROUNDS > 1) { await P[0].press("設定", "#room"); await P[0].press(ROUNDS === 2 ? "兩圈" : "一將", "#rmEdit"); await P[0].press("完成", "#rmEdit"); await wait(() => T.cfg.rounds === ROUNDS, "規則改好", 8000); }
+  if (ROUNDS > 1) { const near = await P[0].eval("!!document.querySelector('.r2')"), at = near ? ".r2-rule" : "#rmEdit"; if (near) await P[0].eval("document.querySelector('.r2 [data-k=rule]').click()"); else await P[0].press("設定", "#room"); await P[0].press(ROUNDS === 2 ? "兩圈" : "一將", at); await P[0].press(near ? "好了" : "完成", at); await wait(() => T.cfg.rounds === ROUNDS, "規則改好", 8000); }
   if (DROP || DELAY) for (const p of P) await p.fault({ drop: DROP, delay: DELAY });
-  const start = async () => { for (let k = 0; k < 6; k++) { await P[0].press("開始", "#room", 9000); for (const t = Date.now(); Date.now() - t < 9000 && T.phase === "lobby"; await sleep(50)); if (T.phase !== "lobby") return; } throw new Stuck("按了「開始」沒有開始"); };
+  const start = async () => { for (let k = 0; k < 6; k++) { await P[0].press("開始", ROOM, 9000); for (const t = Date.now(); Date.now() - t < 9000 && T.phase === "lobby"; await sleep(50)); if (T.phase !== "lobby") return; } throw new Stuck("按了「開始」沒有開始"); };
   await start(); const began = moved; await wait(() => ALL.every((i) => S[i].at === "table" && S[i].n > 0), "四個人都到牌桌", 20000); ok(Date.now() - began < 4000 || DROP || DELAY, `開打：按了「開始」${Date.now() - began} 毫秒，四個人都拿到牌${Date.now() - began < 4000 ? "" : "（有人漏了那一則推播，等到十秒一次的心跳才補上）"}`);
   work.push(...ALL.map((i) => play(i).catch(async (e) => { if (!stop) { ok(false, `${P[i].name}：${e}`); await dump("他那一條停了"); crash = e; } })));
   const act = FAULTS === 2 ? chaos() : FAULTS ? director() : Promise.resolve(); let acting = true; act.then(() => { acting = false; }, (e) => { crash = e; });
@@ -235,10 +236,10 @@ try {
     log("  " + live.map((i) => `${P[i].name}看到 ${final[i]!.join("、")}`).join(" ／ "));
     // 再打一場：回到房間，離開的人從連結回來，再開打
     hold = true; for (const i of live) { await P[i].press("再打一場", "#res", 12000); } await wait(() => live.every((i) => S[i].at === "room") && T.phase === "lobby", "再打一場，回到房間", 30000); ok(true, "再打一場：都回到房間");
-    for (const i of ALL.filter((x) => bye[x])) { await P[i].go(`/mahjong/?room=${code}`); await wait(() => S[i].at === "room", P[i].name + " 從連結回來", 25000); bye[i] = false; }
+    for (const i of ALL.filter((x) => bye[x])) { await P[i].go(`/mahjong/${PPL || "?"}room=${code}`); await wait(() => S[i].at === "room", P[i].name + " 從連結回來", 25000); bye[i] = false; }
     await wait(() => T.seats.filter((s: Any) => s.kind === "human").length === 4, "四個位子又都是人", 12000); if (DROP || DELAY) for (const p of P) await p.fault({ drop: DROP, delay: DELAY });
     sent.fill(-1); final.fill(null); const a0 = acted.slice(); await sleep(300);
-    const host = ALL.find((i) => T.host_pid === S[i].pid)!; if (host === 0) await start(); else { await P[host].press("開始", "#room", 9000); await wait(() => T.phase === "play", "第二場開始", 9000); } hold = false;
+    const host = ALL.find((i) => T.host_pid === S[i].pid)!; if (host === 0) await start(); else { await P[host].press("開始", ROOM, 9000); await wait(() => T.phase === "play", "第二場開始", 9000); } hold = false;
     await wait(() => { if (crash) throw crash; return ALL.every((i) => acted[i] >= a0[i] + 2) || T.phase === "over"; }, "第二場每個人都打得出去", 120000); ok(true, "第二場開打，四個人都打得出去");
   }
 } catch (e) { ok(false, (e as Error).message ?? String(e)); if (!(e instanceof Stuck)) console.error(e); await dump("停在這裡"); }
