@@ -13,7 +13,7 @@ const LOOK = `(() => { const m = MJ.mine; if(!m) return null; const r = n => { c
   /* 按得到的範圍比字大一圈（14），所以容許超出畫面那麼多 */
   const card = document.querySelector(".ta:not(.off) .ta-c"), hand = MJ.G.p[0].hand, glow = hand.map(id => [id, MJ.TB.debug().S.tiles[id].wglow || 0]).filter(x => x[1] > .01).sort((a, b) => b[1] - a[1]);
   return {n:MJ.G.log ? MJ.G.log.length : 0, own:!!m.own, ask:MJ.acts.length, can:m.o.discard || null, glow, old:!document.getElementById("act").hidden && !document.getElementById("act").classList.contains("else") && [...document.querySelectorAll("#act button")].filter(b => b.getClientRects().length).length,
-    card:card && r(card), top:MJ.TB.handTop(1).y, port:innerHeight > innerWidth, B:B.map(b => { const q = r(b), t = document.elementFromPoint((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); return {name:b.getAttribute("aria-label"), q, hit:t === b, in:q[0] >= -14 && q[1] >= 0 && q[2] <= innerWidth + 14 && q[3] <= innerHeight + 14}; })}; })()`;
+    card:card && r(card), pan:(n => n && !n.hidden && n.getClientRects().length ? r(n) : null)(document.querySelector(".ta:not(.off) .ta-p")), foot:MJ.TB.handFoot().x - (MJ.TB.handTop(1).x - MJ.TB.handTop(0).x) / 8, top:MJ.TB.handTop(1).y, port:innerHeight > innerWidth, B:B.map(b => { const q = r(b), t = document.elementFromPoint((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); return {name:b.getAttribute("aria-label"), q, hit:t === b, in:q[0] >= -14 && q[1] >= 0 && q[2] <= innerWidth + 14 && q[3] <= innerHeight + 14}; })}; })()`;
 const cross = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
 async function one(name: string, o: Any, seed: number, q: string, want = 3) {
   const p = await Page.start(o), hit = (x: number, y: number) => o.mobile ? p.tap(x, y) : p.click(x, y), rnd = (rng as Any)(seed) as () => number; let asks = 0, turns = 0; const err = new Set<string>(), no = (c: unknown, m: string) => { if (!c) err.add(m); };
@@ -28,6 +28,7 @@ async function one(name: string, o: Any, seed: number, q: string, want = 3) {
         await until("MJ.mine||MJ.G.phase==='over'&&!document.getElementById('res').hidden", "輪到我或打完"); if (await p.eval("MJ.G.phase==='over'")) break; await p.eval("MJ.TB.setRate(1)");
         await until(`!MJ.mine||(MJ.mine.own&&!MJ.acts.length?MJ.G.p[0].hand.some(id=>(MJ.TB.debug().S.tiles[id].wglow||0)>.1):document.querySelector(".ak button")||!document.getElementById("act").hidden)`, "提示出來", 9000); await sleep(420);
         const s = await p.eval<Any>(LOOK); if (!s) continue;
+        if (s.pan) no(s.port || s.pan[2] < s.foot || s.pan[3] < s.top, "聽牌表蓋到手牌"); if (s.pan) no(s.pan[1] > 44, "聽牌表頂到最上面那一列");
         if (s.ask) { asks++;
           no(s.B.length >= (s.own ? 1 : 2), `要不要吃碰胡時桌上只有 ${s.B.length} 個字`); no(!s.old, "原本那一列按鈕也還在");
           for (const [i, b] of s.B.entries()) { no(b.hit, `「${b.name}」被蓋住`); no(b.in, `「${b.name}」有一部分在畫面外`); if (s.card) no(!cross(b.q, s.card), `「${b.name}」壓到計台牌`); if (!s.port) no(b.q[3] < s.top + 14, `「${b.name}」壓到手牌`); for (const c of s.B.slice(i + 1)) no(!cross(b.q, c.q), `「${b.name}」跟「${c.name}」疊在一起`); }
@@ -38,7 +39,7 @@ async function one(name: string, o: Any, seed: number, q: string, want = 3) {
           if (best !== null) { no(s.glow.length >= 1 && s.glow.length <= 3, `輪到我，亮了 ${s.glow.length} 張`); no(s.glow[0] && s.glow[0][0] === best, "最亮的不是推薦的那張"); if (s.can) no(s.glow.every((g: Any) => s.can.includes(g[0])), "亮的牌裡有不能打的"); }
           if (OUT && turns === 2) await p.shot(`${OUT}/${name}-turn.png`); if (last === turns) break; last = turns; const id = best ?? s.can?.[0] ?? (await p.eval<number>("MJ.G.p[0].hand[0]")); await p.eval(`MJ.TB.setRate(20);MJ.toss(${id})`); await sleep(60); }
       }
-      await until("MJ.G.phase==='over'&&!document.getElementById('res').hidden", "這一局打完", 60000); no(await p.eval("!document.querySelector('.ak button')&&MJ.G.p[0].hand.every(id=>!(MJ.TB.debug().S.tiles[id].wglow>0.01))"), "打完了桌上還留著字或光");
+      await until("MJ.G.phase==='over'&&!document.getElementById('res').hidden", "這一局打完", 60000); /* 自己胡的那一張牌桌會打亮（1），推薦的光最多 .15 */ no(await p.eval("!document.querySelector('.ak button')&&MJ.G.p[0].hand.every(id=>{const g=MJ.TB.debug().S.tiles[id].wglow;return !(g>.01&&g<.5)})"), "打完了桌上還留著字或光");
       if (asks < want) { await p.eval("MJ.TB.setRate(20);document.querySelector('#res .big').click()"); await until("MJ.G.phase!=='over'", "下一局", 20000); }
     }
     ok(!err.size && asks > 0, `${name}：問了 ${asks} 次、輪到 ${turns} 次，字都按得到、不互相疊，光只在能打的牌上${err.size ? "：" + [...err].slice(0, 8).join("；") : ""}`);

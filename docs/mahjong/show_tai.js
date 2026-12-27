@@ -36,7 +36,7 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta-p ul{list-style:none;margin:0;padding:0;display:grid;gap:1px 26px;min-width:124px}
 .ta-p li{display:flex;align-items:baseline;justify-content:space-between;gap:22px;white-space:nowrap;font:700 16px/27px var(--serif);letter-spacing:.02em}
 .ta-p li b{font:600 17px/27px var(--mono);color:var(--brass);font-variant-numeric:tabular-nums;letter-spacing:0}
-.ta-p .m{margin-top:7px;padding-top:7px;border-top:1px solid var(--hair)}.ta-p .m li{color:var(--ink-2)}.ta-p .m li b{color:var(--ink-2)}
+.ta-p .m{margin-top:7px;padding-top:7px;border-top:1px solid var(--hair)}.ta-p ul:empty{display:none}.ta-p>ul:empty:first-child+.m{margin-top:0;padding-top:0;border:0}.ta-p .m li{color:var(--ink-2)}.ta-p .m li b{color:var(--ink-2)}
 .ta-w{display:grid;grid-template-columns:auto auto auto auto;align-items:center;gap:9px 11px;justify-items:center}.ta[data-m=mac] .ta-p{padding-inline:14px}.ta[data-m=mac] .ta-p:has(.ta-w){padding-inline:12px}
 .ta-w span:not(.t){font-size:13px;line-height:16px;color:var(--ink-2)}
 .ta-w b{font:700 27px/1 "Bodoni Moda",serif;color:var(--brass);font-variant-numeric:lining-nums tabular-nums}.ta-w b.r{color:var(--ink);font:500 16px/1 var(--mono)}
@@ -125,7 +125,10 @@ export default K => {
     box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = "calc(14px + var(--sab))"; box.classList.add("up"); fit();
   }
   function fit(){
-    if(pan.hidden) return; const m = box.dataset.m; pan.style.maxHeight = m === "ph" ? Math.max(28, room - 6) + "px" : Math.max(80, card.getBoundingClientRect().top - 8 - 52) + "px";      /* 再長也不准蓋到最上面那一列、不准蓋到手牌：放不下就自己捲 */
+    if(pan.hidden) return; const m = box.dataset.m, T = K.TB; pan.style.bottom = "";
+    /* 桌邊沒有人的時候鏡頭比較近，十六張會鋪到畫面最左邊：這塊會壓到第一張手牌就抬到手牌的上緣以上 */
+    if(m !== "ph" && K.D){ const q = pan.getBoundingClientRect(), y = T.handTop(1).y - 8, slot = (T.handTop(1).x - T.handTop(0).x) / 4; if(q.right > T.handFoot().x - slot / 2 - 4 && q.bottom > y) pan.style.bottom = (box.getBoundingClientRect().bottom - y).toFixed(1) + "px"; }
+    pan.style.maxHeight = m === "ph" ? Math.max(28, room - 6) + "px" : Math.max(80, box.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pan).bottom) || 0) - 52) + "px";      /* 再長也不准蓋到最上面那一列、不准蓋到手牌：放不下就自己捲 */
     if(m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8); }
   card.onclick = () => { open = !open; K.SND.sfx.tap({}); paint(); };
   const poke = track(K, x => {
