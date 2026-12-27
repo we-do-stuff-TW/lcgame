@@ -3,6 +3,10 @@
 // 抓不到的：畫面演得對不對（那要開瀏覽器）、台數表是不是你們家那一套（那是約定，不是對錯）。
 import { Worker, isMainThread, workerData, parentPort } from "node:worker_threads";
 import * as E from "../docs/mahjong/engine.js";
+import * as V from "../docs/mahjong/veil.js";
+import { CAST, castTable, freeCast, isCast, grabDone, grabFrom, grabSeats } from "../docs/mahjong/cast.js";
+import { openHand } from "../docs/mahjong/open.js";
+import { robbed } from "./_mjhands.mjs";
 const N = +(process.argv[2] || 150), PARTS = 8;
 
 function play(seed){
@@ -81,6 +85,25 @@ if(!isMainThread){
   ok("三面", W("123m 456m 789m 55p 34567s") === "二條五條八條", W("123m 456m 789m 55p 34567s"));
   ok("自己拿滿四張的不算聽", W("1111m 234m 456p 789p 222s") === "四萬", W("1111m 234m 456p 789p 222s"));
   ok("八對聽", W("11m 33m 55p 77p 99p 22s 44s 東東").length === 16, W("11m 33m 55p 77p 99p 22s 44s 東東"));
+  console.log("角色");
+  ok("名單：十八個代號、不重複、裡面只有代號", CAST.length === 18 && new Set(CAST).size === 18 && CAST.every(c => /^p\d\d$/.test(c)));
+  { const r = E.rng(7), met = new Set(); let bad = 0; for(let i = 0; i < 400; i++){ const want = i % 3 ? CAST[i % 18] : i % 2 ? null : "nobody", T = castTable(want, r); T.forEach(c => met.add(c)); if(new Set(T).size !== 4 || !T.every(isCast) || isCast(want) && T[0] !== want) bad++; }
+    ok("單機排四個人：想要的那位在 0 號、四個都不一樣、每一位都抽得到", !bad && met.size === 18, bad + "/" + met.size); ok("空的位子不擋人", freeCast([null, undefined, CAST[0]]).length === 17); }
+  console.log("抓位");
+  /* 絕對的算法另外寫一遍：第 p 個人坐到東位起逆時針第 wind[p] 個，四個人看到的都要是同一件事 */
+  { const r = E.rng(11), roll = n => Math.floor(r() * n), dealers = [0, 0, 0, 0], put = Array.from({length:4}, () => [0, 0, 0, 0]); let wrong = 0, split = 0;
+    for(let i = 0; i < 4000; i++){ const g = grabSeats(roll), n = d => d.reduce((a, b) => a + b, 0) - 1; dealers[g.dealer]++; g.seat.forEach((s, p) => put[p][s]++);
+      if(new Set(g.seat).size !== 4 || g.dice1.concat(g.dice2).some(x => x < 1 || x > 6) || (g.thrower + n(g.dice1)) % 4 !== g.east || g.seat[g.wind.indexOf(0)] !== g.east || g.seat[g.wind.indexOf(1)] !== (g.east + 1) % 4 || (g.east + n(g.dice2)) % 4 !== g.dealer) wrong++;
+      for(let me = 0; me < 4; me++){ const v = grabFrom(g, me), d = grabDone(v), abs = x => (x + g.seat[me]) % 4; if(v.wind.some((w, q) => w !== g.wind[(q + me) % 4]) || (v.dealer + me) % 4 !== g.dealer || abs(d.dealer) !== g.dealer || d.who[0] !== 0 || d.who.some((q, s) => g.seat[(q + me) % 4] !== abs(s))) split++; } }
+    ok("4000 次：四個人四個位子、數得到東位和莊家", !wrong, String(wrong)); ok("四個人各自看出去，講的是同一件事", !split, String(split));
+    ok("每個人坐到每個位子、每家起莊的機會差不多", put.flat().concat(dealers).every(n => n > 850 && n < 1150), put.flat().concat(dealers).join()); }
+  console.log("攤開來的牌");
+  let hands = 0, wrong = 0, twice = 0, fake = 0; const look = (M, G) => { for(let me = 0; me < 4; me++){
+    const view = JSON.parse(JSON.stringify(V.cloakGame(M, G, me))), g = V.fill(view), L = [0, 1, 2, 3].map(r => openHand(g, r)), all = L.flatMap(x => x.hand.concat(x.flowers, ...x.melds, x.got === null ? [] : [x.got])); if(new Set(all).size !== all.length) twice++;
+    L.forEach((x, r) => { hands++; const P = G.p[(r + me) % 4], c = E.counts(x.hand); if(!x.sure || x.hand.concat(x.got !== null && P.hand.includes(x.got) ? [x.got] : []).sort((a, b) => a - b).join() !== P.hand.slice().sort((a, b) => a - b).join()) wrong++; for(const k of x.waits){ c[k]++; if(!E.isWin(c, P.melds.length)) wrong++; c[k]--; } });
+    for(let r = 1; r < 4; r++) if(!G.result.wins.some(w => w.seat === (r + me) % 4)) view.G.p[r].hand = view.G.p[r].hand.map(() => -1); const old = V.fill(view); for(let r = 1; r < 4; r++) if(openHand(old, r).sure !== G.result.wins.some(w => w.seat === (r + me) % 4)) fake++; } };
+  { const r = robbed(); look(r.M, r.G); } for(let h = 0; h < 60; h++){ const M = E.newMatch({seed:h + 1, dealer:h % 4}), G = E.startHand(M).G; while(G.phase !== "over"){ const s = E.waiting(G)[0]; E.act(M, G, s, E.think(G, s)); } look(M, G); }
+  ok(`${hands} 手：牌全對、列出來聽的每一種加進去真的會胡`, !wrong, String(wrong)); ok("四家列出來的牌沒有重複（含搶槓）", !twice, String(twice)); ok("還沒更新的函式給的假牌認得出來", !fake, String(fake));
   console.log(`電腦對打（${PARTS} 份同時跑，每份 ${N} 場一圈）`);
   const rs = await Promise.all(Array.from({length:PARTS}, (_, i) => new Promise((res, rej) => {
     const w = new Worker(new URL(import.meta.url), {workerData:{from:1 + i * N, to:1 + (i + 1) * N}, argv:[N]}); w.on("message", res); w.on("error", rej); })));

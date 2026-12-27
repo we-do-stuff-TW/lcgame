@@ -43,8 +43,10 @@ const ROOM = (name, chairs, ring) => `<header class="rm-top"><div class="rm-mk">
 
 /* NET＝net.js；sb＝supabase client（讀戰績用，可以是 null）；sfx＝sfx.js 的 sfx（可以沒有）；
    act＝主線給的：solo() rules() pref() login(next) entered(d) left() records()；
-   game＝哪個遊戲（形狀照檔尾的 MAHJONG）。有 max 的是圓桌：來幾個人就幾張椅子，旁邊留一個空位，坐滿 min 個人才開得了 */
-export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
+   game＝哪個遊戲（形狀照檔尾的 MAHJONG）。有 max 的是圓桌：來幾個人就幾張椅子，旁邊留一個空位，坐滿 min 個人才開得了。
+   seatName(座位) → 這個位子要顯示什麼名字（回空的就用伺服器那個）；startArgs() → 按「開始」多帶什麼給伺服器 */
+export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJONG}){
+  const nameOf = s => seatName && seatName(s) || s.name;
   const make = (id, name, html) => { const e = document.createElement("section"); e.id = e.className = id; e.setAttribute("aria-label", name); e.tabIndex = -1; e.hidden = true; e.innerHTML = html; document.body.append(e); return e; };
   const L = make("lobby", "大廳", LOBBY(game.name)), W = make("room", "房間", ROOM(game.name, game.max || 4, !!game.max)), $ = id => document.getElementById(id);
   const inp = $("lcIn"), cells = [...L.querySelectorAll(".lb-cell")], ticks = [...W.querySelectorAll(".rm-tick")], chairs = [...W.querySelectorAll(".rm-seat")];
@@ -179,8 +181,8 @@ export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
       const ai = s.kind !== "human", self = !ai && s.pid === NET.pid, chief = !ai && s.pid === R.host_pid, tag = [];
       if(chief) tag.push("房主"); if(self) tag.push("你"); if(ai) tag.push("AI"); else if(!live(s)) tag.push("離線"); else if(!tag.length) tag.push("在線上");
       /* 房主那一格沒有移除：房主離線、別人代理的時候，伺服器也不准把他移掉。自己要走按「離開房間」 */
-      const kick = boss && !self && !chief ? `<button class="rm-kick" data-do="kick" data-i="${i}" data-k="s"${wait} aria-label="移除 ${esc(s.name)}">移除</button>` : "";
-      put(chairs[r], `<div class="rm-p ${side}${self ? " is-me" : ""}">${face(s.name, !ai && s.av)}<span class="t"><b>${esc(s.name)}</b><span>${tag.join(" · ")}${kick}</span></span></div>`);
+      const kick = boss && !self && !chief ? `<button class="rm-kick" data-do="kick" data-i="${i}" data-k="s"${wait} aria-label="移除 ${esc(nameOf(s))}">移除</button>` : "";
+      put(chairs[r], `<div class="rm-p ${side}${self ? " is-me" : ""}">${face(nameOf(s), !ai && s.av)}<span class="t"><b>${esc(nameOf(s))}</b><span>${tag.join(" · ")}${kick}</span></span></div>`);
     });
 
     put($("rmTop"), `<div class="rm-hd"><h2>這一桌的規則</h2>${boss ? '<button class="rm-lnk" data-do="set" data-k="set">設定</button>' : lobby ? '<span class="rm-by">房主決定</span>' : ""}</div>`);
@@ -212,9 +214,10 @@ export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
     if(code !== NET.code) return;                   /* 等的時候已經離開這桌了，這句話跟現在這桌無關 */
     flying.delete(key); if(!d) say(NET.lost ? NOLINE : NOSEND, true); else if(d.error) say(d.error); paintRoom();
   }
-  /* 改規則：按下去畫面先變，一次只送一份。等的時候又改了，回來再送最新的那份——連著改兩樣不會漏掉第二樣 */
+  /* 改規則：按下去畫面先變，一次只送一份。等的時候又改了，回來再送最新的那份——連著改兩樣不會漏掉第二樣。
+     整包抄、整包比：只抄認得的幾項的話，每多一條規則就要記得來這裡加，忘了就是改圈數順便把別的洗掉 */
   function change(patch){
-    const c = want || NET.room.cfg, next = Object.assign(Object.fromEntries(game.keys.map(k => [k, c[k]])), patch); if(game.keys.every(k => next[k] === c[k])) return;
+    const c = want || NET.room.cfg, next = Object.assign({}, c, patch); if(Object.keys(next).every(k => next[k] === c[k])) return;
     want = next; say(""); paintRoom(); pushCfg();
   }
   async function pushCfg(){
@@ -250,7 +253,7 @@ export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
     leave(){ NET.leave(); openLobby(); act.left(); },  /* 位子先讓出來、畫面先走，不等伺服器回話 */
     me(){ act.records(); }, copy(){ copy(NET.code, "rmCap", "房號"); }, share,
     ai(b){ send("s" + b.dataset.i, "addai", {seat:+b.dataset.i}); }, kick(b){ send("s" + b.dataset.i, "unseat", {seat:+b.dataset.i, who:NET.room.seats[+b.dataset.i].pid || "", was:NET.room.seats[+b.dataset.i].name}); },
-    set(){ editing(true); }, done(){ editing(false); }, start(){ send("start", "start"); },
+    set(){ editing(true); }, done(){ editing(false); }, start(){ send("start", "start", startArgs && startArgs()); },
   };
   for(const [, key, , patch] of game.picks(game.first)) DO[key] = b => change(patch(b.dataset.v));
   W.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if(b && W.contains(b) && NET.room && b.getAttribute("aria-disabled") !== "true") DO[b.dataset.do](b); });
@@ -271,9 +274,10 @@ export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
 
 /* 麻將自己的字與規則。show／sums＝右欄兩段 [左邊, 右邊]；picks＝設定側窗的每一題 [標題, 代號, [[值, 字, 選著嗎]…], 值 → 改哪幾項] */
 const MAHJONG = {
-  name:"台灣麻將", results:"mj_results", invite:"來打麻將，房號 ", keys:["rounds", "base", "unit"], first:{rounds:1, base:100, unit:20},
-  show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)]],
+  name:"台灣麻將", results:"mj_results", invite:"來打麻將，房號 ", first:{rounds:1, base:100, unit:20},
+  show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)], ["推薦牌", c.tips ? "開" : "關"]],
   sums:c => [["自摸 3 台", "三家各付 " + (c.base + c.unit * 3)], ["放槍 5 台", "一家付 " + (c.base + c.unit * 5)]],
   picks:c => [["打多久", "rounds", ROUNDS.map(([v, t]) => [v, t, v === c.rounds]), v => ({rounds:+v})],
-    ["底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === c.base && u === c.unit]), v => { const [base, unit] = v.split("/").map(Number); return {base, unit}; }]],
+    ["底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === c.base && u === c.unit]), v => { const [base, unit] = v.split("/").map(Number); return {base, unit}; }],
+    ["推薦牌", "tips", [[1, "開", c.tips === true], [0, "關", !c.tips]], v => ({tips:v === "1"})]],
 };

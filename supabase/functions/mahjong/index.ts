@@ -12,6 +12,7 @@ import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { verifyLocal } from "../game/auth.ts";
 import * as E from "./engine.js";
 import * as V from "./veil.js";
+import { freeCast, grabSeats, isCast } from "./cast.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,10 +22,10 @@ const CORS = {
 
 /* ════════════ 房間 ════════════ */
 // auto：開打時空著、或有人離開之後由電腦補上的。再開一場時還回去給人坐；房主自己放的電腦不會
-type Seat = { kind: "human" | "ai" | "open"; pid: string | null; name: string; av: string | null; auto?: boolean };
+type Seat = { kind: "human" | "ai" | "open"; pid: string | null; name: string; av: string | null; auto?: boolean; ch?: string };
 type Room = {
   code: string; rev: number; phase: "lobby" | "play" | "over"; host_pid: string | null;
-  cfg: { rounds: number; base: number; unit: number }; seats: Seat[]; ready: string[]; match: number; seen: Record<string, number>;
+  cfg: { rounds: number; base: number; unit: number; tips: boolean }; seats: Seat[]; ready: string[]; match: number; seen: Record<string, number>;
 };
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -42,14 +43,13 @@ const NEXT_MS = 25_000;
 const BOT_MAX = 12;
 /** 每個人那一份帶最近幾件事。一局開頭最多三十幾件，斷線一下子接回來還補得上；更久就整桌重擺 */
 const KEEP = 48;
-const BOTS = ["淑芬", "阿財", "志明", "美玲"];
 const STAKES = [[50, 20], [100, 20], [300, 100]];
 const OPEN = (): Seat => ({ kind: "open", pid: null, name: "", av: null });
 
-function cleanCfg(raw: unknown): Room["cfg"] {
+function cleanCfg(raw: unknown, was?: Partial<Room["cfg"]>): Room["cfg"] {
   const c = (raw ?? {}) as Record<string, unknown>;
   const st = STAKES.find(([b, u]) => b === Number(c.base) && u === Number(c.unit)) ?? STAKES[1];
-  return { rounds: [1, 2, 4].includes(Number(c.rounds)) ? Number(c.rounds) : 1, base: st[0], unit: st[1] };
+  return { rounds: [1, 2, 4].includes(Number(c.rounds)) ? Number(c.rounds) : 1, base: st[0], unit: st[1], tips: typeof c.tips === "boolean" ? c.tips : was?.tips === true };
 }
 /** 截短名字。表情符號佔兩格，剛好切在中間的話剩半個字，資料庫不收：那個人每次開桌、進桌都失敗 */
 const cut = (s: unknown, n: number) => String(s).slice(0, n).replace(/[\ud800-\udbff]$/, "");
@@ -62,9 +62,22 @@ function nextHost(R: Room, leaving: string): string | null {
   const h = R.seats.filter((s) => s.kind === "human" && s.pid && s.pid !== leaving);
   return (h.find((s) => isLive(R, s.pid)) ?? h[0])?.pid ?? null;
 }
-function botName(R: Room): string {
-  const used = new Set(R.seats.map((s) => s.name));
-  return BOTS.find((b) => !used.has(b)) ?? BOTS[0];
+/** 抽一位桌上還沒有的（ex＝不算這一格） */
+function drawCast(R: Room, ex = -1): string {
+  const L = freeCast(R.seats.map((s, i) => i !== ex && s.kind !== "open" ? s.ch : null)); return L[roll(L.length)];
+}
+/** 給第 i 格一個角色。想要的那個沒有真人在用就給他（電腦在用的話電腦換一位），不然隨便一位沒人用的 */
+function setCast(R: Room, i: number, want: unknown) {
+  const ok = isCast(want) && !R.seats.some((s, k) => k !== i && s.kind === "human" && s.ch === want);
+  R.seats[i].ch = ok ? want as string : drawCast(R, i);
+  R.seats.forEach((s, k) => { if (k !== i && s.kind === "ai" && s.ch === R.seats[i].ch) s.ch = drawCast(R, k); });
+}
+/** 電腦的名字。伺服器不知道角色叫什麼（名單只有代號），網頁自己照 ch 去查；這裡存的是查不到、還有舊網頁會看到的字 */
+const BOTS = ["電腦", "電腦二", "電腦三", "電腦四"];
+/** 一個電腦。ch 給了就接手那一位（中途離開的人的），桌上的臉不會突然變一個人 */
+function bot(R: Room, auto: boolean, ch?: string): Seat {
+  const used = new Set(R.seats.filter((s) => s.kind !== "open").map((s) => s.name));
+  return { kind: "ai", pid: null, name: BOTS.find((b) => !used.has(b)) ?? BOTS[0], av: null, ch: isCast(ch) ? ch : drawCast(R), ...(auto ? { auto: true } : {}) };
 }
 
 /* ════════════ 洗牌 ════════════ */
@@ -119,8 +132,9 @@ function settle(S: Snap): Out {
   }
   return WRITE;
 }
-function deal(S: Snap): Out {
+function deal(S: Snap, grab: Any = null): Out {
   const X = S.X!, st = E.startHand(X.m, shuffled());
+  if (grab) (st.ev[0] as Any).grab = grab;
   X.g = st.G; S.R.ready = [];
   record(X, st.ev, false);
   return settle(S);
@@ -263,9 +277,10 @@ Deno.serve(async (req) => {
         // 跟 11 的房號不撞號：朋友打錯遊戲時才講得出「那是 11 的桌」
         const { data: other } = await sb.from("rooms").select("code").eq("code", c).maybeSingle();
         if (other) continue;
+        const seats: Seat[] = [{ kind: "human", pid, name, av: prof.avatar }, OPEN(), OPEN(), OPEN()];
+        setCast({ seats } as Room, 0, body.ch);
         const { data, error } = await sb.from("mj_rooms").insert({
-          code: c, cfg: cleanCfg(body.cfg), host_pid: pid, seen: { [pid]: Date.now() },
-          seats: [{ kind: "human", pid, name, av: prof.avatar }, OPEN(), OPEN(), OPEN()],
+          code: c, cfg: cleanCfg(body.cfg), host_pid: pid, seen: { [pid]: Date.now() }, seats,
         }).select().maybeSingle();
         if (data) return json({ ok: true, pid, room: data, me: null, now: Date.now() });
         if (error && !String(error.message).includes("duplicate")) return json({ error: error.message }, 500);
@@ -341,7 +356,7 @@ Deno.serve(async (req) => {
           let i = R.seats.findIndex((s) => s.kind === "open");
           if (i < 0) i = R.seats.findIndex((s) => s.kind === "ai");
           if (i < 0) return no("這桌滿了");
-          R.seats[i] = { kind: "human", pid, name, av: prof.avatar };
+          R.seats[i] = { kind: "human", pid, name, av: prof.avatar }; setCast(R, i, body.ch);
           if (!R.host_pid || !R.seats.some((s) => s.kind === "human" && s.pid === R.host_pid)) R.host_pid = pid;
           return WRITE;
         });
@@ -349,7 +364,19 @@ Deno.serve(async (req) => {
         return await step(({ R }) => {
           const stop = lobbyOnly(R, "加電腦"); if (stop) return stop;
           if (R.seats[seat]?.kind !== "open") return no("這個位子有人了");
-          R.seats[seat] = { kind: "ai", pid: null, name: botName(R), av: null };
+          R.seats[seat] = bot(R, false);
+          return WRITE;
+        });
+      /* 換角色。只能換自己的、只有還在房間裡的時候 */
+      case "pick":
+        return await step(({ R }) => {
+          const s = seatOf(R, pid), ch = String(body.ch ?? "");
+          if (s < 0) return no("你不在座位上", 403);
+          if (R.phase !== "lobby") return no("牌局已經開始");
+          if (!isCast(ch)) return no("沒有這個角色", 400);
+          if (R.seats[s].ch === ch) return IDLE;
+          if (R.seats.some((x) => x.kind === "human" && x.ch === ch)) return no("這個角色有人選了");
+          setCast(R, s, ch);
           return WRITE;
         });
       case "unseat":
@@ -365,19 +392,23 @@ Deno.serve(async (req) => {
       case "cfg":
         return await step(({ R }) => {
           const stop = lobbyOnly(R, "改規則"); if (stop) return stop;
-          R.cfg = cleanCfg(body.cfg);
+          R.cfg = cleanCfg(body.cfg, R.cfg);
           return WRITE;
         });
 
       case "start":
         return await step((S) => {
           const stop = lobbyOnly(S.R, "開始"); if (stop) return stop;
-          for (let i = 0; i < 4; i++) if (S.R.seats[i].kind === "open") S.R.seats[i] = { kind: "ai", pid: null, name: botName(S.R), av: null, auto: true };
-          const m = E.newMatch({ ...S.R.cfg, dealer: roll(4) }) as Any;
+          for (let i = 0; i < 4; i++) if (S.R.seats[i].kind === "open") S.R.seats[i] = bot(S.R, true);
+          S.R.seats.forEach((x, i) => { if (!isCast(x.ch)) setCast(S.R, i, null); });          // 這版上線以前就開著的房間：那幾格還沒有角色
+          // 抓位：網頁說它會演才抓（舊網頁不會說）。抓完四個人就換到新的座位上，這一場從頭到尾坐那裡
+          const grab = body.grab === true ? grabSeats(roll) : null;
+          if (grab) { const was = S.R.seats; S.R.seats = [0, 1, 2, 3].map((i) => was[grab.seat.indexOf(i)]); }
+          const m = E.newMatch({ ...S.R.cfg, dealer: grab ? grab.dealer : roll(4) }) as Any;
           m.seed = null;                            // 沒有種子這回事：預設值也不留
           S.X = { m, g: null, ev: [], n: 0, due: 0, ask: { n: -1, by: {} } };
           S.R.phase = "play";
-          return deal(S);
+          return deal(S, grab);
         });
 
       /* 打牌、吃碰槓胡過。n＝他是看著第幾件事決定的：牌桌已經往前走了就不算數。
@@ -443,8 +474,8 @@ Deno.serve(async (req) => {
         return await step((S) => {
           const { R } = S, s = seatOf(R, pid);
           if (s < 0) return IDLE;
-          R.seats[s] = OPEN();
-          if (R.phase !== "lobby") R.seats[s] = { kind: "ai", pid: null, name: botName(R), av: null, auto: true };
+          const ch = R.seats[s].ch; R.seats[s] = OPEN();
+          if (R.phase !== "lobby") R.seats[s] = bot(R, true, ch);
           if (R.host_pid === pid) R.host_pid = nextHost(R, pid);
           // 剛好在等他：電腦馬上接手。桌上已經沒有真人就不用打了
           return S.X && R.phase === "play" && S.X.g.phase !== "over" && R.host_pid ? settle(S) : WRITE;

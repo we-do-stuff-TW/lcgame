@@ -1,6 +1,7 @@
 // 連線的本機伺服器：真的網頁、真的伺服器程式、真的 Postgres，只有中間那層 supabase 是假的。麻將與排七共用（GAMES）。
 //
 //   GAME=sevens deno run -A …              開排七的（/sevens/）。HOST=0.0.0.0＝同一個 Wi‑Fi 的手機也連得到
+//   MJ_PEOPLE=<資料夾> …                   人物素材端在 /__ppl/，網址加 &ppl=/__ppl/（見 _mahjong.ts）
 //   deno run -A scripts/_mjnet.ts [埠]     開著給人用：四個分頁各開 http://127.0.0.1:埠/mahjong/?uid=1&name=甲（2、3、4…）就是四個人
 //   import { startNet, Player } …          給 mahjong_net_play.ts 用
 //
@@ -16,13 +17,13 @@
 // 抓不到的：PostgREST、Auth、Realtime 本身；Edge Function 的冷開機與 2 秒運算上限；真的手機網路。
 import { clock, freshDb, loadMahjong, PG, rows, type Any } from "./_mjserver.ts";
 import { freshDb as freshSevens, loadSevens } from "./_svserver.ts";
-import { Page, sleep } from "./_mahjong.ts";
+import { FAR_OFF, Page, people, sleep } from "./_mahjong.ts";
 import { rng } from "../docs/mahjong/engine.js";
 
 const DOCS = new URL("../docs/", import.meta.url), HERE = new URL("./", import.meta.url);
 const SB_TAG = `src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js"`, CDN = "https://cdn.jsdelivr.net/";
 const FAR: Record<string, string> = { "/__cdn/": CDN, "/__gf/": "https://fonts.googleapis.com/", "/__gs/": "https://fonts.gstatic.com/" };
-const MIME: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", json: "application/json", woff2: "font/woff2", mp3: "audio/mpeg", m4a: "audio/mp4" };
+const MIME: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", json: "application/json", glb: "model/gltf-binary", woff2: "font/woff2", mp3: "audio/mpeg", m4a: "audio/mp4" };
 /** 加速用的接縫：檔案 → [原文, 改成]。每一處都要剛好出現一次，改名了就丟錯 */
 type Seams = Record<string, [string, string][]>;
 /** 兩個遊戲不一樣的地方。db＝表名開頭；keys＝主鍵（推播 DELETE 只帶它）；slow＝伺服器估「大家看完了沒」的那幾句，除以倍數；peek＝真相要看哪些 */
@@ -115,7 +116,7 @@ export async function startNet(o: NetOpts = {}) {
   };
   const text = (s: string, ext: string) => new Response(s, { headers: { "content-type": MIME[ext], "cache-control": "no-store" } });
   const file = async (path: string) => {
-    if (path.endsWith("/")) path += "index.html"; const ext = path.split(".").pop() ?? "", at = o.extra?.[path] ?? new URL("." + path, DOCS);
+    if (path.endsWith("/")) path += "index.html"; const ext = path.split(".").pop() ?? "", at = people(path) || (o.extra?.[path] ?? new URL("." + path, DOCS));
     if (path === `/${name}/index.html` || o.extra?.[path] && ext === "html") {
       let h = await Deno.readTextFile(at); h = swap1(h, SB_TAG, `src="/__sb.js"`, path); return text(h.replaceAll(CDN + "npm/three@", "/__cdn/npm/three@").replaceAll(FAR["/__gf/"], "/__gf/"), "html");
     }
@@ -179,7 +180,7 @@ export class Player {
     const p = new Player(); Object.assign(p, { base, uid: o.uid, name: o.name, mobile: !!o.mobile, w: o.w, h: o.h });
     p.page = await Page.start({ w: o.w, h: o.h, dpr: o.dpr ?? 1, mobile: o.mobile });
     // 保險：不管哪裡漏換，都碰不到線上
-    await p.page.cdp("Network.setBlockedURLs", { urls: ["*://*.supabase.co/*", "wss://*.supabase.co/*"] });
+    await p.page.cdp("Network.setBlockedURLs", { urls: FAR_OFF });
     return p;
   }
   go(path: string) { return this.page.cdp("Page.navigate", { url: this.base + path + (path.includes("?") ? "&" : "?") + `uid=${encodeURIComponent(this.uid)}&name=${encodeURIComponent(this.name)}` }); }

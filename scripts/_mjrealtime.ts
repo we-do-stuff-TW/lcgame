@@ -135,7 +135,7 @@ export async function maker(src: URL, change: Change[] = []) {
       const k = pool.findIndex((x) => x.age !== T.age || T.now >= x.freeAt), d = k >= 0 ? pool.splice(k, 1)[0] : null; if (d) { d.fresh(); return d; }
       const x = new Dev(n++), at = `${dir}/d${x.id}`; await Deno.mkdir(at);
       const head = `const {Date,setTimeout,clearTimeout,setInterval,clearInterval,console}=globalThis.__MJDEV[${x.id}];`;
-      for (const f of ["net.js", "online.js"]) await Deno.writeTextFile(`${at}/${f}`, head + text[f].replace(/from "\.\/(engine|veil)\.js"/g, (_, k) => `from "${new URL(k + ".js", base).href}"`));
+      for (const f of ["net.js", "online.js"]) await Deno.writeTextFile(`${at}/${f}`, head + text[f].replace(/from "\.\/(engine|veil|cast)\.js"/g, (_, k) => `from "${new URL(k + ".js", base).href}"`));
       x.mod = { createNet: (await import(`file://${at}/net.js`)).createNet, createOnline: (await import(`file://${at}/online.js`)).createOnline }; x.fresh(); return x;
     },
     /** 關掉的那台先放半分鐘再重用：它還在路上的請求、等逾時的那些回來時要撞到「已經關了」，不能算到下一個人頭上 */

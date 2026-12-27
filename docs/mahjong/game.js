@@ -3,10 +3,17 @@
    引擎（engine.js）決定發生什麼、牌桌（table.js）決定看起來怎樣，這裡只負責：
    輪到誰就問誰、把你按的變成動作、把引擎吐出來的事件一件一件交給牌桌演。
    一個人打：引擎跑在這裡。跟朋友打：引擎跑在伺服器，照 online.js 演。兩邊共用同一套介面（ask、結算、名牌）。
+   坐著的人、喊牌、推薦牌這些演出是一題一個檔（show.js），掛在 show_kit.js 上；沒掛、掛壞了，這裡的照舊。
    ============================================================ */
 import * as E from "./engine.js";
 import * as TB from "./table.js";
 import * as SND from "./sfx.js";
+import * as V from "./veil.js";
+import * as PPL from "./people_store.js";
+import { castTable, grabDone, grabSeats } from "./cast.js";
+import { openHand } from "./open.js";
+import { createShow } from "./show_kit.js";
+import { SHOWS } from "./show.js";
 import { drawFace } from "./faces.js";
 import { GLYPH } from "./glyphs.js";
 import { createNet } from "./net.js";
@@ -24,10 +31,10 @@ const num = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"), sig
 /* ---- 記得的東西：設定、打到一半的牌 ---- */
 const load = (k, d) => { try{ return Object.assign({}, d, JSON.parse(localStorage.getItem(k) || "{}")); }catch(e){ return Object.assign({}, d); } };
 const store = (k, v) => { try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); }catch(e){ /* 無痕模式：這一場照打，關掉就沒了 */ } };
-const pref = load("mj.pref", {sound:1, speed:"mid", felt:"green", back:"green", tap:matchMedia("(pointer:coarse)").matches ? 2 : 1, hint:1, fx:"auto", rounds:1, stake:"100/20"});
+const pref = load("mj.pref", {sound:1, speed:"mid", felt:"green", back:"green", tap:matchMedia("(pointer:coarse)").matches ? 2 : 1, hint:1, tips:1, fx:"auto", rounds:1, stake:"100/20"});
 const RATE = {slow:.8, mid:1.1, fast:1.7};
 const savePref = () => store("mj.pref", pref);
-const save = () => { if(!AUTO) store("mj.save", M && !M.over ? {v:1, M, G} : null); };
+const save = () => { if(!AUTO) store("mj.save", M && !M.over && G ? {v:1, M, G, cast} : null); };
 
 /* 連線。網址與公開金鑰跟 docs/11-up-and-down/index.html 同一組（mahjong_sync.py --check 會比對） */
 const SB_URL = "https://psuchtzacdppdpltpglg.supabase.co";
@@ -36,6 +43,9 @@ const keep = {get(k){ try{ return localStorage.getItem(k); }catch(e){ return nul
 const sb = window.supabase && window.supabase.createClient ? window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, flowType:"pkce"}}) : null;
 const NET = createNet({sb, url:SB_URL + "/functions/v1/mahjong", key:SB_KEY, store:keep});
 let ON = false;                                       /* 現在這張桌子是連線的 */
+let cast = null;                                      /* 一個人打的這一桌坐哪四位（代號），0 是我 */
+/* 演出。牌桌還沒搬進來之前先放一個什麼都不做的，底下就不必每次先問有沒有 */
+let SHOW = {page:"", kits:[], enter:() => Promise.resolve(), ready:() => Promise.resolve(), emit(){}, ask(){}, has:() => false, can:() => false, gate:() => Promise.resolve(null)};
 
 let M = null, G = null, mine = null, sel = null, hov = null, scores = [0, 0, 0, 0];
 
@@ -54,14 +64,24 @@ const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp
 
 /* ================= 座位牌、喊牌 ================= */
 const seats = [0, 1, 2, 3].map(() => { const s = el("div", "seat", `<u class="av" hidden></u><b></b><em hidden><span>電腦</span>代打</em><i>0</i>`); $("seats").append(s); return s; });
+/* 誰坐在 r。電腦坐的位子叫那個角色的名字；名字還沒載到、素材庫拿不到，就用原本的。真人一律用自己的名字。
+   抓位演到一半的時候大家還坐在原本的位子上（grabbing），演完才照新的坐 */
+let grabbing = null;
+const seatOf = r => { if(grabbing) r = grabbing.indexOf(r); if(ON) return NET.room ? NET.around()[r] : null; return {ch:cast ? cast[r] : "", name:BOTS[r], kind:r ? "ai" : "human", av:""}; };
+function seat(r){
+  const p = seatOf(r); if(!p) return {r, ch:"", name:NAME[r], kind:r ? "ai" : "me", av:"", away:false};
+  return {r, ch:p.ch || "", name:p.kind === "ai" && PPL.nameOf(p.ch) || p.name, kind:r === 0 ? "me" : p.kind === "ai" ? "ai" : "human", av:p.av || "", away:ON && p.kind === "human" && !NET.live(p)};
+}
+let seatedAs = "";
 function paintSeats(){
-  const R = ON && NET.room ? NET.around() : null; $("seats").classList.toggle("net", !!R); if(R) NAME = ["你", R[1].name, R[2].name, R[3].name];
+  const R = ON && NET.room ? [0, 1, 2, 3].map(seatOf) : null, now = [0, 1, 2, 3].map(seat); $("seats").classList.toggle("net", !!R); NAME = ["你", now[1].name, now[2].name, now[3].name];
   seats.forEach((s, r) => {
-    const [av, b, em, i] = s.children, p = R && R[r], away = !!p && p.kind === "human" && !NET.live(p), name = p ? p.name : NAME[r];
+    const [av, b, em, i] = s.children, p = R && R[r], away = now[r].away, name = R ? now[r].name : NAME[r];
     if(b.textContent !== name) b.textContent = name; i.textContent = num(scores[r]); s.classList.toggle("bot", away); em.hidden = !away; av.hidden = !p;
     const face = p ? p.av || name : ""; if(p && av.dataset.f !== face){ av.dataset.f = face; av.textContent = name.slice(0, 1); if(p.av){ const m = new Image(); m.alt = ""; m.referrerPolicy = "no-referrer"; m.onload = () => { if(av.dataset.f === face) av.replaceChildren(m); }; m.src = p.av; } }
   });
   placedFor = ""; if(!$("seats").hidden) place();     /* 分數變長、名牌變寬：重算位置，不然會被切掉 */
+  const key = JSON.stringify(now); if(key !== seatedAs){ seatedAs = key; SHOW.emit("seats", now); }
 }
 let placedFor = "";
 function place(){
@@ -79,6 +99,7 @@ function place(){
       if(r === 2 && TB.seatPoint(2, 0, 1.4, 13).y < 14 + bh) x = Math.max(TB.seatPoint(2, -8.2, 0, 13).x, TB.seatPoint(2, 8.2, 0, 13).x) + 10;
     }
     if(port && r) y = Math.max(58, TB.seatPoint(2, 0, 1.4, 16.4).y - bh / 2);
+    const o = SHOW.ask("plate", {r, x, y, w:bw, h:bh, port, el:s}); if(o){ x = o.x; y = o.y; }
     x = Math.max(8, Math.min(w - bw - 8, x)); y = Math.max(r === 2 && port ? 58 : 10, Math.min(h - bh - 4, y));
     s.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
   });
@@ -88,7 +109,7 @@ function place(){
   else{ A.top = "auto"; A.bottom = h - top + 14 + "px"; W.top = "auto"; W.bottom = h - top + 14 + "px"; }
 }
 function paint(){
-  if(!G) return;
+  if(!G) return paintSeats();
   $("nowHand").textContent = `${WIND[G.round]}風${WIND[(G.dealer - M.first + 4) % 4]}局`;
   $("nowStreak").textContent = G.streak ? `連${G.streak}` : ""; $("nowStreak").hidden = !G.streak;
   paintSeats();
@@ -96,6 +117,7 @@ function paint(){
 const paintLeft = () => { const d = TB.view(), n = d ? String(Math.max(0, d.tail - d.head - E.LEFTOVER)) : ""; if(d && $("nowLeft").textContent !== n) $("nowLeft").textContent = n; };
 const turnTo = r => seats.forEach((s, i) => s.classList.toggle("on", i === r));
 TB.setOnCall((r, word, big) => {
+  if(SHOW.ask("call", r, word, !!big)) return;
   const p = r ? TB.seatPoint(r, 0, 1, 8.6) : TB.seatPoint(0, 0, 1, 7.4), c = el("div", "call" + (big ? " win" : ""), glyph(word, 34)), s = Math.min(innerWidth, innerHeight) * (big ? .30 : word === "補" ? .10 : .17);
   p.x = Math.max(s / 2 + 8, Math.min(innerWidth - s / 2 - 8, p.x));
   c.style.cssText = `transform:translate(${p.x}px,${p.y}px);--s:${s | 0}px`; $("calls").querySelectorAll(`[data-r="${r}"]`).forEach(x => x.remove()); c.dataset.r = r; $("calls").append(c); setTimeout(() => c.remove(), big ? 1750 : 950);
@@ -112,6 +134,7 @@ function paintWait(){
     if(mine && mine.own){ const id = hov !== null ? hov : sel; if(id !== null) W = waitsAfter(E.kindOf(id)); }
     else if(!mine && G.p[0].hand.length % 3 === 1) W = waitsAfter(null);
   }
+  if(SHOW.ask("waits", W)){ w.hidden = true; return; }
   if(!W.length || !$("act").hidden && innerWidth >= innerHeight){ w.hidden = true; return; }
   const vis = E.seen(G, 0); w.innerHTML = glyph("聽");
   for(const k of W){ const s = el("span"), n = Math.max(0, 4 - vis[k]); s.append(mini(k), el("i", "", String(n))); if(!n) s.className = "none"; w.append(s); }
@@ -120,11 +143,11 @@ function paintWait(){
 
 /* ================= 你的回合 ================= */
 /* 等你按。mine 有值＝現在在等你；done 只會叫一次 */
-function ask(o, done){
-  const me = mine = {own:o.own, o, answer(a){ if(mine !== me) return; closeAsk(); done(a); }};
+function ask(o, done, until, total){
+  const me = mine = {own:o.own, o, until:until || null, total:total || 0, answer(a){ if(mine !== me) return; closeAsk(a); done(a); }};
   if(o.own){ turnTo(0); const d = G.p[0].drew; say("輪到你" + (d !== null && d !== undefined ? "，摸到" + E.KIND_NAME(E.kindOf(d)) : "")); paintActs(ownActs(o)); hoverAt(lastPt); }
   else{ TB.mark(G.claims.id, true); say(NAME[G.claims.from] + "打" + E.KIND_NAME(E.kindOf(G.claims.id))); paintActs(claimActs(o), E.kindOf(G.claims.id)); SND.sfx.tap({}); }
-  paintWait(); if(CHAT) CHAT.paint();
+  if(until) burn(until, total); paintWait(); if(CHAT) CHAT.paint(); SHOW.emit("ask", me);
 }
 /* 吃碰有時間：線燒完還沒按就是過。伺服器那邊也在數，這裡先送，大家少等一秒 */
 let fuse = 0;
@@ -132,9 +155,10 @@ function burn(until, total){
   const left = Math.max(0, until - NET.now()), a = $("act"); clearTimeout(fuse); a.style.setProperty("--from", Math.min(1, left / total).toFixed(3)); a.style.setProperty("--dur", left + "ms"); a.classList.add("timed");
   const me = mine; fuse = setTimeout(() => me.answer({t:"pass"}), left);
 }
-function closeAsk(){
+function closeAsk(a){
+  const was = mine;
   clearTimeout(fuse); $("act").classList.remove("timed"); if(mine && !mine.own && G.claims) TB.mark(G.claims.id, false);
-  mine = null; sel = hov = null; TB.liftOnly([]); TB.same(null); $("act").hidden = true; $("wait").hidden = true; if(CHAT) CHAT.paint();
+  mine = null; sel = hov = null; TB.liftOnly([]); TB.same(null); $("act").hidden = true; $("act").classList.remove("else"); acts = []; $("wait").hidden = true; if(CHAT) CHAT.paint(); if(was) SHOW.emit("answer", {a:a || null, own:was.own});
 }
 const ownActs = o => {
   const L = []; if(o.win) L.push({g:"胡", key:"h", main:true, a:{t:"win"}});
@@ -152,17 +176,21 @@ const claimActs = o => {
   return L;
 };
 const ACT_NAME = {"胡":"胡", "槓":"槓", "碰":"碰", "吃":"吃"};
-let acts = [];
+let acts = [], actFor;
 function paintActs(L, what){
-  const box = $("act"); box.innerHTML = ""; acts = L; if(!L.length){ box.hidden = true; return; }
+  const box = $("act"); box.innerHTML = ""; acts = L; actFor = what; if(!L.length){ box.hidden = true; return; }
   if(what !== undefined){ const t = mini(what); t.classList.add("what"); t.style.setProperty("--w", "36px"); box.append(t); }
   for(const x of L){
     const b = el("button", x.g ? "w" + (x.main ? " main" : "") : "", x.g ? glyph(x.g) : x.word || ""); if(x.g) b.setAttribute("aria-label", ACT_NAME[x.g]);
     if(x.tiles){ b.className = "w"; const s = el("span", "set"); for(const k of x.tiles){ const t = mini(k); t.style.setProperty("--w", "30px"); s.append(t); } b.append(s); b.style.minWidth = "0"; b.style.padding = "0"; b.setAttribute("aria-label", x.tiles.map(k => E.KIND_NAME(k)).join(" ")); }
     b.onclick = () => press(x); box.append(b);
   }
-  box.hidden = false; box.style.animation = "none"; void box.offsetWidth; box.style.animation = ""; placedFor = ""; place();
+  /* 有人要自己畫這一列（字浮在桌上）：原本的留在頁面裡但看不見，鍵盤照樣能按 */
+  box.hidden = false; box.classList.toggle("else", !!SHOW.ask("acts", {list:L, what:what === undefined ? null : what, own:mine.own, press, box}));
+  box.style.animation = "none"; void box.offsetWidth; box.style.animation = ""; placedFor = ""; place();
 }
+/* 演出把它蓋掉的那一塊還回來、或剛要接手：照現在的樣子重畫 */
+function redraw(slot){ if(slot === "plate"){ placedFor = ""; if(!$("seats").hidden) place(); } if(slot === "acts" && mine && acts.length) paintActs(acts, actFor); if(slot === "waits" && G) paintWait(); }
 function press(x){
   if(!mine) return; SND.unlock(); SND.sfx.tap({});
   if(x.sub) return paintActs(x.sub.concat(mine.own ? [{word:"返回", back:1}] : [{word:"過", key:"Escape", a:{t:"pass"}}]), mine.own ? undefined : E.kindOf(G.claims.id));
@@ -217,10 +245,15 @@ async function perform(ev, me){
     if(e.e === "wall") continue;
     if(e.e === "turn") turnTo(e.seat);
     if(e.e === "discard" && e.seat) say(NAME[e.seat] + "打" + E.KIND_NAME(E.kindOf(e.id)));
-    if(e.e === "over") turnTo(-1);
-    await TB.play(e); paintLeft();
+    if(e.e === "over"){ turnTo(-1); if(V.showOf) e.show = V.showOf(G); }      /* 四家的牌都攤開 */
+    await TB.play(e); paintLeft(); if(me === run && !/^(take|sort|flower)$/.test(e.e)) hearing();
   }
   return me === run;
+}
+/* 我剛聽牌。只看自己的：別家聽了沒有，畫面不准知道 */
+let ting = false;
+function hearing(){
+  if(!G || G.phase === "over" || G.p[0].hand.length % 3 !== 1) return; const w = waitsAfter(null), was = ting; ting = w.length > 0; if(ting && !was) SHOW.emit("ting", {seat:0, waits:w});
 }
 async function hand(ev, me){
   if(ev){ $("nowLeft").textContent = 144 - E.LEFTOVER; await TB.newHand(G); paint(); paintLeft(); if(!await perform(ev, me)) return; }
@@ -237,23 +270,38 @@ async function hand(ev, me){
     }
     const out = E.act(M, G, s, a); if(!out) throw new Error("引擎不收這一步：" + JSON.stringify(a));
     save(); if(!await perform(out, me)) return;
-    if(Q.has("audit") && G.phase !== "over"){ const bad = TB.audit(G); if(bad.length) throw new Error("畫面跟引擎對不上：" + bad.join("；")); }
+    if(Q.has("audit")){ const bad = TB.audit(G); if(bad.length) throw new Error("畫面跟引擎對不上：" + bad.join("；")); }
   }
   await result(me);
 }
 const guard = p => p.catch(e => { console.error(e); fail("牌桌卡住了", "這一局還留著，重新整理就會回到剛才的地方。"); });
 
-function begin(cfg){
-  run++; mine = null; ON = false; NAME = BOTS; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } const [b, u] = pref.stake.split("/").map(Number);
+/* 開一場。again＝同一桌再打一場，坐著的還是那幾位 */
+function begin(cfg, again){
+  run++; mine = null; ON = false; G = null; grabbing = null; if(!again || !cast) cast = castTable(keep.get("mj.ch"), Math.random); try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } const [b, u] = pref.stake.split("/").map(Number);
   M = E.newMatch(Object.assign({seed:(Math.random() * 1e9) | 0, base:b, unit:u, rounds:pref.rounds, dealer:Math.floor(Math.random() * 4)}, cfg || {}));
-  scores = M.scores.slice(); deal();
+  scores = M.scores.slice(); if(cfg || !SHOW.can("grab")) return deal();
+  /* 抓位：先抽好，換到新的位子、莊家定了，再從原本的位子開始演。演不出來、演太久，就直接照抽好的開打 */
+  const g = grabSeats(n => Math.floor(Math.random() * n)), d = grabDone(g), was = cast; cast = d.who.map(p => was[p]); M.first = M.dealer = d.dealer; clearBar(); paint();
+  const me = run; guard(opening(g).then(() => { if(me === run) deal(); }));
 }
-function deal(){ const s = E.startHand(M); G = s.G; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
-function resume(s){ run++; mine = null; ON = false; NAME = BOTS; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(G); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); guard(hand(null, run)); }
+/* 抓位那一段。單機、連線都走這裡；g 是從我原本的座位看出去的（cast.js 的 grabSeats） */
+async function opening(g){
+  const me = run; grabbing = grabDone(g).who; paintSeats();
+  try{ await SHOW.ready(4000); if(me === run) await SHOW.gate("grab", {grab:g, seats:[0, 1, 2, 3].map(seat)}, 45000); }
+  finally{ if(me === run){ grabbing = null; paintSeats(); } }
+}
+function deal(){ const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
+function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : castTable(keep.get("mj.ch"), Math.random); try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); guard(hand(null, run)); }
+/* 整桌重擺好了、現況也換成新的了：這時候才跟演出說，早一步它看到的是舊的牌局 */
+let laid = false;
+function relaid(){ ting = false; if(G.phase !== "over" && G.p[0].hand.length % 3 === 1) ting = waitsAfter(null).length > 0; if(laid){ laid = false; SHOW.emit("restore", G); } }
 
 /* ================= 結算 ================= */
 /* 結算蓋上來時，後面的頂列要一起停用：只變透明的話，鍵盤還是按得到看不見的按鈕 */
-const showRes = on => { $("res").hidden = !on; $("bar").inert = on; };
+const showRes = on => { const was = !$("res").hidden; $("res").hidden = !on; $("bar").inert = on; if(was && !on) SHOW.emit("settled"); };
+/* 結算頁畫好、露出來了。live()＝還在看這一頁嗎（計時器用） */
+const settle = (btn, live) => SHOW.emit("settle", {box:$("res"), btn, live, res:G.result, wins:G.result.wins, delta:G.result.delta, scores:M.scores.slice(), seats:[0, 1, 2, 3].map(seat), names:NAME.slice(), hands:[0, 1, 2, 3].map(r => openHand(G, r))});
 const title = html => { const h = el("h2", "", html); h.id = "resT"; return h; };
 function tallyUp(live){
   const res = G.result, box = $("res"); let more1 = []; box.innerHTML = ""; $("wait").hidden = true;
@@ -274,19 +322,30 @@ function tallyUp(live){
   const go = el("div", "go"), b = el("button", "big", "下一局"); go.append(b); box.append(go); return b;
 }
 async function result(me){
+  if(!AUTO) await SHOW.gate("settle", {res:G.result}, 6000); if(me !== run) return;      /* 桌上的人還在高興、懊惱：等他們一下 */
   const b = tallyUp(() => me === run);
   /* 這一局是不是最後一局，要等 nextHand 才知道：先在副本上問 */
   const more = E.nextHand(JSON.parse(JSON.stringify(M)), G); if(!more) b.textContent = "看結果";
-  showRes(true); grab(b);
+  showRes(true); settle(b, () => me === run && !$("res").hidden); grab(b);
   await new Promise(r => { b.onclick = () => { SND.unlock(); SND.sfx.tap({}); r(); }; if(AUTO) setTimeout(r, +Q.get("auto") || 1400); });
   if(me !== run) return; showRes(false); E.nextHand(M, G); if(M.over){ save(); return final(); } deal();
 }
 /* 連線的結算。同一局會叫好幾次：有人按了「下一局」，底下那顆就換成還在等誰 */
-let seenRes = "", said = "";
+let seenRes = "", upRes = 0, said = "";
 function netResult(){
   const key = NET.room.match + ":" + G.hand; if(seenRes === "final:" + NET.room.match) return;
-  if(seenRes !== key){ seenRes = key; said = ""; const b = tallyUp(() => seenRes === key); showRes(true); b.onclick = () => { SND.unlock(); SND.sfx.tap({}); if(M.over) return netFinal(); said = key; netResult(); ONLINE.ready(); }; grab(b); }
-  const b = $("res").querySelector(".big"), R = NET.room; if(M.over){ b.textContent = "看結果"; b.disabled = false; return; }
+  if(seenRes !== key){
+    seenRes = key; said = ""; const n = ++upRes, here = () => n === upRes && seenRes === key;
+    if(SHOW.has("settle")){ guard(SHOW.gate("settle", {res:G.result}, 6000).then(() => { if(here() && at === "table" && G.phase === "over" && NET.room){ netTally(key, here); netWait(key); } })); return; }
+    netTally(key, here);
+  }
+  netWait(key);
+}
+function netTally(key, here){
+  const b = tallyUp(here); showRes(true); b.onclick = () => { SND.unlock(); SND.sfx.tap({}); if(M.over) return netFinal(); said = key; netResult(); ONLINE.ready(); }; settle(b, () => here() && !$("res").hidden); grab(b);
+}
+function netWait(key){
+  const b = $("res").querySelector(".big"), R = NET.room; if(!b || $("res").hidden || !R) return; if(M.over){ b.textContent = "看結果"; b.disabled = false; return; }
   const on = said === key || R.ready.includes(NET.pid), wait = R.seats.filter(s => s.pid !== NET.pid && NET.live(s) && !R.ready.includes(s.pid)).map(s => s.name);
   b.disabled = on; b.textContent = on && wait.length ? "等" + wait.join("、") : "下一局";
 }
@@ -297,8 +356,8 @@ function netFinal(){
 function final(){
   const box = $("res"); box.innerHTML = ""; box.dataset.kind = "final"; box.append(title("這一場的結果"));
   const ol = el("ol", "rank"); [0, 1, 2, 3].sort((a, b) => M.scores[b] - M.scores[a]).forEach((r, i) => ol.append(el("li", "", `<em>${i + 1}</em><span>${esc(NAME[r])}</span><b>${sign(M.scores[r])}</b>`))); box.append(ol);
-  const go = el("div", "go"), b = el("button", "big", "再打一場"), q = el("button", "lnk", "看計分"); q.onclick = openScore; go.append(b, q); box.append(go); showRes(true); grab(b); SND.sfx.win({});
-  b.onclick = () => { showRes(false); begin(); }; return b;
+  const go = el("div", "go"), b = el("button", "big", "再打一場"), q = el("button", "lnk", "看計分"); q.onclick = openScore; go.append(b, q); box.append(go); showRes(true); grab(b); SND.sfx.win({}); SHOW.emit("final", {box, btn:b, seats:[0, 1, 2, 3].map(seat), scores:M.scores.slice()});
+  b.onclick = () => { showRes(false); begin(null, true); }; return b;
 }
 
 /* ================= 計分、設定、規則 ================= */
@@ -319,7 +378,7 @@ function choice(label, key, opts, after){
 function openPref(){
   const b = el("div");
   b.append(choice("聲音", "sound", [[1, "開"], [0, "關"]], v => SND.setOn(!!v)), choice("牌局速度", "speed", [["slow", "慢"], ["mid", "普通"], ["fast", "快"]].slice(ON ? 1 : 0), v => TB.setRate(RATE[v])),
-    choice("打牌", "tap", [[1, "點一下"], [2, "點兩下"]]), choice("顯示聽哪幾張", "hint", [[1, "開"], [0, "關"]], paintWait),
+    ...(ON ? [] : [choice("推薦牌", "tips", [[1, "開"], [0, "關"]], () => SHOW.emit("tips", {on:!!pref.tips}))]), choice("打牌", "tap", [[1, "點一下"], [2, "點兩下"]]), choice("顯示聽哪幾張", "hint", [[1, "開"], [0, "關"]], paintWait),
     choice("桌布", "felt", [["green", "墨綠"], ["wine", "酒紅"], ["navy", "藏青"]], look), choice("牌背", "back", [["green", "翠綠"], ["amber", "琥珀"], ["blue", "靛藍"]], look),
     choice("畫質", "fx", [["auto", "自動"], ["high", "高"], ["mid", "中"], ["low", "低"]], v => v === "auto" ? TB.autoFx() : TB.setFx(v)));
   open("設定", b);
@@ -343,12 +402,12 @@ $("bScore").onclick = openScore; $("bPref").onclick = openPref; $("bRules").oncl
 /* ================= 開場 ================= */
 function fail(t, why){ const f = el("div", "fail"); f.append(el("h2", "", t), el("p", "", why)); const b = el("button", "big", "重新整理"); b.onclick = () => location.reload(); f.append(b); document.body.append(f); }
 function menu(){
-  const s = $("start"), old = load("mj.save", {}), has = old.v === 1 && old.G; at = "start"; s.classList.remove("off"); s.hidden = false; const p = $("pick"); p.innerHTML = "";
+  const s = $("start"), old = load("mj.save", {}), has = old.v === 1 && old.G; at = "start"; saved = !!has; s.classList.remove("off"); s.hidden = false; const p = $("pick"); p.innerHTML = "";
   if(!has) p.append(choice("", "rounds", [[1, "一圈"], [2, "兩圈"], [4, "一將"]]), choice("", "stake", [["50/20", "底 50 台 20"], ["100/20", "底 100 台 20"], ["300/100", "底 300 台 100"]]));
   p.querySelectorAll(".row > span").forEach(x => x.remove()); p.querySelectorAll(".opts").forEach((x, i) => x.setAttribute("aria-label", ["打多久", "底台"][i]));
-  $("go").textContent = has ? "回到牌桌" : "坐下"; $("resume").hidden = !has;
+  $("go").textContent = has ? "回到牌桌" : "坐下"; $("resume").hidden = !has; SHOW.enter("start"); SHOW.emit("menu", {has:saved});
   const leave = fn => { SND.unlock(); s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); $("bar").hidden = false; $("seats").hidden = false; fn(); };
-  $("go").onclick = () => leave(() => { at = "table"; if(has) return resume(old); TB.arrive(); begin(); });
+  $("go").onclick = () => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } SHOW.enter("table"); if(has) return resume(old); TB.arrive(); begin(); });
   $("resume").onclick = () => {
     const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
     n.onclick = () => dlg.close(); y.onclick = () => { dlg.close(); store("mj.save", null); p.innerHTML = ""; menu(); }; open("重新開始這一場？", b);
@@ -357,42 +416,45 @@ function menu(){
 
 /* ================= 現在在哪一頁 =================
    大廳 → 房間 → 牌桌（連線），或 大廳 → 開場 → 牌桌（一個人）。換頁只有這幾支，別處不准自己藏自己開 */
-let at = "", dealing = false, CHAT = null;
+let at = "", dealing = false, saved = false, CHAT = null;
+const clearBar = () => { $("nowHand").textContent = $("nowLeft").textContent = ""; $("nowStreak").hidden = true; };
 let hop = 0;   /* 換頁的號碼：等牌桌載入的那次換頁，等到時人已經去了別頁就作廢 */
 function clear(){
-  run++; hop++; ONLINE.stop(); clearTimeout(fuse); mine = null; dealing = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
+  run++; hop++; SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = null; grabbing = null; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
-function toLobby(msg, code){ clear(); at = "lobby"; ON = false; NAME = BOTS; try{ sessionStorage.removeItem("mj.solo"); }catch(e){ /* 無痕模式 */ } L.openLobby(msg, code); TB.doze(true); CHAT.paint(); }
-function toRoom(){ clear(); at = "room"; ON = true; L.openRoom(); TB.doze(true); CHAT.paint(); }
+function toLobby(msg, code){ clear(); at = "lobby"; ON = false; G = null; try{ sessionStorage.removeItem("mj.solo"); }catch(e){ /* 無痕模式 */ } L.openLobby(msg, code); TB.doze(true); CHAT.paint(); }
+function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.doze(true); CHAT.paint(); SHOW.enter("room"); }
 /* 牌桌還在搬進來（剛開網頁）就按了：等它好。
    鏡頭推近只給從頭發牌的那一桌：回到打到一半的桌子可能馬上就輪到你，牌還在滑，看準了點下去會點到隔壁那張 */
 let up = false, onUp; const booted = new Promise(r => { onUp = r; });
-function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; $("seats").hidden = false; $("nowHand").textContent = $("nowLeft").textContent = ""; $("nowStreak").hidden = true; paintSeats(); if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }
-function toSolo(){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toSolo(); }); } clear(); ON = false; NAME = BOTS; L.close(); TB.doze(false); menu(); CHAT.paint(); }
+function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } clear(); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; $("seats").hidden = false; G = null; clearBar(); paintSeats(); SHOW.enter("table"); if(live) TB.arrive(); ONLINE.start(live); CHAT.paint(); }
+function toSolo(){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toSolo(); }); } clear(); ON = false; G = null; L.close(); TB.doze(false); menu(); CHAT.paint(); }
 const entered = d => { if(d.room.phase === "lobby") toRoom(); else toTable(false); };
 const login = next => { location.href = "../login.html?next=" + encodeURIComponent(location.pathname + (next || "")); };
 
 const ONLINE = createOnline({NET, TB, hidden:() => document.hidden, rate:() => +Q.get("rate") || Math.max(RATE.mid, RATE[pref.speed]), ui:{
-  set(m, g){ dealing = false; M = m; G = g; if(g.phase !== "over") scores = m.scores.slice(); paint(); paintLeft(); turnTo(g.phase === "discard" ? g.turn : -1); },
+  set(m, g){ dealing = false; M = m; G = g; if(g.phase !== "over") scores = m.scores.slice(); paint(); paintLeft(); turnTo(g.phase === "discard" ? g.turn : -1); if(laid) relaid(); else hearing(); },
+  opening:g => opening(g),
   before(e, m, g){
-    if(e.e === "wall"){ dealing = true; M = m; G = g; scores = m.scores.slice(); if(g.phase === "over") scores = scores.map((x, i) => x - g.result.delta[i]); turnTo(-1); paint(); }
+    if(e.e === "wall"){ dealing = true; ting = false; M = m; G = g; scores = m.scores.slice(); if(g.phase === "over") scores = scores.map((x, i) => x - g.result.delta[i]); turnTo(-1); paint(); }
     if(e.e === "turn") turnTo(e.seat); if(e.e === "over") turnTo(-1);
     if(e.e === "discard" && e.seat) say(NAME[e.seat] + "打" + E.KIND_NAME(E.kindOf(e.id)));
   },
-  ask(o, until, done){ ask(o, done); if(!o.own && until !== null) burn(until, o.win ? 30000 : 10000); },
+  ask(o, until, done){ ask(o, done, o.own ? null : until, o.win ? 30000 : 10000); },
   closeAsk(){ if(mine) closeAsk(); },
   result:netResult,
   closeResult(){ if(!$("res").hidden) showRes(false); seenRes = ""; }
 }});
-const L = createLobby({NET, sb, sfx:SND.sfx, act:{solo:toSolo, rules:openRules, pref:openPref, login, entered, left:() => toLobby(), records:openRecords}});
+const L = createLobby({NET, sb, sfx:SND.sfx, seatName:s => s.kind === "ai" ? PPL.nameOf(s.ch) : "", startArgs:() => SHOW.can("grab") ? {grab:true} : {}, act:{solo:toSolo, rules:openRules, pref:openPref, login, entered, left:() => toLobby(), records:openRecords}});
 NET.on("room", () => {
   if(!ON || !NET.room) return; const lobby = NET.room.phase === "lobby";
   if(at === "room" && !lobby) return toTable(true);
   /* 有人按了「再打一場」：正在看整場結果的人不搶走畫面，等他自己按。
      停在「某一局」結算的人（手機放下、醒來時大家已經打完了）要帶回去：他那顆「下一局」按了也沒有下一局，他要是房主，全桌都開不了 */
   if(at === "table" && lobby && ($("res").hidden || !(M && M.over))) return toRoom();
-  if(at === "table") paintSeats();
+  if(at === "table") paintSeats(); SHOW.emit("room", NET.room);
 });
+PPL.onNames(() => { if(at === "table"){ G ? paint() : paintSeats(); } if(L.open) L.paint(); SHOW.emit("names"); });
 /* 有人斷線不會有推播：名牌自己每兩秒看一次 */
 setInterval(() => { if(at === "table" && ON && NET.room && seats.some((s, r) => { const p = NET.around()[r]; return s.classList.contains("bot") !== (p.kind === "human" && !NET.live(p)); })) paintSeats(); }, 2000);
 NET.on("out", () => toLobby(at === "room" ? "房主把你移出這一桌" : "你已經離開這一桌"));
@@ -421,6 +483,19 @@ function fromUrl(){
   const u = new URL(location.href), room = (u.searchParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), open = u.searchParams.has("open");
   return {room:/^[A-Z0-9]{4}$/.test(room) ? room : "", open, wipe(){ for(const k of ["room", "open", "code", "state", "error", "error_code", "error_description"]) u.searchParams.delete(k); history.replaceState(null, "", u.pathname + u.search); }};
 }
+/* 牌桌搬好了，演出才有地方掛 */
+const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; },
+  get dealing(){ return dealing; }, get acts(){ return acts; }, get pick(){ return hov !== null ? hov : sel; }, get tips(){ return ON ? !!(NET.room && NET.room.cfg.tips) : !!pref.tips; },
+  /* 我想坐哪一位：單機、開房都用這個。下一次坐下才算 */ get wish(){ return keep.get("mj.ch") || ""; }, set wish(ch){ NET.wish(ch); },
+  seat, press:k => { const x = acts.find(a => a.g === k || a.word === k || a === k); if(x) press(x); return !!x; }, toss, openPref, openRules, openScore, resume, redraw,
+  /* 半路掛上來的演出要補聽的那幾件（show_kit.js 的 K.hear） */
+  now:t => t === "restore" ? at === "table" && G && !grabbing && TB.view() || null : t === "ask" ? mine : t === "menu" ? at === "start" ? {has:saved} : null : at === "table" ? [0, 1, 2, 3].map(seat) : null};
+function stageUp(){
+  if(!TB.setOnEvent) return;                            /* 瀏覽器手上還是上一版的 table.js：這一次先照舊打 */
+  SHOW = createShow({game:MJ, list:SHOWS, only:Q.get("show")}); SHOW.load(); PPL.names();
+  /* 引擎自己也有一件事叫 ask（誰能吃碰這一張）：那是別家的底細，連線時伺服器不給，一個人打也不准傳出去 */
+  TB.setOnEvent((when, ev) => { if(ev.e === "ask") return; if(when === "restore"){ laid = true; return; } if(when === "deal" || when === "dealt") return SHOW.emit(when, G); SHOW.emit(when === "done" ? ev.e + ":done" : ev.e, ev); });
+}
 (async () => {
   SND.setOn(!!pref.sound); TB.setSfx(SND.sfx); $("seats").hidden = true;
   CHAT = createChat({NET, where:() => !ON ? "" : at === "room" || at === "table" ? at : "", myTurn:() => !!mine});
@@ -433,12 +508,12 @@ function fromUrl(){
   try{ await TB.boot($("stage")); }
   catch(e){ console.error(e); return fail("牌桌打不開", "這台裝置的瀏覽器沒有辦法畫立體畫面，或是網路斷了。"); }
   if(pref.fx !== "auto") TB.setFx(pref.fx);
-  look(); TB.setRate(RATE[pref.speed]); TB.setOnFrame(() => { if(!$("seats").hidden){ place(); if(ON) paintLeft(); } });
+  stageUp(); look(); TB.setRate(RATE[pref.speed]); TB.setOnFrame(() => { if(!$("seats").hidden){ place(); if(ON) paintLeft(); } });
   addEventListener("resize", () => { placedFor = ""; });
   const seed = Q.get("seed"), dm = E.newMatch({seed:3}), d = E.startHand(dm);
   await TB.newHand(d.G, {instant:true}); up = true; onUp(); if(at === "lobby") TB.doze(true); requestAnimationFrame(() => $("table").classList.add("on"));
-  window.MJ = {E, TB, SND, NET, ONLINE, L, CHAT, pref, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, press:k => { const x = acts.find(a => a.g === k || a.word === k); if(x) press(x); return !!x; }, toss, openPref, openRules, openScore, resume};
-  if(AUTO || seed){ at = "table"; $("bar").hidden = false; $("seats").hidden = false; if(Q.get("rate")) TB.setRate(+Q.get("rate")); begin({seed:+seed || 1, dealer:+Q.get("dealer") || 0}); }
+  window.MJ = MJ; SHOW.enter(at);
+  if(AUTO || seed){ at = "table"; $("bar").hidden = false; $("seats").hidden = false; SHOW.enter("table"); if(Q.get("rate")) TB.setRate(+Q.get("rate")); begin({seed:+seed || 1, dealer:+Q.get("dealer") || 0}); }
   else await arrive(await who, url, last);
 })();
 async function arrive(signed, url, last){

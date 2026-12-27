@@ -11,6 +11,7 @@
    ============================================================ */
 "use strict";
 import { kindOf } from "./engine.js";
+import { grabFrom } from "./cast.js";
 
 const rot = (s, me) => s < 0 ? s : (s - me + 4) % 4;
 const around = (a, me) => [0, 1, 2, 3].map(i => a[(i + me) % 4]);
@@ -28,6 +29,8 @@ export function cloakEvent(ev, me){
   if(ev.e === "flower" && !mine) o.got = hide(ev.got);
   if(ev.e === "draw" && !mine) o.id = -1;
   if(ev.e === "kong" && ev.t === "ankong" && !mine) o.tiles = hide(ev.tiles);
+  /* 抓位（只有一場的第一局有）：me 是換好以後的座位，那一段要從他原本坐的地方看出去 */
+  if(ev.e === "wall" && ev.grab) o.grab = grabFrom(ev.grab, ev.grab.seat.indexOf(me));
   if(ev.e === "over"){ o.result = cloakResult(ev.result, me); o.show = (ev.show || []).map(x => Object.assign({}, x, {seat:rot(x.seat, me)})); }
   return o;
 }
@@ -35,12 +38,15 @@ function cloakResult(r, me){
   return r && {draw:r.draw, delta:around(r.delta, me),
     wins:r.wins.map(w => Object.assign({}, w, {seat:rot(w.seat, me), from:rot(w.from, me), pay:w.pay.map(p => Object.assign({}, p, {seat:rot(p.seat, me)}))}))};
 }
-/* 胡的人把牌攤開：手牌、暗槓。只有他，其他三家的牌到最後都不翻 */
-export const showOf = G => G.result && !G.result.draw ? G.result.wins.map(w => ({seat:w.seat, hand:G.p[w.seat].hand.slice(), melds:G.p[w.seat].melds.map(m => m.tiles.slice())})) : [];
+/* 打完了，四家的牌都攤開：手牌、暗槓。還在打的時候一張都不給 */
+export const ended = G => G.phase === "over" && !!G.result;
+export const showOf = G => ended(G) ? G.p.map((P, seat) => ({seat, hand:P.hand.slice(), melds:P.melds.map(m => m.tiles.slice())})) : [];
+/* 一份現況裡，哪幾家的牌是真的（每一張都有編號）。⚠️ 只能問還沒補過的那一份：fill／dress 補完以後假的也有編號 */
+export const openSeats = G => ended(G) ? [0, 1, 2, 3].filter(r => G.p[r].hand.every(id => id >= 0)) : [];
 
 /* 整桌的現況。只挑看得到的欄位抄出來，不是抄全部再刪：引擎以後多一個欄位，忘了處理就是漏給人看 */
 export function cloakGame(M, G, me){
-  const open = new Set(G.phase === "over" && !G.result.draw ? G.result.wins.map(w => w.seat) : []), C = G.claims;
+  const open = ended(G), C = G.claims;
   const opt = C && C.opt[me], ans = C && C.ans[me];
   return {
     M:{base:M.base, unit:M.unit, rounds:M.rounds, round:M.round, hand:M.hand, streak:M.streak, dealer:rot(M.dealer, me), first:rot(M.first, me), over:M.over, scores:around(M.scores, me),
@@ -50,7 +56,7 @@ export function cloakGame(M, G, me){
       claims:C && {id:C.id, from:rot(C.from, me), rob:C.rob, opt:opt ? {0:opt} : {}, ans:ans === undefined || !ans ? {} : {0:ans}},
       replacing:G.replacing, turns:G.turns, calls:G.calls, result:cloakResult(G.result, me),
       p:around(G.p, me).map((P, r) => {
-        const see = r === 0 || open.has((r + me) % 4);
+        const see = r === 0 || open;
         return {hand:see ? P.hand.slice() : hide(P.hand), drew:P.drew === null ? null : see ? P.drew : -1, flowers:P.flowers.slice(), river:P.river.slice(), pass:r ? [] : P.pass.slice(),
           melds:P.melds.map(m => ({t:m.t, from:m.from === undefined ? undefined : rot(m.from, me), got:m.got, tiles:see || m.t !== "ankong" ? m.tiles.slice() : hide(m.tiles)}))};
       })}
@@ -62,7 +68,7 @@ const shuffle = (a, rnd) => { for(let i = a.length - 1; i > 0; i--){ const j = M
 /* 看得到的都在原位，-1 補成還沒出現過的編號 → 引擎與牌桌認得的完整一桌 */
 export function fill(view, rnd){
   rnd = rnd || Math.random;
-  const G = JSON.parse(JSON.stringify(view.G)), used = new Set();
+  const G = JSON.parse(JSON.stringify(view.G)), used = new Set(); G.open = openSeats(view.G);
   for(const P of G.p) for(const id of P.hand.concat(P.flowers, P.river, ...P.melds.map(m => m.tiles))) if(id >= 0) used.add(id);
   if(G.claims && G.claims.id >= 0) used.add(G.claims.id);
   const pool = shuffle(Array.from({length:144}, (_, i) => i).filter(i => !used.has(i)), rnd), out = a => a.map(id => id < 0 ? pool.pop() : id);
@@ -76,7 +82,7 @@ export function fill(view, rnd){
 /* 桌上已經擺著 D，現況 view 是演完之後的樣子：看不到的牌照 D 現在的編號填，兩邊就是同一桌。
    張數對不起來回 null＝漏演了什麼，呼叫的人改用 fill() 整桌重擺 */
 export function dress(view, D){
-  const G = JSON.parse(JSON.stringify(view.G));
+  const G = JSON.parse(JSON.stringify(view.G)); G.open = openSeats(view.G);
   if(D.head !== G.head || D.tail !== G.tail) return null;
   G.wall = D.wall.slice();
   for(let r = 0; r < 4; r++){
@@ -116,7 +122,7 @@ export function uncover(D, ev, swap, rnd){
       if(r) o.tiles = fromHand(ev.tiles, !ev.initial);
       else ev.got.forEach((id, i) => put(D.wall[D.tail - 1 - i], id));
       break;
-    case "discard": if(r) fromHand([ev.id], ev.drawn); break;
+    case "discard": if(r) fromHand([ev.id], ev.grabn); break;
     case "chi": case "pong": case "kong":
       if(r){ const ids = fromHand(ev.tiles.filter(id => id !== ev.got || id < 0), ev.got === undefined); if(ev.t === "ankong") o.tiles = ids; }
       break;
@@ -124,7 +130,7 @@ export function uncover(D, ev, swap, rnd){
       for(const s of ev.show || []) if(s.seat){
         const w = ev.result.wins.find(x => x.seat === s.seat), h = D.hand[s.seat]; let rest = s.hand.slice();
         s.melds.forEach((m, i) => m.forEach((id, n) => put(D.melds[s.seat][i][n], id)));
-        if(D.drawn[s.seat] !== null){ const last = w.self && w.id !== undefined ? w.id : rest[rest.length - 1]; put(D.drawn[s.seat], last); rest = rest.filter(x => x !== last); }
+        if(D.drawn[s.seat] !== null){ const last = w && w.self && w.id !== undefined ? w.id : rest[rest.length - 1]; put(D.drawn[s.seat], last); rest = rest.filter(x => x !== last); }
         rest.sort((a, b) => kindOf(a) - kindOf(b) || a - b).forEach((id, k) => put(h[k], id));
       }
       break;
@@ -137,4 +143,5 @@ export function uncover(D, ev, swap, rnd){
    數字是照 table.js 裡的 wait() 加起來、除以普通速度 1.1；慢一點點沒關係，倒數只會變寬鬆 */
 const SPAN = {wall:3900, take:125, sort:800, turn:0, draw:350, discard:440, chi:740, pong:740, kong:740, over:2600};
 export const THINK = {discard:480, claim:260};                 /* 電腦想一下 */
-export function span(ev, bot){ return (ev.e === "flower" ? 660 + ev.tiles.length * 160 : SPAN[ev.e] || 0) + (bot ? ev.e === "discard" ? THINK.discard : /^(chi|pong|kong)$/.test(ev.e) ? THINK.claim : 0 : 0); }
+export const GRAB_MS = 30000;                                  /* 抓位那一段（含等你挑一張）。估多了沒關係：先看完的人照樣可以打，只有倒數變寬 */
+export function span(ev, bot){ return (ev.e === "flower" ? 660 + ev.tiles.length * 160 : SPAN[ev.e] || 0) + (ev.grab ? GRAB_MS : 0) + (bot ? ev.e === "discard" ? THINK.discard : /^(chi|pong|kong)$/.test(ev.e) ? THINK.claim : 0 : 0); }

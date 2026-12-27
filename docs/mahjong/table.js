@@ -452,38 +452,50 @@ function cut(){
 }
 
 /* ================= 開一局 ================= */
+/* 桌上剛要演什麼、剛演完什麼，跟外面講一聲（show_kit.js）。一個人打、連線都走這幾支，所以外面只要聽這裡。
+   演到一半被整桌重擺（cut）的那一件不會有「演完」：它後面一定會來一個 restore 或 deal */
+let onEvent = null; export const setOnEvent = f => { onEvent = f; };
+const note = (when, ev) => { if(onEvent) onEvent(when, ev); };
+/* 桌上還沒有牌：抓位那一段在用 */
+const bare = () => D.wall.length === 0;
+/* 把桌子清空（牌都沉到桌面下、帳也歸零）：抓位開演前用。接著開局的話就不演收牌那一段 */
+export function empty(){
+  cut(); for(const t of S.tiles) t.put({p:V(0, -6, 0), q:new THREE.Quaternion(), s:1}); const n = () => [[], [], [], []], dealer = D ? D.dealer : 0;
+  D = {wall:[], start:0, head:0, tail:0, hand:n(), drawn:[null, null, null, null], melds:n(), flowers:n(), river:n(), last:null, dealer, open:[], won:null}; undim(); turnLight(-1);
+}
 export async function newHand(G, o){
-  o = o || {}; cut();
-  const first = !D;
+  o = o || {}; cut(); if(!o.instant) note("deal", G);
+  const first = !D || bare();
   /* 收牌：中央升起、桌上的牌往洞裡推 */
   const calm = REDUCED && !o.instant, cv = S.canvas;
   if(calm){ cv.style.transition = "opacity .16s"; cv.style.opacity = 0; await wait(170); undim(); }
-  if(D && !o.instant && !calm) await sweep(); else for(const t of S.tiles) t.put({p:V(0, -5, 0), q:qOf(Q, 0, 0), s:1});
+  if(!first && !o.instant && !calm) await sweep(); else for(const t of S.tiles) t.put({p:V(0, -5, 0), q:qOf(Q, 0, 0), s:1});
   const sum = G.dice[0] + G.dice[1] + G.dice[2];
   /* 開門：從莊家起逆時針數骰子點數到哪一家，就從那一家的右端跳過同樣墩數 */
   const door = (G.dealer + sum - 1) % 4, wallNo = (4 - door) % 4;
-  D = {wall:G.wall.slice(), start:(wallNo * 18 + sum) % 72, head:0, tail:144, hand:[[], [], [], []], drawn:[null, null, null, null], melds:[[], [], [], []], flowers:[[], [], [], []], river:[[], [], [], []], last:null, dealer:G.dealer};
+  D = {wall:G.wall.slice(), start:(wallNo * 18 + sum) % 72, head:0, tail:144, hand:[[], [], [], []], drawn:[null, null, null, null], melds:[[], [], [], []], flowers:[[], [], [], []], river:[[], [], [], []], last:null, dealer:G.dealer, open:[], won:null};
   setWinds(G.dealer); placeMarker(G.dealer, first || o.instant || calm); turnLight(-1);
-  if(o.instant || calm){ D.wall.forEach((id, i) => T(id).put(wallPose(i))); if(!calm) return; wake(); await wait(60); cv.style.opacity = 1; await wait(170); return roll(G.dice); }
+  if(o.instant || calm){ D.wall.forEach((id, i) => T(id).put(wallPose(i))); if(!calm) return; wake(); await wait(60); cv.style.opacity = 1; await wait(170); await roll(G.dice); note("dealt", G); return; }
   /* 牌牆從桌面升上來，四邊錯開一點 */
   S.slots.forEach((m, r) => { m.visible = true; anim(90, k => { m.scale.y = Math.max(.001, k); }, {delay:r * 40}); });
   D.wall.forEach((id, i) => { const g = wallPose(i), a = {p:g.p.clone(), q:g.q, s:1}; a.p.y -= 2 * TD + .06; const t = T(id), r = (4 - ((((i >> 1) + D.start) % 72) / 18 | 0)) % 4; t.put(a); t.go(g, {delay:60 + r * 40, dur:680, ease:E.out}); });
   after(50, () => snd("rise", 0)); after(760, () => snd("seat", 0));
   await wait(860);
   S.slots.forEach(m => { anim(160, k => { m.scale.y = Math.max(.001, 1 - k); }).then(() => { m.visible = false; }); });
-  await roll(G.dice);
+  await roll(G.dice); note("dealt", G);
 }
 /* 回到打到一半的牌：不演，直接擺成那個樣子 */
 export function restore(G){
   cut(); undim(); const sum = G.dice[0] + G.dice[1] + G.dice[2], door = (G.dealer + sum - 1) % 4;
-  D = {wall:G.wall.slice(), start:(((4 - door) % 4) * 18 + sum) % 72, head:G.head, tail:G.tail, hand:[[], [], [], []], drawn:[null, null, null, null], melds:G.p.map(P => P.melds.map(m => m.tiles.slice())), flowers:G.p.map(P => P.flowers.slice()), river:G.p.map(P => P.river.slice()), last:G.claims && !G.claims.rob ? G.claims.id : null, dealer:G.dealer};
+  D = {wall:G.wall.slice(), start:(((4 - door) % 4) * 18 + sum) % 72, head:G.head, tail:G.tail, hand:[[], [], [], []], drawn:[null, null, null, null], melds:G.p.map(P => P.melds.map(m => m.tiles.slice())), flowers:G.p.map(P => P.flowers.slice()), river:G.p.map(P => P.river.slice()), last:G.claims && !G.claims.rob ? G.claims.id : null, dealer:G.dealer, open:(G.open || []).slice(), won:wonOf(G.result)};
   for(let i = G.head; i < G.tail; i++) T(G.wall[i]).put(wallPose(i, i === G.tail - 1 && !(i & 1) ? 0 : undefined));
   G.p.forEach((P, r) => {
     const dr = P.drew !== null && P.hand.indexOf(P.drew) >= 0 ? P.drew : null; D.drawn[r] = dr; D.hand[r] = P.hand.filter(id => id !== dr); if(!r) D.hand[0].sort(order);
-    D.hand[r].forEach((id, k) => T(id).put(handPose(r, k, 0, false))); if(dr !== null) T(dr).put(handPose(r, D.hand[r].length, 0, true));
-    P.flowers.forEach((id, n) => T(id).put(flowerPose(r, n, id))); P.river.forEach((id, n) => T(id).put(riverPose(r, n, id))); P.melds.forEach((m, mi) => m.tiles.forEach((id, n) => T(id).put(meldPose(r, mi, n, id, m.t === "ankong" && !(r === 0 && n === 3)))));
+    if(D.open.includes(r)) D.hand[r].sort(order);
+    P.flowers.forEach((id, n) => T(id).put(flowerPose(r, n, id))); P.river.forEach((id, n) => T(id).put(riverPose(r, n, id))); P.melds.forEach((m, mi) => m.tiles.forEach((id, n) => T(id).put(meldPose(r, mi, n, id, m.t === "ankong" && !D.open.includes(r) && !(r === 0 && n === 3)))));
   });
-  setWinds(G.dealer); placeMarker(G.dealer, true); turnLight(G.phase === "discard" ? G.turn : -1);
+  for(let r = 0; r < 4; r++) lieOrStand(r);                /* 最後才擺手牌：胡的那張還記在海底（或被搶的那組槓）裡，要蓋過前面擺的 */
+  setWinds(G.dealer); placeMarker(G.dealer, true); turnLight(G.phase === "discard" ? G.turn : -1); note("restore", G);
 }
 function placeMarker(r, now){
   const m = S.marker, small = S.rv > 1, g = at(r, small ? -11.06 : -11.6, 0, 11.0).p; m.scale.setScalar(small ? .8 : 1); const a = m.position.clone(); m.visible = true;
@@ -551,7 +563,8 @@ function fromWall(tail){
   if(i & 1 && i - 1 >= D.head){ const o = T(D.wall[i - 1]); const up = wallPose(i, 1), lo = wallPose(i - 1, 0); if(!o.busy && !T(id).busy){ T(id).put(up); o.put(lo); } }
   return id;
 }
-export async function play(ev){
+export async function play(ev){ note("play", ev); await act(ev); note("done", ev); }
+async function act(ev){
   const r = ev.seat;
   switch(ev.e){
     case "take": {
@@ -627,31 +640,52 @@ export async function play(ev){
       });
       void cx; lay(r, {delay:240, dur:300}); await wait(640); return;
     }
-    case "over": return over(ev.result);
+    case "over": return over(ev.result, (ev.show || []).map(s => s.seat));
   }
 }
 /* 拍桌的那一下：旁邊剛打出來的幾張跟著微微一震 */
 function thud(p){ if(REDUCED) return; for(const t of S.tiles) if(!t.busy && t.goal && t.p.y < 1 && t.p.y > 0){ const d = t.p.distanceTo(p); if(d > .1 && d < 1.9){ const g = t.goal; t.go(g, {dur:120, arc:.035 * (1 - d / 1.9), wob:.006}); } } }
 
-/* 胡：手牌從中間往兩邊推倒，贏的那張亮起來，燈收一點、鏡頭靠過去一點 */
-async function over(res){
-  turnLight(-1); D.last = null;
-  if(res.draw){ await wait(420); return; }
+/* 胡的那張是別人打的（或搶槓搶來的）：不在贏家的手牌裡，另外記著。自摸的那張在 D.drawn */
+const wonOf = res => { const w = res && res.wins.find(x => !x.self && x.id !== undefined && x.id !== null); return w ? {r:w.seat, id:w.id} : null; };
+const lastPose = (r, n) => r ? flat(r, (n - (n - 1) / 2) * STEP - .7 + .45, HAND_Z[r] - .1, 0) : myFlat(n, n, true);
+const openPose = (r, k, n, id) => r ? flat(r, (k - (n - 1) / 2) * STEP - .7, HAND_Z[r] - .1, 0, jit(id, 30) * .012) : myFlat(k, n);
+/* 一家的手牌：攤開了就躺著、還沒就立著。重擺、轉螢幕都走這裡 */
+function lieOrStand(r, idle){
+  const h = D.hand[r], n = h.length, d = D.drawn[r], open = D.open.includes(r), put = (id, g) => { const t = T(id); if(!idle || !t.busy) t.put(g); };
+  h.forEach((id, k) => put(id, open ? openPose(r, k, n, id) : handPose(r, k, 0, false)));
+  if(d !== null) put(d, open ? lastPose(r, n) : handPose(r, n, 0, true)); else if(open && D.won && D.won.r === r) put(D.won.id, lastPose(r, n));
+}
+/* 暗槓翻正。D.melds 不記是哪一種，四張的都重擺一次：本來就正面朝上的原地不動。胡的那張不准碰——搶槓搶走的那張還記在被搶那家的槓裡 */
+function turnUp(r){ D.melds[r].forEach((m, mi) => { if(m.length === 4) m.forEach((id, n) => { if(!D.won || D.won.id !== id) T(id).go(meldPose(r, mi, n, id, false), {dur:260, ease:E.io}); }); }); }
+/* 沒胡的人攤牌：剛摸的插回去、照順序換好、往兩邊倒 */
+function reveal(r){
+  if(D.drawn[r] !== null) insertDrawn(r); D.open.push(r); turnUp(r);
+  if(r){ const now = D.hand[r]; now.slice().sort(order).forEach((id, k) => swap(now[k], id)); }
+  const h = D.hand[r], n = h.length, mid = (n - 1) / 2; h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, ease:E.in2, end:k % 3 ? null : () => snd("fall", r, .5)}));
+}
+/* 胡：手牌從中間往兩邊推倒，贏的那張亮起來，燈收一點、鏡頭靠過去一點；再輪到輸的三家攤牌。
+   show：伺服器說「這幾家的牌是真的」。⚠️ 只准翻這幾家：新網頁遇到還沒更新的函式，輸家手上是假的編號，翻開就是秀錯牌 */
+async function over(res, show){
+  turnLight(-1); D.last = null; D.won = wonOf(res); const rest = show.filter(r => !res.wins.some(w => w.seat === r));
+  if(res.draw){ await wait(420); for(const r of rest){ reveal(r); await wait(120); } if(rest.length) await wait(1500); return; }
   for(const w of res.wins){
     const r = w.seat; call(r, "胡", true); snd("win", r); if(w.id !== undefined && w.id !== null && !w.self) T(w.id).wglow = 1;
     await wait(380);
-    if(D.drawn[r] !== null && !w.self) insertDrawn(r);
+    if(D.drawn[r] !== null && !(w.self && w.id !== undefined && w.id !== null)) insertDrawn(r); D.open.push(r); turnUp(r);
     /* 別家的牌一路都是背對我們的，推倒之前先照順序換好，攤開來才讀得懂 */
     if(r){ const now = D.hand[r]; now.slice().sort(order).forEach((id, k) => swap(now[k], id)); }
-    const h = D.hand[r], n = h.length, mid = (n - 1) / 2, s = r ? 1 : S.hs, dz = r ? HAND_Z[r] : S.mz;
-    h.forEach((id, k) => { const g = r ? flat(r, (k - mid) * STEP - .7, HAND_Z[r] - .1, 0, jit(id, 30) * .012) : myFlat(k, n); T(id).go(g, {delay:Math.abs(k - mid) * 26, dur:260, ease:E.in2, end:k % 3 ? null : () => snd("fall", r, .7)}); }); void s; void dz;
+    const h = D.hand[r], n = h.length, mid = (n - 1) / 2;
+    h.forEach((id, k) => T(id).go(openPose(r, k, n, id), {delay:Math.abs(k - mid) * 26, dur:260, ease:E.in2, end:k % 3 ? null : () => snd("fall", r, .7)}));
     if(w.tile !== null && w.id !== undefined){
-      const g = r ? flat(r, (n - mid) * STEP - .7 + .45, HAND_Z[r] - .1, 0) : myFlat(n, n, true), hi = {p:g.p.clone(), q:g.q.clone(), s:g.s}; hi.p.y += 1.6; const t = T(w.id); t.wglow = 1;
-      t.go(hi, {delay:300, dur:420, ease:E.io, re:E.sine, arc:.8}); t.go(g, {chain:true, dur:100, ease:E.in2, end:() => snd("slam", r)}); D.won = w.id;
+      const g = lastPose(r, n), hi = {p:g.p.clone(), q:g.q.clone(), s:g.s}; hi.p.y += 1.6; const t = T(w.id); t.wglow = 1;
+      t.go(hi, {delay:300, dur:420, ease:E.io, re:E.sine, arc:.8}); t.go(g, {chain:true, dur:100, ease:E.in2, end:() => snd("slam", r)});
     }
-    const keep = new Set([...h, ...D.flowers[r], ...D.melds[r].flat(), w.id]); for(const t of S.tiles) if(!keep.has(t.id)) t.wdim = .38;
     const l0 = S.lamp.intensity; anim(700, k => { S.lamp.intensity = l0 * (1 - .16 * k); });
   }
+  for(const r of rest){ reveal(r); await wait(120); }
+  /* 攤開來的都要看得清楚；暗下去的只有海底和牌牆 */
+  const keep = new Set([...D.open.flatMap(r => [...D.hand[r], ...(D.drawn[r] === null ? [] : [D.drawn[r]]), ...D.flowers[r], ...D.melds[r].flat()]), ...res.wins.map(w => w.id)]); for(const t of S.tiles) if(!keep.has(t.id)) t.wdim = .38;
   await wait(1500);
 }
 /* 我胡的時候牌攤平在牌尺前面，直式就攤成兩排 */
@@ -683,6 +717,8 @@ function writeTile(t){
 }
 const BR = new THREE.Color(0xffc766), DIMC = new THREE.Color(0xb3a684), BLK = new THREE.Color(0x15120c), cc = new THREE.Color();
 let onFrame = null; export const setOnFrame = f => { onFrame = f; };
+/* 牌都走到這一格的位置了、還沒畫：要改這一格長相的（牌跟著手走）掛這裡。只有真的要重畫的那一格會叫 */
+let onDraw = null; export const setOnDraw = f => { onDraw = f; };
 function frame(t){
   if(!S || S.doze){ lastT = 0; return; }
   const prev = X.FX.rafT; X.FX.rafT = t; X.fxPoll(t);
@@ -698,7 +734,7 @@ function frame(t){
   let fire = false; if(!REDUCED && t - S.room.last > (S.boxW > 900 ? 90 : 150)){ S.room.last = t; S.room.tick(t); fire = true; }
   if(live) S.dirty = 3;
   let drew = false;
-  if(S.dirty > 0){ S.dirty--; X.fxReset(); if(onFrame) onFrame(); X.fxRender(); X.fxMark(t, prev); drew = true; }
+  if(S.dirty > 0){ S.dirty--; X.fxReset(); if(onFrame) onFrame(); if(onDraw) onDraw(t); X.fxRender(); X.fxMark(t, prev); drew = true; }
   else if(X.fxPending() || (fire && !X.fxRefine())){ X.fxRender(); drew = true; }
   X.fxFps(t, drew);
 }
@@ -734,18 +770,32 @@ function fit(){
     const want = Math.max(1, Math.min(port ? 2.6 : 2, wide / ((S.rows === 2 ? 9.0 : 17.45) * STEP))); hs += (want - hs) * .7; mz = port ? 11.9 + 3.05 * hs : MY_Z + (hs - 1) * .9;
   }
   S.hs = hs; S.mz = mz; S.el = el; S.home = {d:best.d, cv:best.cv};
-  aim(best.d, best.cv, el, 0);
   S.r.setPixelRatio(Math.min(devicePixelRatio || 1, w > 1400 ? 1.75 : 2)); S.r.setSize(w, h, false); const ms = w > 900 ? 2048 : 1024; if(S.lamp.shadow.mapSize.x !== ms){ S.lamp.shadow.mapSize.set(ms, ms); if(S.lamp.shadow.map){ S.lamp.shadow.map.dispose(); S.lamp.shadow.map = null; } }
-  X.fxResize(); rackFit(); if(D) reseat(); S.dirty = 4;
+  X.fxResize(); rackFit(); frameUp(0); if(D) reseat(); S.dirty = 4; if(onFit) onFit();
 }
-function aim(d, cv, el, dx){ const ce = Math.cos(el), se = Math.sin(el), c = S.camera; c.position.set(dx || 0, cv * ce + d * se, -cv * se + d * ce); c.lookAt((dx || 0) * .4, cv * ce, -cv * se); }
+let onFit = null; export const setOnFit = f => { onFit = f; };
+/* 取景可以換一種（坐了人要退一點、把頭裝進來）：S.home／S.el 永遠是「只裝得下牌桌」的算法，S.shot 是現在真的在用的。
+   f({d, cv, el, port, short, aim}) 回 {d, cv, el}，回空的＝照原本的。aim(d, cv, el) 可以先試擺一下再量，量完不用擺回去 */
+let shotBy = null; export const setShot = f => { shotBy = f; };
+let shotNo = 0, landed = 1;                              /* landed：開場從高處落下來走到幾成 */
+const stand = () => { const s = S.now, el1 = Math.min(1.45, s.el + .5); aim(s.d * (1.32 - .32 * landed), s.cv, el1 + (s.el - el1) * landed, 0); };
+function frameUp(ms){
+  const h = {d:S.home.d, cv:S.home.cv, el:S.el}, was = S.now, n = ++shotNo; let to = null;
+  if(shotBy) to = shotBy(Object.assign({port:S.rows === 2, short:S.boxH < 520, aim:(d, cv, el) => aim(d, cv, el, 0)}, h));
+  const s = S.shot = to && [to.d, to.cv, to.el].every(Number.isFinite) ? {d:to.d, cv:to.cv, el:to.el} : h;
+  if(!ms || !was || REDUCED){ S.now = s; stand(); return; }
+  stand(); anim(ms, k => { if(n !== shotNo) return; S.now = {d:was.d + (s.d - was.d) * k, cv:was.cv + (s.cv - was.cv) * k, el:was.el + (s.el - was.el) * k}; stand(); }, {ease:E.io, keep:true});
+}
+/* 取景的算法換了（人坐下來、人走了）：重算一次。ms＝鏡頭慢慢移過去；不給就直接到 */
+export function reframe(ms){ if(S && S.home){ frameUp(ms || 0); S.dirty = 4; } }
+function aim(d, cv, el, dx){ const ce = Math.cos(el), se = Math.sin(el), c = S.camera; c.position.set(dx || 0, cv * ce + d * se, -cv * se + d * ce); c.lookAt((dx || 0) * .4, cv * ce, -cv * se); c.updateMatrixWorld(); }
 function rackFit(){
   const L = (S.rows === 2 ? 9.5 : 18.1) * S.hs; S.rackBars.forEach((x, i) => { x.b.visible = i < S.rows; x.m.scale.set(L, S.hs, S.hs); x.l.scale.set(L, S.hs, S.hs); x.l.position.set(0, .262 * S.hs, .53 * S.hs); x.b.position.set(0, i * S.tier * S.hs, S.mz - i * S.tz * S.hs); });
 }
 /* 尺寸變了：手牌、名牌的位置跟著重擺，正在飛的牌讓它飛完 */
-function reseat(){ for(let r = 0; r < 4; r++){ D.hand[r].forEach((id, k) => { const t = T(id); if(!t.busy) t.put(handPose(r, k, 0, false)); }); const d = D.drawn[r]; if(d !== null && !T(d).busy) T(d).put(handPose(r, D.hand[r].length, 0, true)); D.river[r].forEach((id, n) => { if(!T(id).busy) T(id).put(riverPose(r, n, id)); }); } placeMarker(D.dealer, true); }
+function reseat(){ for(let r = 0; r < 4; r++) D.river[r].forEach((id, n) => { if(!T(id).busy) T(id).put(riverPose(r, n, id)); }); for(let r = 0; r < 4; r++) lieOrStand(r, true); placeMarker(D.dealer, true); }
 /* 開場：鏡頭從高處落到座位上 */
-export function arrive(){ if(REDUCED) return Promise.resolve(); const h = S.home, el1 = Math.min(1.45, S.el + .5); return anim(1700, k => aim(h.d * (1.32 - .32 * k), h.cv, el1 + (S.el - el1) * k, 0), {ease:E.io, keep:true}); }
+export function arrive(){ if(REDUCED) return Promise.resolve(); landed = 0; stand(); return anim(1700, k => { landed = k; stand(); }, {ease:E.io, keep:true}); }
 
 /* ================= 給介面用的 ================= */
 const pv = V();
@@ -767,6 +817,8 @@ export function pick(x, y, pad){
   }
   return best;
 }
+/* 牌桌自己的時鐘（毫秒，牌局速度調快它就走得快；整頁蓋住時停著） */
+export const clock = () => clk;
 /* 整頁被大廳蓋住的時候不要算圖：看不到的壁爐一樣吃電 */
 export function doze(on){ if(!S) return; S.doze = on; if(!on) S.dirty = 4; }
 export const busy = () => anims.length > 0 || S.tiles.some(t => t.busy);

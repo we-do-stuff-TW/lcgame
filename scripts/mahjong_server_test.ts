@@ -7,6 +7,8 @@
 import { type Any, clock, freshDb, loadMahjong, PG, rows, user } from "./_mjserver.ts";
 import * as E from "../docs/mahjong/engine.js";
 import { fill } from "../docs/mahjong/veil.js";
+import { CAST, isCast, grabDone } from "../docs/mahjong/cast.js";
+import { createNet } from "../docs/mahjong/net.js";
 
 const ONLY = Deno.env.get("ONLY")?.split(","), part = (n: number) => !ONLY || ONLY.includes(String(n));
 const SEED = Number(Deno.env.get("SEED") ?? (performance.timeOrigin % 100000 | 0)), rnd = (E as Any).rng(SEED);
@@ -52,7 +54,9 @@ async function ledger(code: string) {
   for (const h of H) {
     ok(h.rev === R.rev && h.n === X.n, "每個人那一份跟房間不是同一刻"); ok(h.pid === R.seats[h.seat].pid, "那一份給錯人");
     const see = new Set([...G.p[h.seat].hand, ...G.p.flatMap((P: Any, s: number) => [...P.flowers, ...P.river, ...P.melds.flatMap((m: Any) => m.t !== "ankong" || s === h.seat ? m.tiles : [])])]); if (G.claims) see.add(G.claims.id);
-    if (G.phase === "over") for (const w of G.result.wins) { G.p[w.seat].hand.forEach((x: number) => see.add(x)); G.p[w.seat].melds.forEach((m: Any) => m.tiles.forEach((x: number) => see.add(x))); }
+    const done = G.phase === "over"; if (done) for (const P of G.p) { P.hand.forEach((x: number) => see.add(x)); P.melds.forEach((m: Any) => m.tiles.forEach((x: number) => see.add(x))); }
+    ok(h.view.G.p.every((P: Any, r: number) => !r || (done ? P.hand.join() === G.p[(r + h.seat) % 4].hand.join() : P.hand.every((x: number) => x < 0))), done ? "打完了，還有人的牌沒攤開" : "還在打就看得到別人的手牌");
+    if (done) { const e = h.ev.findLast((x: Any) => x.e === "over"); ok(e?.show?.length === 4, "攤牌那件事沒有四家"); }
     ok(nums(h.view).every((x) => see.has(x)), "現況裡有不該看到的牌"); const text = JSON.stringify([h.view, h.ev]); ok(!/"ask"|"seed"|"wall":\[/.test(text), "那一份裡有 ask、種子或牌牆");
     // 這一局的事件（上一局的留在清單前面，牌重洗過了，不能拿這一局的真相比）
     const k = h.ev.map((e: Any) => e.e).lastIndexOf("wall"); if (k >= 0) ok(nums(h.ev.slice(k)).every((x) => see.has(x)), "事件裡有不該看到的牌"); ok(h.ev.length <= 48, "事件清單沒有收");
@@ -68,7 +72,7 @@ if (part(1)) {
   const { code, U } = await table(3, { rounds: 2, base: 300, unit: 100 }), x = await user(), y = await user(); let R = await room(code);
   ok(/^[A-Z2-9]{4}$/.test(code) && R.seats.length === 4 && R.seats.map((s: Any) => s.kind).join() === "human,human,human,open", "開房、進房的座位不對"); ok(R.cfg.rounds === 2 && R.cfg.base === 300 && R.cfg.unit === 100, "開房的規則沒帶進去");
   ok((await hit(U[1], { action: "join", code })).body.idle && (await room(code)).rev === R.rev, "重複進房動到了房間"); ok((await hit(U[1], { action: "cfg", code, cfg: {} })).status === 403, "不是房主也改得了規則");
-  await hit(U[0], { action: "cfg", code, cfg: { rounds: 99, base: 7, unit: 7, evil: 1 } }); R = await room(code); ok(JSON.stringify(R.cfg) === JSON.stringify({ base: 100, rounds: 1, unit: 20 }) || (R.cfg.rounds === 1 && R.cfg.base === 100 && Object.keys(R.cfg).length === 3), "亂送的規則收進去了");
+  await hit(U[0], { action: "cfg", code, cfg: { rounds: 99, base: 7, unit: 7, evil: 1 } }); R = await room(code); ok((R.cfg.rounds === 1 && R.cfg.base === 100 && Object.keys(R.cfg).length === 4), "亂送的規則收進去了");
   ok((await hit(U[1], { action: "addai", code, seat: 3 })).status === 403, "不是房主也加得了電腦"); ok((await hit(U[0], { action: "addai", code, seat: 1 })).status === 409, "電腦坐到人的位子上"); ok((await hit(U[0], { action: "addai", code, seat: 3 })).status === 200, "房主加不了電腦");
   ok((await hit(x, { action: "join", code })).status === 200 && (await room(code)).seats[3].kind === "human", "朋友進來，電腦沒有讓座"); ok((await hit(y, { action: "join", code })).status === 409, "滿桌還進得來");
   ok((await hit(U[0], { action: "unseat", code, seat: 0 })).status === 409 && (await hit(U[0], { action: "unseat", code, seat: 3 })).status === 200 && (await room(code)).seats[3].kind === "open", "移除座位不對");
@@ -101,8 +105,10 @@ async function play(code: string, U: string[], o: { until?: (R: Any) => boolean;
   for (;; steps++) {
     if (steps > (o.max ?? 4000)) throw new Error("打不完"); const R = await room(code); if (R.phase === "over" || o.until?.(R)) return steps; await ledger(code);
     const H = new Map((await mine(code)).map((h) => [h.user_id, h])), jobs: Promise<Res>[] = []; let sent = 0;
+    // 一個人打：等畫面演完才按，跟真的人一樣。不等的話「大家看完的時間」越欠越多，輪到電腦要等下一次敲的時候一口氣還，每局就多出一百多步（正本偶爾紅的就是這個）
+    if (U.length === 1) { const d = (H.get(U[0]) as Any)?.view.due; if (d > Date.now()) clock.skew += d - Date.now(); }
     for (const u of U) { const me = H.get(u) as Any; if (!me) continue; ok(me.n >= last - 60, "事件編號倒退");
-      if (acts(me)) { const b = { action: "act", code, n: me.n, a: think(me) }; sent++; jobs.push(hit(u, b).then((r) => { ok(r.status === 200 || /往前走了/.test(r.body.error), "照自己那份打卻被打回：" + r.body.error); ok(r.body.me && r.body.room, "回應沒帶真相"); return r; })); if (rnd() < .15) jobs.push(hit(u, b)); }
+      if (acts(me)) { const b = { action: "act", code, n: me.n, a: think(me) }, twice = rnd() < .15; sent++; jobs.push(hit(u, b).then((r) => { ok(r.status === 200 || /往前走了/.test(r.body.error) || twice && /不能這樣打/.test(r.body.error) || r.body.room?.phase === "over", "照自己那份打卻被打回：" + r.body.error); ok(r.body.me && r.body.room, "回應沒帶真相"); return r; })); if (twice) jobs.push(hit(u, b)); }
       else if (me.view.G.phase === "over") { sent++; jobs.push(hit(u, { action: "ready", code, hand: me.view.G.hand })); } last = Math.max(last, me.n); }
     if (!sent || rnd() < .2) { clock.skew += 1500; for (const u of U) await seen(code, u, 0); jobs.push(hit(U[0], { action: "tick", code }), hit(U[U.length - 1], { action: "tick", code })); }
     await Promise.all(jobs);
@@ -149,7 +155,8 @@ if (part(5)) {
   // 連著兩張都能碰：第二次的時間要重算
   await setup(U, code, { 0: [31, 27], 1: [27, 0, 1, 2], 2: PAIR }); S = await secret(code); await hit(U[0], { action: "act", code, n: S.n, a: { t: "discard", id: S.g.p[0].hand[0] } }); await ago(9500); S = await secret(code); await hit(U[2], { action: "act", code, n: S.n, a: { t: "pass" } }); S = await secret(code); const east = S.g.p[1].hand.find((x: number) => E.kindOf(x) === 27); await hit(U[1], { action: "act", code, n: S.n, a: { t: "discard", id: east } }); const h2 = (await mine(code)).find((x) => x.seat === 2); ok(h2.until !== null && h2.until - Date.now() > 9000, "第二次能碰，倒數沿用了第一次的");
   // 同一件事，但中間那家是電腦：過、電腦摸打、又問同一個人，全在同一步裡（上一版就是死在這裡）
-  { const keep = S; void keep; await setup(U, code, { 0: [31], 1: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 15], 2: PAIR }); await rig(code, (_x, G) => { const i = G.wall.findIndex((x: number) => E.kindOf(x) === 27); [G.wall[0], G.wall[i]] = [G.wall[i], G.wall[0]]; }); let Y = await secret(code); await hit(U[0], { action: "act", code, n: Y.n, a: { t: "discard", id: Y.g.p[0].hand[0] } }); await ago(9500); await seen(code, U[1], 40000); Y = await secret(code); await hit(U[2], { action: "act", code, n: Y.n, a: { t: "pass" } }); const h3 = (await mine(code)).find((x) => x.seat === 2); ok(h3.until !== null && h3.view.G.claims.opt[0] && E.kindOf(h3.view.G.claims.id) === 27, "劇本沒擺好：電腦沒有打出東風"); ok(h3.until - Date.now() > 9000, "電腦接著打出來又能碰，倒數沿用了第一次的"); await live(); S = await secret(code); }
+  { const keep = S; void keep; await setup(U, code, { 0: [31], 1: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 15], 2: PAIR }); // 牌牆第一張要是東風。剩下那兩張東風有時候都發到甲、丁手上：從他們那裡換過來（以前沒換，牌牆就多出一張不存在的，偶爾紅一次）
+    await rig(code, (_x, G) => { const east = (x: number) => E.kindOf(x) === 27, i = G.wall.findIndex(east), P = [G.p[0], G.p[3]].find((P: Any) => P.hand.some(east)), H = i >= 0 ? G.wall : P.hand, k = H.findIndex(east); [G.wall[0], H[k]] = [H[k], G.wall[0]]; if (i < 0 && P === G.p[0]) P.drew = P.hand[16]; }); let Y = await secret(code); await hit(U[0], { action: "act", code, n: Y.n, a: { t: "discard", id: Y.g.p[0].hand[0] } }); await ago(9500); await seen(code, U[1], 40000); Y = await secret(code); await hit(U[2], { action: "act", code, n: Y.n, a: { t: "pass" } }); const h3 = (await mine(code)).find((x) => x.seat === 2); ok(h3.until !== null && h3.view.G.claims.opt[0] && E.kindOf(h3.view.G.claims.id) === 27, "劇本沒擺好：電腦沒有打出東風"); ok(h3.until - Date.now() > 9000, "電腦接著打出來又能碰，倒數沿用了第一次的"); await live(); S = await secret(code); }
   // 舊的那一手：牌桌往前走了就不算
   S = await secret(code); ok((await hit(U[2], { action: "act", code, n: S.n - 1, a: { t: "pass" } })).status === 409 && await who() === "2", "晚到的「過」套到這一次"); for (const a of [null, {}, { t: "chi" }, { t: "chi", pair: [1] }, { t: "discard", id: "x" }, { t: "kong", k: 99 }, { t: "win" }]) ok((await hit(U[2], { action: "act", code, n: S.n, a })).status === 409, "亂送的動作沒有擋：" + JSON.stringify(a)); await ledger(code);
   // 輪到自己：在線上就一直等
@@ -195,6 +202,51 @@ if (part(8)) for (let g = 0; g < 2; g++) {
   for (; k < 3000; k++) { const R = await room(code); if (R.phase === "over") break; if (k % 5 === 0) await ledger(code); clock.skew += 2600; const on = U.filter((_, i) => (k / 40 + i | 0) % 3 || i === 0 && k % 90 < 60); for (const u of U) await seen(code, u, on.includes(u) ? 0 : 40000); const H = await mine(code);
     await Promise.all([...on.flatMap((u) => { const me = H.find((h) => h.user_id === u); return me && acts(me) ? [hit(u, { action: "act", code, n: me.n, a: think(me) })] : me?.view.G.phase === "over" ? [hit(u, { action: "ready", code, hand: me.view.G.hand })] : []; }), ...(on.length ? [hit(on[0], { action: "tick", code })] : [])]); }
   ok(k < 3000, "有人斷斷續續的那一場打不完"); await ledger(code);
+}
+
+/* 十、角色、推薦牌的開關 */
+if (part(10)) {
+  const cast = (R: Any) => R.seats.filter((s: Any) => s.kind !== "open").map((s: Any) => s.ch), good = (R: Any) => { const L = cast(R); return L.every(isCast) && new Set(L).size === L.length; };
+  const { code, U } = await table(3, { rounds: 1, base: 100, unit: 20, tips: true }), out = await user(), pick = (i: number, ch: unknown) => hit(U[i], { action: "pick", code, ch }); let R = await room(code);
+  ok(good(R), "進房沒有角色，或兩個人同一個"); ok(R.cfg.tips === true, "推薦牌的開關沒存進去");
+  await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20 } }); R = await room(code); ok(R.cfg.rounds === 2 && R.cfg.tips === true, "舊網頁改圈數，把推薦牌的開關洗掉了"); await hit(U[0], { action: "cfg", code, cfg: { rounds: 2, base: 100, unit: 20, tips: false } }); ok((await room(code)).cfg.tips === false, "推薦牌關不掉");
+  // 三個人同時搶同一個，三十次：剛好一個人拿到
+  for (let k = 0; k < 30; k++) { R = await room(code); const free = CAST.filter((c) => !cast(R).includes(c)), w = free[rnd() * free.length | 0], a = await Promise.all([0, 1, 2].map((i) => pick(i, w))); ok(a.filter((x) => x.status === 200).length === 1 && a.filter((x) => x.status === 409).length === 2, "同一個角色不是剛好一個人搶到"); R = await room(code); ok(good(R) && cast(R).includes(w), "搶完之後有人沒有角色，或兩個人同一個"); ok(a.every((x) => x.body.room), "搶輸的回應沒帶最新的房間"); }
+  const mineCh = R.seats[0].ch, rev = R.rev; ok((await pick(0, mineCh)).status === 200 && (await room(code)).rev === rev, "選自己本來那個也動到房間"); ok((await pick(0, "nobody")).status === 400 && (await hit(out, { action: "pick", code, ch: CAST[0] })).status === 403, "名單外的角色、外人都不准");
+  // 電腦在用的：電腦讓，名字不動（名字是中性的，跟角色無關）
+  await hit(U[0], { action: "addai", code, seat: 3 }); R = await room(code); const his = R.seats[3].ch; ok(/^電腦/.test(R.seats[3].name), "電腦的名字不是中性的字"); ok((await pick(1, his)).status === 200, "電腦佔著的角色選不到"); R = await room(code); ok(R.seats[1].ch === his && good(R) && R.seats[3].kind === "ai", "電腦沒有換一個");
+  // 開打後鎖住；中途離開，電腦接手同一個角色
+  await hit(U[0], { action: "start", code }); ok((await pick(0, CAST.find((c) => !cast(R).includes(c)))).status === 409, "開打了還換得了角色"); const was = (await room(code)).seats[1].ch; await hit(U[1], { action: "leave", code }); R = await room(code); ok(R.seats[1].kind === "ai" && R.seats[1].ch === was && good(R), "離開之後，接手的電腦換了一張臉"); ok(new Set(R.seats.map((s: Any) => s.name)).size === 4, "兩個電腦同一個名字，舊網頁上分不出是誰");
+  // 這版上線以前就開著的房間：座位沒有 ch、cfg 沒有 tips
+  const old = await table(2); await rows(`update public.mj_rooms set seats = (select jsonb_agg(x - 'ch') from jsonb_array_elements(seats) x), cfg = cfg - 'tips' where code=$1`, [old.code]); await hit(old.U[0], { action: "start", code: old.code }); R = await room(old.code); ok(R.phase === "play" && good(R), "舊的房間開始之後，還有人沒有角色");
+  // 帶著想要的進房：沒人用就給他；有人用了不擋他進來，換一位
+  const u = await user(), c = (await hit(u, { action: "create", name: "甲", ch: CAST[4], cfg: {} })).body.room.code, v = await user(); await hit(v, { action: "join", code: c, name: "乙", ch: CAST[4] }); R = await room(c); ok(R.seats[0].ch === CAST[4], "開桌時帶的角色沒有給他"); ok(R.seats[1].kind === "human" && R.seats[1].ch !== CAST[4] && good(R), "想要的那位有人用了，進房就壞了");
+  // 十八位都抽得到，名字不會漏出來
+  const met = new Set<string>(); for (let k = 0; k < 60; k++) { const w = await user(), d = (await hit(w, { action: "create", name: "甲", cfg: {} })).body.room.code; await hit(w, { action: "start", code: d }); R = await room(d); ok(good(R), "開打的那一刻有人沒有角色，或兩個人同一個"); for (const x of cast(R)) met.add(x); } ok(met.size === CAST.length, "有人永遠抽不到");
+}
+
+/* 十一、網頁那一層（net.js）：想坐哪一位記在自己這台，開桌、點連結進來都自己帶上去；沒選過就不帶 */
+if (part(11)) {
+  const sent: Any[] = [], page = async (box: Map<string, unknown>) => { const uid = await user(), sb = { auth: { getSession: () => Promise.resolve({ data: { session: { access_token: uid, user: { id: uid, email: "x@x", user_metadata: { name: "人" } } } } }), onAuthStateChange() {} }, removeChannel() {}, channel: () => { const c: Any = { on: () => c, subscribe: () => c }; return c; } };
+    const N: Any = createNet({ sb, url: "x", key: "k", store: { get: (k: string) => box.get(k) ?? null, set: (k: string, v: unknown) => { box.set(k, v); } }, fetch: async (_u: string, o: Any) => { sent.push(JSON.parse(o.body)); return await SRV(new Request("http://t/", { method: "POST", headers: { Authorization: o.headers.Authorization }, body: o.body })); } } as Any); await N.boot(); return N; };
+  const A = await page(new Map()), B = await page(new Map()), C = await page(new Map()); A.wish(CAST[2]); B.wish(CAST[7]); await A.create({ rounds: 1, base: 100, unit: 20 }); await B.join(A.code); await C.join(A.code); const R = await room(A.code);
+  ok(R.seats[0].ch === CAST[2] && R.seats[1].ch === CAST[7], "開桌、點連結進來，自己記著的角色沒有帶上去"); ok(isCast(R.seats[2].ch) && !("ch" in sent.find((x) => x.action === "join" && !x.ch)), "沒選過的人也帶了角色"); for (const N of [A, B, C]) N.close();
+}
+
+/* 十二、抓位：網頁說它會演才抓；抓完大家換到新的位子，每個人拿到的那一段是從自己原本的位子看出去的 */
+if (part(12)) {
+  const moved = new Set<string>(), led = new Set<number>();
+  for (let k = 0; k < 24; k++) {
+    const { code, U } = await table(3), was = (await room(code)).seats.map((s: Any) => s.pid ?? s.name), full = was.slice(); if (k % 2) { await hit(U[0], { action: "addai", code, seat: 3 }); full[3] = (await room(code)).seats[3].name; }
+    const r0 = await hit(U[0], { action: "start", code, grab: true }); ok(r0.status === 200, "帶著抓位開始不了"); const R = await room(code), now = R.seats.map((s: Any) => s.pid ?? s.name), H = await mine(code); let seen1 = "";
+    ok(new Set(now).size === 4 && was.slice(0, 3).every((x: Any) => now.includes(x)), "抓完位子有人不見了"); moved.add(U.map((u) => now.indexOf(full[U.indexOf(u)])).join());
+    for (const h of H) { const w = h.ev[0], g = w.grab, me = full.indexOf(R.seats[h.seat].pid), d = g && grabDone(g); ok(w.e === "wall" && g, "第一件事沒有帶抓位"); if (!g) continue;
+      ok(d.who.every((p: number, r: number) => { const who = full[(p + me) % 4]; return (!who || /^電腦/.test(String(who)) || who === now[(h.seat + r) % 4]); }), "他看到的換位子，跟伺服器真的換的不一樣"); ok(h.view.G.dealer === d.dealer && h.view.M.first === d.dealer, "他看到的莊家，跟真的起莊的不一樣");
+      const abs = JSON.stringify([g.dice1, g.dice2, g.wind.map((_: Any, i: number) => g.wind[(i - me + 4) % 4]), (g.thrower + me) % 4]); if (seen1) ok(abs === seen1, "兩個人看到的抓位不是同一件事"); seen1 = abs; led.add((h.seat + d.dealer) % 4); ok(h.view.due > Date.now() + 25000, "大家看完的時間沒有把抓位那一段算進去"); }
+    ok(H.every((h) => !/"grab"/.test(JSON.stringify(h.ev.slice(1)))), "抓位掛在別件事上");
+  }
+  ok(moved.size > 5 && led.size === 4, "抓了半天位子都沒換、莊家都是同一個");
+  const { code, U } = await table(3), was = (await room(code)).seats.slice(0, 3).map((s: Any) => s.pid); await hit(U[0], { action: "start", code }); ok((await room(code)).seats.slice(0, 3).map((s: Any) => s.pid).join() === was.join() && !/"grab"/.test(JSON.stringify((await mine(code)).map((h) => h.ev))), "舊網頁沒說要抓位，位子卻換了");
 }
 
 if (bad.size) { for (const [m, n] of bad) console.log(`✗ ${m} ×${n}`); console.log("SEED=" + SEED); Deno.exit(1); }

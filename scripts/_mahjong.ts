@@ -1,9 +1,15 @@
 // 開麻將那一頁用的無頭 Chrome：起 docs/ 的靜態伺服器、開頁、求值、點、拍照。
 // 跟 _browser.ts 分開：那支綁著 index.html 的登入接縫；這裡只要一個乾淨的分頁。
+// 人物素材不在這個 repo：MJ_PEOPLE=<放素材的資料夾> 的話，那一夾會端在 /__ppl/，網址加 ppl=/__ppl/ 就用得到。
+// 沒給就是「素材庫拿不到」的樣子（線上那個網域擋掉，測試不准碰線上），遊戲要照樣能打。
 // 用真顯卡（metal）：軟體算圖一張要一分鐘，真顯卡一兩秒。
 const DOCS = new URL("../docs/", import.meta.url);
 const CHROME = Deno.env.get("CHROME") ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const MIME: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", json: "application/json" };
+const MIME: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", json: "application/json", glb: "model/gltf-binary" };
+/** /__ppl/ 那一夾。沒設定、名字怪的回空的 */
+export const people = (path: string) => { const d = Deno.env.get("MJ_PEOPLE"), m = path.match(/^\/__ppl\/([\w.-]+)$/); return d && m ? `${d.replace(/\/$/, "")}/${m[1]}` : ""; };
+/** 線上的網域：擋掉。擋掉造成的紅字不算頁面的錯 */
+export const FAR_OFF = ["*://*.supabase.co/*", "wss://*.supabase.co/*"];
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class Page {
@@ -13,8 +19,8 @@ export class Page {
     const p = new Page();
     p.#srv = Deno.serve({ port: 0, onListen: () => {} }, async (req) => {
       const path = decodeURIComponent(new URL(req.url).pathname);
-      const f = o.extra?.[path] ?? (path.endsWith("/") ? path + "index.html" : path);
-      try { return new Response(await Deno.readFile(f.startsWith("/private/") ? f : new URL(f.startsWith("..") ? f : "." + f, DOCS)), { headers: { "content-type": MIME[f.split(".").pop() ?? ""] ?? "text/plain", "cache-control": "no-store" } }); }
+      const f = people(path) || o.extra?.[path] || (path.endsWith("/") ? path + "index.html" : path);
+      try { return new Response(await Deno.readFile(f === people(path) || f.startsWith("/private/") ? f : new URL(f.startsWith("..") ? f : "." + f, DOCS)), { headers: { "content-type": MIME[f.split(".").pop() ?? ""] ?? "text/plain", "cache-control": "no-store" } }); }
       catch { return new Response("404", { status: 404 }); }
     });
     p.port = (p.#srv.addr as Deno.NetAddr).port;
@@ -27,10 +33,10 @@ export class Page {
     p.#sock.onmessage = (e) => { const m = JSON.parse(e.data);
       if (m.id && p.#waits.has(m.id)) { const [ok, no] = p.#waits.get(m.id)!; p.#waits.delete(m.id); m.error ? no(new Error(m.error.message)) : ok(m.result ?? {}); }
       if (m.method === "Runtime.exceptionThrown") p.logs.push("例外 " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 600));
-      if (m.method === "Runtime.consoleAPICalled" && /error|warn|log/.test(m.params.type)) p.logs.push(m.params.type + " " + m.params.args.map((a: any) => a.value ?? a.description).join(" ").slice(0, 400));
-      if (m.method === "Network.loadingFailed") p.logs.push("載不到 " + m.params.errorText); };
+      if (m.method === "Runtime.consoleAPICalled" && /error|warn|log/.test(m.params.type) && !(!Deno.env.get("MJ_PEOPLE") && /^人物素材拿不到/.test(m.params.args[0]?.value))) p.logs.push(m.params.type + " " + m.params.args.map((a: any) => a.value ?? a.description).join(" ").slice(0, 400));
+      if (m.method === "Network.loadingFailed" && m.params.blockedReason !== "inspector") p.logs.push("載不到 " + m.params.errorText); };
     const t = await p.#send("Target.createTarget", { url: "about:blank" }); p.#s = (await p.#send("Target.attachToTarget", { targetId: t.targetId, flatten: true })).sessionId;
-    await p.cdp("Page.enable"); await p.cdp("Runtime.enable"); await p.cdp("Network.enable");
+    await p.cdp("Page.enable"); await p.cdp("Runtime.enable"); await p.cdp("Network.enable"); await p.cdp("Network.setBlockedURLs", { urls: FAR_OFF });
     await p.size(o.w ?? 1440, o.h ?? 900, o.dpr ?? 1, !!o.mobile);
     if (o.mobile) { await p.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }); await p.cdp("Emulation.setEmitTouchEventsForMouse", { enabled: false }); }
     if (o.reduced) await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

@@ -21,7 +21,7 @@ export async function loadMahjong(tamper: [string, string][] = []): Promise<Hand
   for (const [a, b] of [
     [`import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";`, `import { createClient, type SupabaseClient } from "${fake}";`],
     [`import { verifyLocal } from "../game/auth.ts";`, `import { verifyLocal } from "${fake}";`],
-    [`from "./engine.js"`, `from "${new URL("engine.js", FN).href}"`], [`from "./veil.js"`, `from "${new URL("veil.js", FN).href}"`], ...tamper,
+    [`from "./engine.js"`, `from "${new URL("engine.js", FN).href}"`], [`from "./veil.js"`, `from "${new URL("veil.js", FN).href}"`], [`from "./cast.js"`, `from "${new URL("cast.js", FN).href}"`], ...tamper,
   ]) {
     if (src.split(a).length !== 2) throw new Error("接縫插不進去：index.ts 找不到（或不只一處）" + a);
     src = src.replace(a, () => b);

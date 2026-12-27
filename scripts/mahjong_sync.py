@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""把麻將的規則與遮牌複製進伺服器函式的資料夾（supabase/functions/mahjong/）。
+"""把麻將的規則、遮牌與角色代號複製進伺服器函式的資料夾（supabase/functions/mahjong/）。
 
-  python3 scripts/mahjong_sync.py          重抄一次（改了 docs/mahjong/engine.js 或 veil.js、部署之前跑）
+  python3 scripts/mahjong_sync.py          重抄一次（改了 docs/mahjong/ 的 engine.js、veil.js 或 cast.js、部署之前跑）
   python3 scripts/mahjong_sync.py --check  只比對：兩份不一樣就回錯（mahjong_server_test 會跑）
 
 本體在 docs/mahjong/。為什麼要複製：函式部署時能不能帶到 functions/ 外面的檔沒有查證過；
@@ -11,7 +11,7 @@
 import pathlib, re, sys
 R = pathlib.Path(__file__).resolve().parents[1]
 bad = []
-for n in ("engine.js", "veil.js"):
+for n in ("engine.js", "veil.js", "cast.js"):
     src = "// ⚠️ 由 scripts/mahjong_sync.py 從 docs/mahjong/%s 複製，不要手改\n" % n + (R / "docs/mahjong" / n).read_text()
     out = R / "supabase/functions/mahjong" / n
     if "--check" in sys.argv:

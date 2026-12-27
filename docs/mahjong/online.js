@@ -12,11 +12,12 @@ import * as V from "./veil.js";
 import { nap } from "./net.js";
 
 const LAG_FAST = 2500, LAG_JUMP = 9000;             /* 落後多少就演快一點／直接跳到現在 */
-const CAP = {wall:16000};                           /* 一件事最多演多久（毫秒，牆上的時間）；超過就不等了、重擺 */
+const CAP = {wall:16000, grab:60000};                           /* 一件事最多演多久（毫秒，牆上的時間）；超過就不等了、重擺 */
 
 /* NET＝net.js；TB＝牌桌（table.js；測試用紙上的）；ui＝介面：
      set(M, G, view)        現在這一局長這樣（名牌、分數、局數）
      before(ev, M)          這件事要演了（輪到誰、唸出來）
+     opening(grab, M, G)    這一場剛開始、伺服器抓好位子了：洗牌之前先演這一段，回一個演完的 Promise（沒有這支就不演）
      ask(o, until, answer)  輪到你選；until＝伺服器時刻或 null；answer(a) 只叫一次
      closeAsk()             不用選了
      result(M, G)           這一局打完了；同一局可能叫好幾次（誰按過了會變）
@@ -84,6 +85,7 @@ export function createOnline({NET, TB, ui, rate, hidden}){
         /* 後面還有一次洗牌＝落後超過一整局，直接跳過去 */
         if(s.ev.slice(s.ev.length - left + 1).some(x => x.e === "wall")){ redo = true; continue; }
         ui.closeResult(); G = V.fill(s.view); M = s.view.M; const wall = V.fill({G:{p:[0, 1, 2, 3].map(() => ({hand:[], flowers:[], river:[], melds:[], drew:null})), head:0, tail:144, claims:null}}).wall;
+        if(e.grab && ui.opening){ await perform(Promise.resolve(ui.opening(e.grab, M, G)), CAP.grab); if(me !== run) return; due = Math.max(due, Date.now()); if(redo) continue; }
         ui.before(e, M, G); await perform(TB.newHand({wall, dice:e.dice, dealer:G.dealer}), CAP.wall);
       }else{
         if(!TB.view()){ redo = true; continue; }

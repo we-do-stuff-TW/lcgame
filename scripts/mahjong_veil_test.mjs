@@ -7,6 +7,7 @@
 // 抓不到的：牌桌的動畫（那是 mahjong_net_play 用真瀏覽器對帳的事）。
 import * as E from "../docs/mahjong/engine.js";
 import { cloakEvent, cloakGame, showOf, fill, dress, swapIds, uncover } from "../docs/mahjong/veil.js";
+import { flowers } from "./_mjhands.mjs";
 const N = +process.argv[2] || 400, bad = new Map(); let checks = 0;
 const ok = (c, m) => { checks++; if(!c) bad.set(m, (bad.get(m) || 0) + 1); };
 const rnd = E.rng(20261226), order = (a, b) => E.kindOf(a) - E.kindOf(b) || a - b;
@@ -32,7 +33,7 @@ function visible(G, me){
   const v = new Set(G.p[me].hand);
   G.p.forEach((P, s) => { P.flowers.concat(P.river).forEach(x => v.add(x)); P.melds.forEach(m => { if(m.t !== "ankong" || s === me) m.tiles.forEach(x => v.add(x)); }); });
   if(G.claims) v.add(G.claims.id);
-  if(G.phase === "over" && !G.result.draw) for(const w of G.result.wins){ G.p[w.seat].hand.forEach(x => v.add(x)); G.p[w.seat].melds.forEach(m => m.tiles.forEach(x => v.add(x))); if(w.id !== undefined && w.id !== null) v.add(w.id); }
+  if(G.phase === "over") G.p.forEach(P => { P.hand.forEach(x => v.add(x)); P.melds.forEach(m => m.tiles.forEach(x => v.add(x))); });
   return v;
 }
 /* 一份東西裡每一個像牌的編號：id、tiles、got、hand、river、flowers、drew、show。種類（tile、shape、k、pair）另外看 */
@@ -41,8 +42,10 @@ function ids(o, out = [], key = ""){
   if(o && typeof o === "object") for(const k in o){ if(typeof o[k] === "number"){ if(/^(id|got|drew)$/.test(k) && o[k] >= 0) out.push(o[k]); } else ids(o[k], out, k); }
   return out;
 }
-const ALLOW_G = "calls,claims,dealer,dice,hand,head,last,p,phase,replacing,result,round,streak,tail,turn,turns", ALLOW_M = "base,dealer,first,hand,log,over,round,rounds,scores,streak,unit";
-let hands = 0, kongs = 0, mids = 0, wins = 0, passed = 0;
+const ALLOW_G = "calls,claims,dealer,dice,hand,head,last,p,phase,replacing,result,round,streak,tail,turn,turns", ALLOW_M = "base,dealer,first,hand,log,over,round,rounds,scores,streak,unit", ALLOW_P = "drew,flowers,hand,melds,pass,river", ALLOW_MELD = "from,got,t,tiles";
+const ALLOW_E = {wall:"dice,e", take:"e,round,seat,tiles", sort:"e", flower:"e,got,initial,seat,tiles", draw:"e,id,replace,seat", turn:"e,seat", discard:"drawn,e,id,seat", chi:"e,from,got,meld,seat,t,tiles", pong:"e,from,got,meld,seat,t,tiles", kong:"e,from,got,meld,seat,t,tiles", over:"e,result,show"};
+const only = (o, allow) => { const a = allow.split(","); return Object.keys(o).every(k => a.includes(k)); };
+let ends = 0, draws = 0, hands = 0, kongs = 0, mids = 0, wins = 0, passed = 0;
 for(let g = 0; hands < N; g++){
   const M = E.newMatch({seed:g + 1, dealer:g % 4, rounds:1});
   while(!M.over && hands < N){
@@ -52,12 +55,14 @@ for(let g = 0; hands < N; g++){
     const show = evs => { for(const e of evs) if(e.e === "over") e.show = showOf(G); return evs; };
     const feed = evs => { for(let me = 0; me < 4; me++){
       const sees = visible(G, me), view = JSON.parse(JSON.stringify(cloakGame(M, G, me)));
-      ok(Object.keys(view.G).sort().join() === ALLOW_G && Object.keys(view.M).sort().join() === ALLOW_M, "現況多了沒登記過的欄位");
+      ok(Object.keys(view.G).sort().join() === ALLOW_G && Object.keys(view.M).sort().join() === ALLOW_M, "現況多了沒登記過的欄位"); ok(view.G.p.every(P => only(P, ALLOW_P) && P.melds.every(m => only(m, ALLOW_MELD))), "某一家多了沒登記過的欄位");
+      ok(view.M.log.every(l => only(l, "hand,round,dealer,streak,delta,win,self,from,tai")) && (!view.G.result || only(view.G.result, "draw,wins,delta") && view.G.result.wins.every(w => only(w, "seat,self,tile,id,from,robKong,onKong,first,last,flowers,list,tai,shape,pay") && w.pay.every(x => only(x, "seat,tai,extra,pts")))), "計分或結算多了沒登記過的欄位");
+      { const back = view.G.p.slice(1).map(P => P.hand.filter(x => x >= 0).length); if(G.phase === "over"){ ends++; ok(view.G.p.every((P, r) => P.hand.join() === G.p[(r + me) % 4].hand.join() && P.melds.every((m, i) => m.tiles.join() === G.p[(r + me) % 4].melds[i].tiles.join())), "打完了，還有人的牌沒攤開"); if(G.result.draw) draws++; } else ok(!back.some(x => x) && view.G.p.slice(1).every(P => P.drew === null || P.drew < 0), "還在打，別人手上有翻開的牌"); }
       ok(ids(view.G).every(x => sees.has(x)), "現況裡有不該看到的牌"); ok(view.G.p.slice(1).every(P => !P.pass.length), "看得到別人的過水");
       ok(!view.G.claims || Object.keys(view.G.claims.opt).every(k => k === "0"), "看得到別人能不能吃碰");
       ok(JSON.stringify(E.options(view.G, 0)) === JSON.stringify(E.options(G, me)), "照自己那份算出來能做的事，跟引擎不一樣");
       for(const raw of evs){
-        const ev = cloakEvent(raw, me); if(raw.e === "ask"){ ok(ev === null, "ask 沒擋掉"); continue; }
+        const ev = cloakEvent(raw, me); if(raw.e === "ask"){ ok(ev === null, "ask 沒擋掉"); continue; } ok(only(ev, ALLOW_E[raw.e] || ""), "事件多了沒登記過的欄位：" + raw.e);
         ok(ids(ev).every(x => sees.has(x) || known[me].has(x)), "事件裡有不該看到的牌：" + raw.e); ids(ev).forEach(x => known[me].add(x));
         if(raw.e === "wall"){ D[me] = fresh({wall:Array.from({length:144}, (_, i) => i).sort(() => rnd() - .5)}); continue; }
         const d = D[me], face = new Set([...d.hand[0], ...d.drawn.slice(0, 1).filter(x => x !== null), ...d.river.flat(), ...d.flowers.flat(), ...d.melds.flatMap((ms, r) => ms.filter(m => !(r && m.shut)).flat())]);
@@ -74,7 +79,8 @@ for(let g = 0; hands < N; g++){
         ok(d.hand[r].length + (d.drawn[r] === null ? 0 : 1) === P.hand.length, "手牌張數不一樣"); }
       ok(same(d.hand[0].concat(d.drawn[0] === null ? [] : [d.drawn[0]]), G.p[me].hand), "自己的手牌不一樣"); if(G.phase !== "over") ok(d.drawn[0] === G.p[me].drew, "剛摸到的那張不一樣");
       const F = dress(view, d); ok(!!F, "對不起來"); if(F) ok(JSON.stringify(E.options(F, 0)) === JSON.stringify(E.options(G, me)) && ids(F).every(x => x >= 0), "補完之後能做的事不一樣");
-      if(G.phase === "over" && !G.result.draw) for(const w of G.result.wins){ wins++; const r = (w.seat - me + 4) % 4; ok(same(d.hand[r].concat(d.drawn[r] === null ? [] : [d.drawn[r]]), G.p[w.seat].hand), "胡的人攤開來的牌不對"); if(r) ok(d.hand[r].every((x, i, h) => !i || order(h[i - 1], x) < 0), "攤開來沒有照順序"); if(w.self && w.id !== undefined) ok(d.drawn[r] === w.id, "自摸的那張不是最後摸的那張"); }
+      if(G.phase === "over") for(let r = 0; r < 4; r++){ ok(same(d.hand[r].concat(d.drawn[r] === null ? [] : [d.drawn[r]]), G.p[(r + me) % 4].hand), "攤開來的牌不對"); if(r) ok(d.hand[r].every((x, i, h) => !i || order(h[i - 1], x) < 0), "攤開來沒有照順序"); }
+      if(G.phase === "over" && !G.result.draw) for(const w of G.result.wins){ wins++; const r = (w.seat - me + 4) % 4; if(w.self && w.id !== undefined) ok(d.drawn[r] === w.id, "自摸的那張不是最後摸的那張"); }
       if(rnd() < .06 && G.phase !== "over"){                 /* 重新整理：整桌重擺，接著演 */
         mids++; const f = fill(view, rnd); ok(new Set(f.wall).size === 144 && f.wall.length === 144, "重擺：牌牆不是 144 張");
         const n = fresh(f); n.head = f.head; n.tail = f.tail; f.p.forEach((P, r) => { n.drawn[r] = P.drew; n.hand[r] = P.hand.filter(x => x !== P.drew); n.flowers[r] = P.flowers.slice(); n.river[r] = P.river.slice(); n.melds[r] = P.melds.map(m => { const t = m.tiles.slice(); if(m.t === "ankong" && r) t.shut = true; return t; }); }); n.hand[0].sort(order); D[me] = n;
@@ -85,6 +91,14 @@ for(let g = 0; hands < N; g++){
     E.nextHand(M, G);
   }
 }
-ok(kongs > 20 && mids > 50 && wins > 50 && passed > 5, "劇本太少：槓 " + kongs + "、重擺 " + mids + "、胡 " + wins + "、過水 " + passed);
+/* 開局補完花就結束、贏的不是莊家（八仙過海、七搶一）：莊家第 17 張還單獨擺著，結算裡又沒有他的資料。隨機打遇不到，指定牌例 */
+for(const n of [7, 8]) for(let me = 0; me < 4; me++){
+  const {G, steps} = flowers(n); let d = null;
+  try{
+    for(const raw of steps.flat()){ const e = cloakEvent(raw.e === "over" ? Object.assign({}, raw, {show:showOf(G)}) : raw, me); if(!e) continue; if(e.e === "wall"){ d = fresh({wall:Array.from({length:144}, (_, i) => i).sort(() => rnd() - .5)}); continue; } step(d, uncover(d, e, (a, b) => swapIds(d, a, b), rnd), (4 - me) % 4); }
+    for(let r = 0; r < 4; r++) ok(d.hand[r].concat(d.drawn[r] === null ? [] : [d.drawn[r]]).sort((a, b) => a - b).join() === G.p[(r + me) % 4].hand.slice().sort((a, b) => a - b).join(), "開局花胡，攤開來的牌不對");
+  }catch(x){ ok(false, "開局花胡就丟例外：" + x.message); }
+}
+ok(ends > 100 && draws > 3 && kongs > 20 && mids > 50 && wins > 50 && passed > 5, "劇本太少：槓 " + kongs + "、重擺 " + mids + "、胡 " + wins + "、過水 " + passed);
 if(bad.size){ for(const [m, n] of bad) console.log("✗ " + m + " ×" + n); process.exit(1); }
 console.log(`✓ 四個座位各看 ${hands} 局、${checks} 項：看不到的都沒漏，補出來的桌面跟引擎一樣（槓 ${kongs}、重擺 ${mids}、胡 ${wins}）`);

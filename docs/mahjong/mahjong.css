@@ -75,6 +75,7 @@ body:has(.res:not([hidden])) :is(.seats,.bar){opacity:0;pointer-events:none}
 .act button.w{color:var(--ink)}
 .act button.main{background:linear-gradient(178deg in oklab,var(--brass),var(--brass-2));color:#241906}
 @media (hover:hover){.act button:not(.main):hover{background:oklch(1 0 0/.1);color:var(--ink)}.act button.main:hover{background:var(--brass)}}
+.act.else{visibility:hidden}      /* 按鈕由演出自己畫（show_act.js）：這一列還在，鍵盤照樣能按 */
 .act .what{margin:0 8px 0 12px}
 .act .set{display:flex;gap:3px;padding:0 14px}
 /* 連線時吃碰有時間：底下一條線慢慢縮短。--from 是打開那一刻還剩幾成 */

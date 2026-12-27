@@ -21,6 +21,7 @@
 // 剛被弄壞過的那台（掉一則推播、請求沒送到…）那幾秒放寬到「它自己該補回來的時刻」：Dev.hurt()。
 import { type Any, cancel, canon, CLEAN, client, type Change, Dev, drive, EPOCH, Hub, later, type Line, maker, reset, type Rnd, rng, type Row, type Sess, sleep, T as TM, tap } from "./_mjrealtime.ts";   // ⚠️ 要排第一個
 import { freshDb, loadMahjong, PG } from "./_mjserver.ts";
+import { robbed } from "./_mjhands.mjs";
 import * as E0 from "../docs/mahjong/engine.js";
 import * as V0 from "../docs/mahjong/veil.js";
 const E = E0 as Any, V = V0 as Any, env = (k: string) => Deno.env.get(k);
@@ -40,6 +41,8 @@ const WANT = env("FAULTS")?.split(",").map((s) => s.trim()).filter((s) => s && s
    D 在哪一刻變、中間等幾毫秒照抄：那支改了這裡沒改，tableCheck 會紅。 */
 const order = (a: number, b: number) => E.kindOf(a) - E.kindOf(b) || a - b;
 const jit = (id: number, k: number) => { const x = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return (x - Math.floor(x) - .5) * 2; };
+/** 胡的那張是別人打的（或搶來的）：table.js wonOf */
+const wonOf = (res: Any) => { const w = res?.wins.find((x: Any) => !x.self && x.id !== undefined && x.id !== null); return w ? { r: w.seat, id: w.id } : null; };
 class Paper {
   D: Any = null; acting = ""; gen = 0;
   constructor(public clock: (ms: number) => Promise<void>, public bad: (s: string) => void = () => {}, public speed: (r: number) => void = () => {}) {}
@@ -53,12 +56,12 @@ class Paper {
   wait = (ms: number) => { if (this.acting) this.bad(`「${this.acting}」還沒演完就在等下一件`); return this.tick(ms); };
   newHand = (G: Any) => { this.over(); return this.one("wall", async () => {
     if (this.D) { await this.tick(1230); await this.tick(560); }
-    this.D = { wall: G.wall.slice(), head: 0, tail: 144, hand: [[], [], [], []], drawn: [null, null, null, null], melds: [[], [], [], []], flowers: [[], [], [], []], river: [[], [], [], []], last: null, dealer: G.dealer };
+    this.D = { wall: G.wall.slice(), head: 0, tail: 144, hand: [[], [], [], []], drawn: [null, null, null, null], melds: [[], [], [], []], flowers: [[], [], [], []], river: [[], [], [], []], last: null, dealer: G.dealer, open: [], won: null };
     await this.tick(860); await this.tick(190 / 120 * 1000 * .8); await this.tick(260);
   }); };
   restore = (G: Any) => {
-    this.over(); const D: Any = this.D = { wall: G.wall.slice(), head: G.head, tail: G.tail, hand: [[], [], [], []], drawn: [null, null, null, null], melds: G.p.map((P: Any) => P.melds.map((m: Any) => m.tiles.slice())), flowers: G.p.map((P: Any) => P.flowers.slice()), river: G.p.map((P: Any) => P.river.slice()), last: G.claims && !G.claims.rob ? G.claims.id : null, dealer: G.dealer };
-    G.p.forEach((P: Any, r: number) => { const dr = P.drew !== null && P.hand.indexOf(P.drew) >= 0 ? P.drew : null; D.drawn[r] = dr; D.hand[r] = P.hand.filter((id: number) => id !== dr); if (!r) D.hand[0].sort(order); });
+    this.over(); const D: Any = this.D = { wall: G.wall.slice(), head: G.head, tail: G.tail, hand: [[], [], [], []], drawn: [null, null, null, null], melds: G.p.map((P: Any) => P.melds.map((m: Any) => m.tiles.slice())), flowers: G.p.map((P: Any) => P.flowers.slice()), river: G.p.map((P: Any) => P.river.slice()), last: G.claims && !G.claims.rob ? G.claims.id : null, dealer: G.dealer, open: (G.open ?? []).slice(), won: wonOf(G.result) };
+    G.p.forEach((P: Any, r: number) => { const dr = P.drew !== null && P.hand.indexOf(P.drew) >= 0 ? P.drew : null; D.drawn[r] = dr; D.hand[r] = P.hand.filter((id: number) => id !== dr); if (!r || D.open.includes(r)) D.hand[r].sort(order); });
   };
   /* 中間每等一次都重新拿 this.D：演到一半被 restore 換掉的話，後半段改到的是新的那一份（table.js 就是這樣） */
   pull(r: number, id: number) { const D = this.D; if (D.drawn[r] === id) { D.drawn[r] = null; return true; } const i = D.hand[r].indexOf(id); if (i >= 0) D.hand[r].splice(i, 1); return false; }
@@ -83,9 +86,11 @@ class Paper {
         ev.tiles.forEach((id: number) => { if (id !== ev.got) this.pull(r, id); }); if (D.drawn[r] !== null) this.insert(r); D.melds[r].push(ev.tiles.slice()); await this.tick(640); return;
       }
       case "over":
-        this.D.last = null; if (ev.result.draw) { await this.tick(420); return; }
-        for (const w of ev.result.wins) { await this.tick(380); if (this.D.drawn[w.seat] !== null && !w.self) this.insert(w.seat); }
-        await this.tick(1500); return;
+        { this.D.last = null; this.D.won = wonOf(ev.result); const wins = ev.result.wins, rest = (ev.show ?? []).map((s: Any) => s.seat).filter((r: number) => !wins.some((w: Any) => w.seat === r));
+          if (ev.result.draw) { await this.tick(420); if (!rest.length) return; }
+          for (const w of wins) { await this.tick(380); const D = this.D; if (D.drawn[w.seat] !== null && !(w.self && w.id !== undefined && w.id !== null)) this.insert(w.seat); D.open.push(w.seat); if (w.seat) D.hand[w.seat].slice().sort(order).forEach((id: number, k: number) => this.swap(D.hand[w.seat][k], id)); }
+          for (const r of rest) { const D = this.D; if (D.drawn[r] !== null) this.insert(r); D.open.push(r); if (r) D.hand[r].slice().sort(order).forEach((id: number, k: number) => this.swap(D.hand[r][k], id)); await this.tick(120); }
+          await this.tick(1500); return; }
     }
   });
   audit = (G: Any) => {
@@ -250,8 +255,10 @@ class Table {
     const n = p.O.shown, m = p.NET.mine, X = this.hist.get(m.view.match + ":" + n), D = p.tb.D; if (!X) return; const me = m.seat, g = X.g, bad: string[] = [], S = (a: number[]) => a.slice().sort((x, y) => x - y).join();
     const all = D.wall.slice(D.head, D.tail).concat(...D.hand, D.drawn.filter((x: Any) => x !== null), ...D.flowers, ...D.river, ...D.melds.flat()); if (new Set(all).size !== 144 || all.length !== 144) bad.push(`桌上 ${all.length} 張、不重複 ${new Set(all).size}`);
     if (D.head !== g.head || D.tail !== g.tail) bad.push(`牌牆 ${D.head}-${D.tail} ≠ ${g.head}-${g.tail}`);
+    /* 打完了該攤開哪幾家：照函式送來的 show。新函式四家、舊函式只有贏家，同一條兩種都驗得到（新函式有沒有真的送四家由 mahjong_server_test 看） */
+    const show = g.phase === "over" ? (m.ev.findLast((e: Any) => e.e === "over")?.show ?? []).map((s: Any) => s.seat) : [];
     for (let r = 0; r < 4; r++) {
-      const P = g.p[(r + me) % 4], row = D.hand[r].concat(D.drawn[r] === null ? [] : [D.drawn[r]]), win = g.phase === "over" && !g.result.draw && g.result.wins.some((w: Any) => w.seat === (r + me) % 4);
+      const P = g.p[(r + me) % 4], row = D.hand[r].concat(D.drawn[r] === null ? [] : [D.drawn[r]]), win = g.phase === "over" && show.includes(r); if (r && g.phase === "over" && D.open.includes(r) !== win) bad.push(r + (win ? " 沒有攤開" : " 不該攤開"));
       if (D.river[r].join() !== P.river.join()) bad.push(r + " 海底"); if (S(D.flowers[r]) !== S(P.flowers)) bad.push(r + " 花"); if (row.length !== P.hand.length || (!r || win) && S(row) !== S(P.hand)) bad.push(r + " 手牌");
       if (D.melds[r].length !== P.melds.length || P.melds.some((x: Any, i: number) => (!r || win || x.t !== "ankong") && S(D.melds[r][i]) !== S(x.tiles))) bad.push(r + " 面子");
       if (m.view.M.scores[r] !== X.m.scores[(r + me) % 4]) bad.push(r + " 分數");
@@ -347,12 +354,15 @@ const tell = (o: Out) => `✗ ${o.bad!.what}\n  重現：${env("MORE") ? "MORE=1
    同一局同一件一件餵兩邊：D 要一模一樣、花的時間要一模一樣、audit 說的話要一模一樣。 */
 type Real = { real: Any; K: Sim };
 class Sim { clk = 0; q: { t: number; fn: () => void }[] = []; after = (ms: number, fn: () => void) => { this.q.push({ t: this.clk + ms, fn }); }; wait = (ms: number) => new Promise<void>((r) => this.after(ms, r)); async step() { for (let i = 0; i < 12; i++) await Promise.resolve(); this.q.sort((a, b) => a.t - b.t); const x = this.q.shift(); if (!x) return false; this.clk = Math.max(this.clk, x.t); x.fn(); return true; } async run(p: Promise<unknown>) { let done = false; p.then(() => { done = true; }); const t0 = this.clk; for (;;) { for (let i = 0; i < 12; i++) await Promise.resolve(); if (done) return this.clk - t0; if (!await this.step()) throw new Error("牌桌等不到"); } } }
-export async function realTable(change: [string, string][] = []): Promise<Real> {
+export async function realTable(change: [string, string][] = [], pose = false): Promise<Real> {
   let src = await Deno.readTextFile(new URL("docs/mahjong/table.js", ROOT)); for (const [a, b] of change) { if (src.split(a).length !== 2) throw new Error("改不進去：" + a); src = src.replace(a, () => b); }
   const Z: Any = new Proxy(function () {}, { get: (_t, k) => k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () {} : k === "then" ? undefined : Z, apply: () => Z, construct: () => Z, set: () => true, has: () => true });
   let body = src.replace(/^import .*$/gm, "").replace(/\bexport (?=const|let|async|function|class)/g, "");
   for (const [a, b] of [[/^let S = null;/m, "let S = Z;"], [/^const after = .*$/m, "const after = (ms, fn) => K.after(ms, fn);"], [/^function anim\(.*$/m, "function anim(dur, fn, o){ return new Promise(r => K.after((o && o.delay || 0) + Math.max(1, dur), r)); }"]] as [RegExp, string][]) { if (!body.match(a)) throw new Error("table.js 的寫法變了，對不起來：" + a); body = body.replace(a, () => b); }
-  const K = new Sim(); return { K, real: new Function("Z", "K", "THREE", "X", "GLYPH", "drawFace", "FACE_W", "FACE_H", "kindOf", "isFlower", "swapIds", "matchMedia", "document", "ResizeObserver", "Path2D", body + "\nreturn {view, newHand, restore, play, swap, audit};")(Z, K, Z, Z, Z, Z, 1, 1, E.kindOf, E.isFlower, V.swapIds, () => ({ matches: false }), Z, Z, Z) };
+  /* pose＝連「每張牌擺在哪、哪一面朝上」都記：把 at() 換成記數字的，牌換成只記終點的 */
+  if (pose) for (const [a, b] of [[/^let S = Z;/m, "let S = new Proxy({hs:1, mz:14.5, rows:1, rv:1, al:.5, tier:0, tz:0, tiles:Array.from({length:144}, (_, id) => ({id, p:spot(0, 0, 0), q:Z, s:1, seg:[], goal:null, busy:false, put(o){ this.goal = o; }, go(o){ this.goal = o; }}))}, {get:(o, k) => k in o ? o[k] : Z});"],
+    [/^function at\([\s\S]*?^}/m, "function spot(x, y, z){ return {x, y, z, clone(){ return spot(x, this.y, z); }, add(){ return this; }, lerp(){ return this; }, distanceTo(b){ return Math.hypot(x - b.x, this.y - b.y, z - b.z); }}; }\nfunction at(r, x, y, z, tilt, spin, s){ return {p:spot(x, y, z), q:Z, s:s || 1, r, tilt}; }"]] as [RegExp, string][]) { if (!body.match(a)) throw new Error("table.js 的寫法變了，對不起來：" + a); body = body.replace(a, () => b); }
+  const K = new Sim(); return { K, real: new Function("Z", "K", "THREE", "X", "GLYPH", "drawFace", "FACE_W", "FACE_H", "kindOf", "isFlower", "swapIds", "matchMedia", "document", "ResizeObserver", "Path2D", body + "\nreturn {view, newHand, restore, play, swap, audit, reseat, tiles:S.tiles};")(Z, K, Z, Z, Z, Z, 1, 1, E.kindOf, E.isFlower, V.swapIds, () => ({ matches: false }), Z, Z, Z) };
 }
 /** 演到一半整桌重擺，沒演完的那一件會不會跑回來改新的桌面？真的牌桌演一次看看 */
 export async function lateness(change?: [string, string][]): Promise<"run" | "drop"> {
@@ -363,25 +373,50 @@ export async function lateness(change?: [string, string][]): Promise<"run" | "dr
 }
 export async function tableCheck(hands = 160, change?: [string, string][]): Promise<string[]> {
   const bad = new Map<string, number>(), no = (m: string) => { bad.set(m, (bad.get(m) ?? 0) + 1); }, { real, K } = await realTable(change);
-  const P = new Sim(), paper = new Paper(P.wait, no), rnd = rng(4242), eq = (w: string) => { const a = real.view(), b = paper.D; for (const k of ["wall", "head", "tail", "hand", "drawn", "melds", "flowers", "river", "last", "dealer"]) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) no(`${w} 之後 D.${k} 不一樣`); };
+  const P = new Sim(), paper = new Paper(P.wait, no), rnd = rng(4242), eq = (w: string) => { const a = real.view(), b = paper.D; for (const k of ["wall", "head", "tail", "hand", "drawn", "melds", "flowers", "river", "last", "dealer", "open", "won"]) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) no(`${w} 之後 D.${k} 不一樣`); };
   let n = 0;
   for (let h = 0; h < hands; h++) {
     const M = E.newMatch({ seed: 900 + h, dealer: h % 4 }), st = E.startHand(M), G = st.G, me = h % 4; let evs: Any[] = st.ev, dealt = false;
     for (let k = 0; k < 900; k++) {
       for (const raw of evs) {
-        if (raw.e === "over") raw.show = V.showOf(G); const e = V.cloakEvent(raw, me); if (!e) continue; n++;
+        if (raw.e === "over") raw.show = V.showOf(G).filter((s: Any) => h % 4 || G.result.wins.some((w: Any) => w.seat === s.seat)); const e = V.cloakEvent(raw, me); if (!e) continue; n++;
         if (e.e === "wall") { const o = { wall: Array.from({ length: 144 }, (_, i) => i).sort(() => rnd() - .5), dice: e.dice, dealer: V.cloakGame(M, G, me).G.dealer }, a = await K.run(real.newHand(o)), b = await P.run(paper.newHand(o)); dealt = true; if (Math.abs(a - b) > 1) no(`開局 table.js 花 ${a.toFixed(0)}，紙上 ${b.toFixed(0)}`); eq("開局"); continue; }
-        const x = V.uncover(paper.D, e, (a: number, b: number) => { real.swap(a, b); paper.swap(a, b); }, rnd), a = await K.run(real.play(x)), b = await P.run(paper.play(x)); if (Math.abs(a - b) > 1) no(`${e.e}${e.t ?? ""} table.js 花 ${a.toFixed(0)}，紙上 ${b.toFixed(0)}`); eq(e.e + (e.t ?? ""));
+        const x = V.uncover(paper.D, e, (a: number, b: number) => { real.swap(a, b); paper.swap(a, b); }, rnd), a = await K.run(real.play(x)), b = await P.run(paper.play(x)); if (e.e === "over" && (a / 1.1 > V.span(e, false) || a / 1.1 > 7000)) no("攤牌演得比伺服器估的久"); if (Math.abs(a - b) > 1) no(`${e.e}${e.t ?? ""} table.js 花 ${a.toFixed(0)}，紙上 ${b.toFixed(0)}`); eq(e.e + (e.t ?? ""));
       }
       const view = JSON.parse(JSON.stringify(V.cloakGame(M, G, me))), d = V.dress(view, paper.D); if (!d) { no("對不起來"); break; }
-      for (const g of [d, V.fill(view, rnd), { ...d, claims: { id: paper.D.wall[k % 144], rob: k % 3 === 0 } }]) if (JSON.stringify(real.audit(g)) !== JSON.stringify(paper.audit(g))) no("audit 說的不一樣"); if (paper.audit(d).length) no("演完對不上：" + paper.audit(d)[0]);
-      if (G.phase === "over") break; if (dealt && rnd() < .08) { const f = V.fill(view, rnd); real.restore(f); paper.restore(f); eq("重擺"); }
+      for (const g of [d, V.fill(view, rnd), { ...d, claims: { id: paper.D.wall[k % 144], rob: k % 3 === 0 } }]) if (JSON.stringify(real.audit(g)) !== JSON.stringify(paper.audit(g))) no("audit 說的不一樣"); if (paper.audit(d).length && (h % 4 || G.phase !== "over")) no("演完對不上：" + paper.audit(d)[0]);
+      if (G.phase === "over") { const f = V.fill(view, rnd); real.restore(f); paper.restore(f); eq("打完重擺"); if (real.view().open.length !== 4) no("打完重擺，不是四家都攤著"); break; } if (dealt && rnd() < .08) { const f = V.fill(view, rnd); real.restore(f); paper.restore(f); eq("重擺"); }
       const s = E.waiting(G)[0], o = E.options(G, s); let a = E.think(G, s); const keep = o.own && o.kong.length ? o.discard.filter((id: number) => o.kong.every((x: Any) => x.k !== E.kindOf(id))) : [];
       if (keep.length && rnd() < .5) a = { t: "discard", id: keep[rnd() * keep.length | 0] };       // 先不槓：下一輪再槓，剛摸的那張就不在槓裡
       else if (o.own && o.kong.length && rnd() < .7) a = { t: "kong", k: o.kong[0].k }; else if (!o.own && o.kong && rnd() < .6) a = { t: "kong" }; else if (!o.own && o.pong && rnd() < .4) a = { t: "pong" }; evs = E.act(M, G, s, a);
     }
   }
   if (n < hands * 60) no("對得太少：" + n); return [...bad].map(([m, k]) => `${m} ×${k}`);
+}
+
+/** 打完之後每張牌擺在哪：演完、演完轉螢幕、重新整理、重新整理再轉螢幕，四個時刻各看一次。胡的那張在贏家最右邊；暗槓四張都翻正；四家的手牌都躺著；沒有兩張疊在同一格 */
+export async function poseCheck(hands = 60, change?: [string, string][]): Promise<string[]> {
+  const bad = new Map<string, number>(), no = (m: string) => { bad.set(m, (bad.get(m) ?? 0) + 1); }, { real, K } = await realTable(change, true), rnd = rng(77), num = { 放槍: 0, 搶槓: 0, 輸家暗槓: 0 }, UP = -Math.PI / 2;
+  const look = (G: Any, me: number, when: string) => {
+    const at = (id: number) => real.tiles[id].goal, seat = (r: number) => G.p[(r + me) % 4], w = G.result.wins.find((x: Any) => !x.self && x.id !== undefined && x.id !== null), wr = w ? (w.seat - me + 4) % 4 : -1, spots = new Set<string>(); let n = 0;
+    for (let r = 0; r < 4; r++) {
+      const hand = seat(r).hand as number[]; if (hand.some((id) => at(id).r !== r || Math.abs(at(id).tilt - (r ? UP : UP + .42)) > .01)) no(`${when}：有人的手牌沒有躺著`);
+      if (seat(r).melds.some((m: Any) => m.tiles.some((id: number) => (!w || id !== w.id) && at(id).tilt !== UP))) no(`${when}：暗槓還蓋著`);
+      if (r === wr) { if (at(w.id).r !== r || hand.some((id) => at(id).p.x >= at(w.id).p.x || Math.abs(at(id).p.z - at(w.id).p.z) > .01)) no(`${when}：胡的那張不在贏家的最右邊${w.robKong ? "（搶槓）" : ""}`); }
+    }
+    for (const id of new Set([...G.p.flatMap((P: Any) => [...P.hand, ...P.flowers, ...P.river, ...P.melds.flatMap((m: Any) => m.tiles)]), ...(w ? [w.id] : [])])) { const g = at(id as number); n++; spots.add([g.r, g.p.x.toFixed(1), g.p.y.toFixed(1), g.p.z.toFixed(1)].join()); } if (spots.size !== n) no(`${when}：有兩張牌疊在同一格`);
+  };
+  for (let h = 0; h < hands + 4; h++) {
+    const me = h % 4; let M: Any, G: Any, steps: Any[][];
+    if (h < 4) ({ M, G, steps } = robbed() as Any);
+    else { M = E.newMatch({ seed: 7000 + h, dealer: h % 4 }); const st = E.startHand(M); G = st.G; steps = [structuredClone(st.ev)]; for (let k = 0; k < 900 && G.phase !== "over"; k++) { const s = E.waiting(G)[0], o = E.options(G, s); steps.push(structuredClone(E.act(M, G, s, o.own && o.kong.length && !o.win ? { t: "kong", k: o.kong[0].k } : E.think(G, s)))); } }
+    for (const raw of steps.flat()) { if (raw.e === "over") raw.show = V.showOf(G); const e = V.cloakEvent(raw, me); if (!e) continue;
+      if (e.e === "wall") { await K.run(real.newHand({ wall: Array.from({ length: 144 }, (_, i) => i).sort(() => rnd() - .5), dice: e.dice, dealer: V.cloakGame(M, G, me).G.dealer })); continue; }
+      await K.run(real.play(V.uncover(real.view(), e, real.swap, rnd))); }
+    const w = G.result.wins[0]; if (w && !w.self && w.tile !== null) num[w.robKong ? "搶槓" : "放槍"]++; G.p.forEach((P: Any, s: number) => { if (!G.result.wins.some((x: Any) => x.seat === s)) num.輸家暗槓 += P.melds.filter((m: Any) => m.t === "ankong").length; });
+    look(G, me, "演完"); real.reseat(); look(G, me, "演完轉螢幕"); real.restore(V.fill(JSON.parse(JSON.stringify(V.cloakGame(M, G, me))), rnd)); look(G, me, "重新整理"); real.reseat(); look(G, me, "重新整理再轉螢幕");
+  }
+  if (hands >= 60 && (num.放槍 < 20 || num.搶槓 < 4 || num.輸家暗槓 < 5)) no("看得太少：" + JSON.stringify(num)); if (env("TRACE")) console.log(num); return [...bad].map(([m, k]) => `${m} ×${k}`);
 }
 
 /* ════════════ 弄壞幾處，確認會紅 ════════════ [名字, 檔案, 原文, 改成]。一處都不准綠 */
@@ -441,7 +476,7 @@ if (import.meta.main) {
   else {
     const cores = navigator.hardwareConcurrency || 8, procs = Number(env("PROCS") ?? Math.max(2, Math.min(16, cores - 4))), base = Number(env("BASE") ?? (Date.now() / 1000 | 0) % 900000 + 1000), secs = Number(env("SECS") ?? 45);
     if (!env("LATE")) LATE = await lateness();
-    const off = await tableCheck(); for (const x of off) console.log("✗ 紙上的牌桌跟 table.js 對不起來：" + x);
+    const off = await tableCheck(); for (const x of off) console.log("✗ 紙上的牌桌跟 table.js 對不起來：" + x); for (const x of await poseCheck()) { off.push(x); console.log("✗ 打完之後桌上擺錯：" + x); }
     if (Deno.args.includes("--mutants")) {
       /* 先不弄壞、同樣的壞事跑一遍：本來就會紅的那幾種不算數，弄壞了要紅出新的一種 */
       const want = env("MUT")?.split(","), L = MUTANTS.filter((m) => !want || want.some((x) => m[0].includes(x))), old = new Map<string, string[]>(); let green = 0;

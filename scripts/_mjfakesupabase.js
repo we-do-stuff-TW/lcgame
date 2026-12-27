@@ -48,6 +48,7 @@
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url || String(input);
     if(url.indexOf(SB) !== 0) return realFetch(input, init);
+    if(url.indexOf(SB + "/storage/v1/object/public/mj-people/") === 0) return Promise.resolve(new Response("", {status:404}));      /* 人物素材：這裡沒有。要看有的樣子用 ?ppl=/__ppl/ */
     if(url.indexOf(FN) !== 0){ console.error("假 supabase：沒有做 " + url); return Promise.reject(new TypeError("沒有做 " + url)); }
     return net("/__fn/" + url.slice(FN.length), init || {});
   };

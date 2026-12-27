@@ -162,12 +162,14 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   let coming = null;                              /* 正要坐進去的那一桌 */
   async function enter(action, args, code){
     if(N.code) N.leave(); coming = code || null;
-    const d = await N.api(action, args); if(coming === (code || null)) coming = null; if(!d) return {error:"連不上伺服器"}; if(d.error) return d;
+    const ch = store.get(db + ".ch"), d = await N.api(action, ch ? Object.assign({ch}, args) : args); if(coming === (code || null)) coming = null; if(!d) return {error:"連不上伺服器"}; if(d.error) return d;
     N.code = d.room.code; N.room = N.mine = null; N.chat = []; store.set(db + ".room", N.code); takeRoom(d.room); if(d.me) takeHand(d.me); subscribe(); beat = Date.now(); return d;
   }
   /* 回 {error} 或伺服器的回應 */
   N.create = cfg => enter("create", {cfg});
   N.join = code => enter("join", {code}, code);
+  /* 想坐哪一位：按下去就記著，下次開桌、進房（連點連結進來的也是）自己帶上去，見 enter()。沒選過就不帶，請求跟以前一字不差 */
+  N.wish = ch => store.set(db + ".ch", ch);
   /* 沒接通補送一次。但人已經又坐回同一桌就不補：那一趟會排在坐下後面，把自己踢出去 */
   N.leave = () => { const code = N.code; if(!code) return Promise.resolve(); drop(); return N.api("leave", {code}).then(d => d || coming === code || N.code === code ? d : N.api("leave", {code})); };
   N.last = () => store.get(db + ".room");
