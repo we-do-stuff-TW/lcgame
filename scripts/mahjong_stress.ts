@@ -274,7 +274,7 @@ class Table {
     for (const p of this.P) if (p.alive) { const d = p.dev; while (d.sent.length && d.sent[0] < now - 10000) d.sent.shift(); this.w.rush = Math.max(this.w.rush, d.sent.length); if (d.sent.length > RUSH) this.fail(`${p.tag} 10 秒打了伺服器 ${d.sent.length} 次`); this.rebuilds(p); }
     this.P = this.P.filter((p) => p.alive); const up = this.P.filter((p) => !p.dev.hidden && p.dev.online && !p.entering && !p.who.left && p.at !== "out"); if (!this.P.length) { this.done = true; return; }
     for (const p of up) {
-      const d = p.dev; if (d.acted >= p.want || d.renewing > now || !p.NET.code) p.want = 0; if (p.want && now - Math.max(p.want, d.wokeAt) > 1500) this.fail(`${p.tag} 按了 ${((now - p.want) / 1000).toFixed(1)} 秒還沒送出去`);
+      const d = p.dev; /* 斷網時按下去、接回來桌子已經過了那一手：不送才對 */ if (d.acted >= p.want || d.renewing > now || !p.NET.code || p.NET.mine && p.NET.mine.n !== p.pressN) p.want = 0; if (p.want && now - Math.max(p.want, d.wokeAt) > 1500) this.fail(`${p.tag} 按了 ${((now - p.want) / 1000).toFixed(1)} 秒還沒送出去`);
       if (now - Math.max(p.okAt, d.hurtTo, d.wokeAt) > AFK + 8000 && R.phase === "play" && now - (R.seen[p.NET.pid] ?? 0) > AFK) this.fail(`${p.tag} 在線上好好的，伺服器卻當他斷線了（${((now - (R.seen[p.NET.pid] ?? 0)) / 1000).toFixed(0)} 秒沒報到）`);
       if (Math.min(this.w.hub.cold(d), now - Math.max(p.okAt, d.wokeAt, d.netAt)) > 45000) this.fail(`${p.tag} 推播斷了 45 秒都沒有重訂`);
     }
