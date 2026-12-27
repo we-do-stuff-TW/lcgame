@@ -291,7 +291,7 @@ function begin(cfg, again){
 /* 抓位那一段。單機、連線都走這裡；g 是從我原本的座位看出去的（cast.js 的 grabSeats） */
 async function opening(g){
   const me = run; grabbing = grabDone(g).who; paintSeats();
-  try{ await SHOW.ready(4000); if(me === run) await SHOW.gate("grab", {grab:g, seats:[0, 1, 2, 3].map(seat)}, 45000); }
+  try{ await SHOW.ready(4000); if(me === run) await SHOW.gate("grab", {grab:g, seats:[0, 1, 2, 3].map(seat)}, 50000); }
   finally{ if(me === run){ grabbing = null; paintSeats(); } }
 }
 function deal(){ const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }

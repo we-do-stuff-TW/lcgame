@@ -5,7 +5,8 @@
 //                                                         FAULTS=2  整場不停亂出狀況：隨機一到兩個人重新整理、斷推播、推播裝死、斷網、變慢、手機鎖屏
 //   MJ_PEOPLE=素材的資料夾  帶著人物走（桌邊的房間、坐著的人都是真的那一套）；沒給就是素材拿不到的樣子
 //   HANDS=n     打 n 局就收（不看總結算）       DROP=.1 DELAY=300  從頭到尾每個人都掉包、都慢
-//   SHOTS=資料夾 每局結算與出錯那一刻拍照       BASE=http://…  已經開著的 _mjnet.ts（預設自己起一台）
+//   SIZES=1440x900,393x852m,…  四個人的畫面多大（m＝手機）
+//   SHOTS=資料夾 每局結算與出錯那一刻拍照、抓位       BASE=http://…  已經開著的 _mjnet.ts（預設自己起一台）
 //   SWAP=/mahjong/net.js=/絕對路徑/改過的.js   換一支檔案進去試    TAMPER='原文=>改成'  把伺服器弄壞一處，看會不會紅
 //
 // 大約多久（2026-12-26 量的）：HANDS=1 一分鐘內；整場 SPEED=8 兩分半；FAULTS=1 四分鐘；FAULTS=2 十分鐘。每個都開四台 Chrome，
@@ -16,6 +17,8 @@
 //
 // 每一手都查：那張牌點得到、沒有被別的東西蓋住 → 按了頁面有收 → 伺服器真的往前走、打出去的就是那張 → 其他三家畫面跟上 →
 // 演完之後桌上擺的跟他那份現況一模一樣（TB.audit）。整桌停住太久就把四個人的狀態全印出來。
+// 每一場開頭的抓位：四個人各做一件不一樣的事（按一張、完全不按、按「跳過」、重新整理或按一張），每一場輪一格。
+// 查：四台看到的是同一個結果、演完真的坐成那樣、莊家是那一位，而且不等人——別人打得下去。
 // 抓不到的：手感與動畫好不好看、真手機的瀏覽器（這裡是 Chrome 假扮的尺寸與觸控）、線上的 Realtime 與冷開機。
 import { type Net, Player, startNet } from "./_mjnet.ts";
 import { sleep } from "./_mahjong.ts";
@@ -37,21 +40,26 @@ if (net?.seam) { console.error("✗ " + net.seam); Deno.exit(1); }
 const BASE = env("BASE", net?.base ?? "").replace(/\/$/, "");
 log(`SEED=${SEED} ROUNDS=${ROUNDS} SPEED=${SPEED} FAULTS=${FAULTS}${DROP ? " DROP=" + DROP : ""}${DELAY ? " DELAY=" + DELAY : ""} ${BASE}`);
 
-const P = await Promise.all([["甲", 1440, 900, 1, false], ["乙", 393, 852, 2, true], ["丙", 1440, 900, 1, false], ["丁", 393, 852, 2, true]].map(([name, w, h, dpr, mobile], i) => Player.open(BASE, { uid: String(i + 1), name: name as string, w: w as number, h: h as number, dpr: dpr as number, mobile: mobile as boolean })));
+const SIZE = env("SIZES", "1440x900,393x852m,1440x900,393x852m").split(",").map((x) => x.match(/^(\d+)x(\d+)(m?)$/)!);
+const P = await Promise.all(["甲", "乙", "丙", "丁"].map((n, i) => [n, +SIZE[i][1], +SIZE[i][2], SIZE[i][3] ? 2 : 1, !!SIZE[i][3]]).map(([name, w, h, dpr, mobile], i) => Player.open(BASE, { uid: String(i + 1), name: name as string, w: w as number, h: h as number, dpr: dpr as number, mobile: mobile as boolean })));
 const ALL = [0, 1, 2, 3], ROOM = "#room, .r2", PPL = Deno.env.get("MJ_PEOPLE") ? "?ppl=/__ppl/&" : "";      // 有給素材的話，房間是桌邊那一版（.r2），原本那一頁藏在底下
 
 /* ---- 一直看著：四個人的畫面、伺服器的真相 ---- */
-type Look = { up: boolean; f?: number; at?: string; code?: string; phase?: string; match?: number; seat: number; pid?: string; n: number; shown: number; hand: number; gp?: string; mine: null | "own" | "claim"; asked: number; res: null | { kind: string; btn: string; off: boolean }; lost?: boolean; redo: number; audit: string[] | null; sc: number[] | null; fail: string | null; bots?: number[]; url?: string; when: number };
+type Look = { up: boolean; f?: number; at?: string; code?: string; phase?: string; match?: number; seat: number; pid?: string; n: number; shown: number; hand: number; gp?: string; grab?: null | { live: boolean; mine: boolean; skip: boolean; said: string }; sat?: string; mine: null | "own" | "claim"; asked: number; res: null | { kind: string; btn: string; off: boolean }; lost?: boolean; redo: number; audit: string[] | null; sc: number[] | null; fail: string | null; bots?: number[]; url?: string; when: number };
 const LOOK = `(() => { const M = window.MJ; if(window.__f === undefined){ window.__f = 0; (function f(){ window.__f++; requestAnimationFrame(f); })(); } if(!M || !M.NET || !window.__V){ if(M && !window.__v){ window.__v = 1; import("/mahjong/veil.js").then(m => { window.__V = m; }); } return {up:false, f:window.__f, seat:-1, n:-1, shown:-1, hand:-1, mine:null, asked:-1, res:null, redo:0, audit:null, sc:null, fail:null, url:location.href}; }
   const N = M.NET, O = M.ONLINE, h = N.mine, R = N.room, box = document.getElementById("res"), b = box && !box.hidden ? box.querySelector(".big") : null, f = document.querySelector(".fail"), seat = N.seat();
   const still = h && M.on && M.at === "table" && O.shown === h.n && M.TB.view(); let audit = null, sc = null;
   if(still){ const g = window.__V.dress(h.view, M.TB.view()); audit = g ? M.TB.audit(g) : ["張數跟現況對不起來"]; sc = [0, 1, 2, 3].map(s => M.M.scores[(s - seat + 4) % 4]); }
-  return {up:true, f:window.__f, at:M.at, code:N.code, phase:R && R.phase, match:R && R.match, seat, pid:N.pid, n:h ? h.n : -1, shown:O.shown, hand:h ? h.view.G.hand : -1, gp:h ? h.view.G.phase : "", mine:M.mine ? M.mine.own ? "own" : "claim" : null, asked:O.asked,
+  const R0 = M.SHOW && M.SHOW.bag.grab, grab = R0 ? {live:!!R0.live, mine:!!R0.mine, skip:!!R0.skip, said:JSON.stringify([[0, 1, 2, 3].map(k => R0.nameOf(R0.R.at[(R0.R.first + k) % 4])), Object.fromEntries([0, 1, 2, 3].map(p => [R0.nameOf(p), R0.R.wind[p]]).sort())])} : null;
+  return {up:true, grab, sat:M.at === "table" && M.G && M.seat && !grab ? JSON.stringify([0, 1, 2, 3].map(k => M.seat((M.M.first + k) % 4).name)) : "", f:window.__f, at:M.at, code:N.code, phase:R && R.phase, match:R && R.match, seat, pid:N.pid, n:h ? h.n : -1, shown:O.shown, hand:h ? h.view.G.hand : -1, gp:h ? h.view.G.phase : "", mine:M.mine ? M.mine.own ? "own" : "claim" : null, asked:O.asked,
     res:b ? {kind:box.dataset.kind, btn:b.textContent, off:b.disabled} : null, lost:N.lost, redo:O.rebuilds, audit, sc, fail:f ? f.textContent : null, bots:M.at === "table" ? [...document.querySelectorAll("#seats .seat")].flatMap((s, r) => s.classList.contains("bot") ? [(seat + r) % 4] : []) : []}; })()`;
 const S: Look[] = ALL.map(() => ({ up: false, seat: -1, n: -1, shown: -1, hand: -1, mine: null, asked: -1, res: null, redo: 0, audit: null, sc: null, fail: null, when: 0 }));
 let T: Any = null, code = "", stop = false, moved = Date.now(), gap = 0, gapAt = "", crash: unknown = null, asleep = false; const drawn = ALL.map(() => Date.now()); let slowAt = 0; const slows: string[] = [];
 const sent = [-1, -1, -1, -1], sentAt = [0, 0, 0, 0], acted = [0, 0, 0, 0], away = [false, false, false, false], shaky = [false, false, false, false], bye = [false, false, false, false], lag: number[] = [], reply: number[] = [], marks: { n: number; t: number; left: Set<number> }[] = [];
 const slid: string[] = [], back: number[] = [], home = [0, 0, 0, 0]; const hands = new Map<string, (number[] | null)[]>(); let auditOk = 0, again = 0, claims = 0, tosses = 0;
+/** 每一場的抓位：每個人看到的結果（從莊家起的四個名字、誰抓到什麼）、演完真的坐成什麼樣、他做了什麼、什麼時候開始看 */
+const grabs: Record<number, { said: (string | null)[]; sat: (string | null)[]; did: string[]; t: number[] }> = {};
+let grabbed = 0; const grabOff = [0, 0, 0, 0], redo0 = [0, 0, 0, 0];      // 最後一次有人在看抓位；每個人看完的時候、那時重擺過幾次（沒按的人看完就落後十秒，直接跳到現況是說好的）
 /** 這一刻不能怪他的人：正在斷線、重新整理、離開了 */
 const off = (i: number) => away[i] || shaky[i] || bye[i];
 async function eye(i: number) {
@@ -62,6 +70,8 @@ async function eye(i: number) {
     S[i] = s; if (!s.up || bye[i]) continue;
     must(!s.fail, `${P[i].name} 跳出錯誤頁：${s.fail}`);
     if (s.audit && s.n !== sent[i] && !away[i]) { if (s.audit.length) must(false, `${P[i].name} 桌上擺的跟現況不一樣（第 ${s.n} 件）：${s.audit.join("；").slice(0, 240)}`); else auditOk++; }
+    if (s.grab) grabOff[i] = grabbed = Date.now(); if (Date.now() - grabOff[i] < 5000) redo0[i] = s.redo;
+    if (s.grab) { const g = grabs[s.match!] ??= { said: [null, null, null, null], sat: [null, null, null, null], did: ["", "", "", ""], t: [0, 0, 0, 0] }; g.said[i] = s.grab.said; g.t[i] ||= Date.now(); } else if (s.sat && s.match && grabs[s.match]) grabs[s.match].sat[i] ??= s.sat;
     for (const m of marks) if (m.left.has(i) && s.shown >= m.n) { m.left.delete(i); lag.push(Date.now() - m.t); }
     if (s.sc && s.gp === "over") { const k = s.match + "-" + s.hand, L = hands.get(k) ?? [null, null, null, null]; L[i] = s.sc; hands.set(k, L); }
   }
@@ -73,7 +83,7 @@ async function truth() {
     if (key(r) !== key(T)) { const g = Date.now() - moved; if (T && T.phase === "play" && g > gap) { gap = g; gapAt = `第 ${T.hand} 局第 ${T.n} 件`; } moved = Date.now(); if (T && r.n > T.n) marks.push({ n: r.n, t: Date.now(), left: new Set(ALL.filter((i) => !off(i))) }); }
     if (r.phase === "play" && Date.now() - moved > 4000 && slowAt !== moved) { slowAt = moved; const who = r.g === "over" ? "結算" : r.g === "claim" ? "等吃碰 座位 " + Object.keys(r.claims.opt).filter((k) => !(k in r.claims.ans)) : "等座位 " + r.turn + " 打牌"; slows.push(`第 ${r.hand} 局第 ${r.n} 件停了四秒以上（${who}）：` + ALL.map((i) => `${P[i].name} 座${S[i].seat} 收到 ${S[i].n} 演到 ${S[i].shown} ${S[i].mine ?? (S[i].res ? S[i].res!.btn : "-")}${S[i].lost ? " 連不上" : ""}${off(i) ? " 不在" : ""}${Date.now() - S[i].when > 1500 ? " 頁面 " + (Date.now() - S[i].when) + " 毫秒沒回應" : ""}`).join("、")); }
     T = r; while (marks.length && !marks[0].left.size) marks.shift();
-    for (const m of marks) for (const i of [...m.left]) { if (off(i) || S[i].match !== T.match) m.left.delete(i); else if (Date.now() - m.t > 14000 && Date.now() - drawn[i] < 1500) { m.left.delete(i); must(false, `${P[i].name} 的畫面 14 秒還沒跟上第 ${m.n} 件（演到 ${S[i].shown}、收到 ${S[i].n}）`); } }
+    for (const m of marks) for (const i of [...m.left]) { if (off(i) || S[i].grab || S[i].match !== T.match) m.left.delete(i); else if (Date.now() - m.t > 14000 && Date.now() - drawn[i] < 1500) { m.left.delete(i); must(false, `${P[i].name} 的畫面 14 秒還沒跟上第 ${m.n} 件（演到 ${S[i].shown}、收到 ${S[i].n}）`); } }
   }
 }
 const srvSeat = (i: number) => (T?.seats ?? []).findIndex((s: Any) => s.kind === "human" && s.pid === S[i].pid);
@@ -92,7 +102,7 @@ async function wait(f: () => unknown, what: string, ms = 60000) {
     if (Date.now() - t > ms) throw new Stuck(`等不到：${what}`);
     // 四台一起一格都不畫：螢幕睡著了，Chrome 停了畫面的節拍。頁面沒有錯，這趟不算
     if (ALL.every((i) => away[i] || bye[i] || Date.now() - drawn[i] > 2500 && Date.now() - S[i].when < 1000) && ALL.some((i) => !away[i] && !bye[i])) { asleep = true; throw new Stuck("四個瀏覽器都停格了（螢幕睡著？）：這趟不算，叫醒螢幕再跑"); }
-    if (T?.phase === "play" && Date.now() - moved > (ALL.some((i) => away[i] || shaky[i]) || DROP ? 50000 : 25000)) throw new Stuck(`整桌停住 ${((Date.now() - moved) / 1000).toFixed(0)} 秒`);
+    if (T?.phase === "play" && !S.some((s) => s.grab) && Date.now() - Math.max(moved, grabbed) > (ALL.some((i) => away[i] || shaky[i]) || DROP ? 50000 : 25000)) throw new Stuck(`整桌停住 ${((Date.now() - moved) / 1000).toFixed(0)} 秒`);
   }
 }
 
@@ -109,6 +119,7 @@ async function play(i: number) {
   const p = P[i];
   while (!stop) {
     await sleep(30); const s = S[i]; if (!s.up || away[i] || bye[i] || hold) continue;
+    if (s.grab) { await grabbing(i, s); continue; }
     if (s.res) { await result(i, s); continue; }
     if (!s.mine) continue;
     let a: Any; try { a = await p.eval(PLAN); } catch { continue; } if (!a) continue;
@@ -144,6 +155,19 @@ async function play(i: number) {
     const rec = await p.eval(`(() => { const h = MJ.NET.mine; if(!h || h.n <= ${a.n}) return null; const e = h.ev[h.ev.length - (h.n - ${a.n})]; return e ? {say:[e.e, e.seat, e.id].join(), bot:!!e.bot, calls:__fault.calls.filter(c => c.what.startsWith("act n=${a.n} ")).map(c => c.what + " " + c.status)} : null; })()`).catch(() => null);
     if (rec) must(rec.say === `discard,0,${a.id}`, `${p.name} 要打「${a.name}」${a.id}，伺服器記的是 ${rec.say}${rec.bot ? "（電腦代打）" : ""}；頁面送的是 ${rec.calls.join("、") || "沒有送"}；回到桌上 ${Date.now() - home[i]} 毫秒`);
   }
+}
+/** 抓位那一段：四個人做四件不一樣的事 */
+async function grabbing(i: number, s: Look) {
+  const g = grabs[s.match!], what = ["按一張", "完全不按", "跳過", FAULTS ? "重新整理" : "按一張"][(i + s.match! - 1) % 4]; if (!g || g.did[i] || !s.grab!.live) return;
+  const t = Date.now(); if (what === "按一張") { if (!s.grab!.mine) return; g.did[i] = what; await sleep(500); if (SHOTS) await P[i].shot(`${SHOTS}/grab-${s.match}-${P[i].name}.png`).catch(() => {}); await P[i].press("第二張", ".gr-p", 3000).catch(() => P[i].press("第一張", ".gr-p", 4000)); await wait(() => !S[i].grab?.mine, P[i].name + " 按了一張有反應", 3000); }
+  else if (what === "跳過") { g.did[i] = what; await sleep(2600); await P[i].press("跳過", "body", 4000); await wait(() => !S[i].grab, P[i].name + " 按跳過之後接著洗牌", 9000); log(`${P[i].name} 跳過之後 ${Date.now() - t} 毫秒結束抓位`); }
+  else if (what === "重新整理") { g.did[i] = what; await sleep(4000); away[i] = true; await P[i].reload(); await sleep(300); S[i].up = false; await wait(() => S[i].up && S[i].at === "table" && !!S[i].sat, P[i].name + " 抓位抓到一半重新整理，回到桌上", 30000); away[i] = false; }
+  else { g.did[i] = what; if (SHOTS) for (const k of [5, 12]) { await sleep(k === 5 ? 5000 : 7000); if (S[i].grab) await P[i].shot(`${SHOTS}/grab-${s.match}-${P[i].name}-${k}.png`).catch(() => {}); } await wait(() => !S[i].grab || off(i), P[i].name + " 完全不按，自己抓、自己演完", 60000); log(`${P[i].name} 完全不按：抓位 ${Date.now() - g.t[i]} 毫秒結束`); }
+}
+function grabCheck(m: number) {
+  const g = grabs[m]; if (!g) { must(false, `第 ${m} 場沒有抓位`); return; } const L = ALL.filter((i) => g.said[i]), r = g.said[L[0]] ? JSON.parse(g.said[L[0]]!) : null;
+  ok(L.length === 4 && new Set(g.said).size === 1, `第 ${m} 場抓位：四個人看到同一個結果 ${g.said[L[0]]}（${L.map((i) => P[i].name + g.did[i]).join("、")}）`);
+  const sat = ALL.filter((i) => g.sat[i]); ok(sat.length >= 3 && sat.every((i) => g.sat[i] === JSON.stringify(r?.[0])), `第 ${m} 場演完，每個人的桌子都坐成抓到的樣子（從莊家起 ${g.sat[sat[0]]}）`);
 }
 const final: (string[] | null)[] = [null, null, null, null]; let hold = false;
 async function result(i: number, s: Look) {
@@ -228,7 +252,7 @@ try {
   await wait(() => { if (crash) throw crash; return over(); }, "打完", 3_600_000); if (HANDS && FAULTS === 2) stop = true; await act;
   if (HANDS && T.phase !== "over" && !stop) await wait(() => T.hands > HANDS || (hands.get(`${T.match}-${T.hand}`) ?? []).filter(Boolean).length === ALL.filter((i) => !bye[i]).length, "每個人都看到這一局的結算", 15000);
   if (FAULTS === 1) for (const x of ["乙重新整理", "丙斷推播 20 秒", "丁斷網 15 秒", "乙離線到電腦代打", "丙離開"]) must(told.includes(x), `沒演到：${x}（ROUNDS 或 SPEED 太小、這一場太快打完）`);
-  const live = ALL.filter((i) => !bye[i]);
+  const live = ALL.filter((i) => !bye[i]); grabCheck(1);
   if (T.phase === "over") {
     await wait(() => { if (crash) throw crash; return live.every((i) => final[i]); }, "每個人都看到總結算", 40000);
     const sum = T.scores.reduce((a: number, b: number) => a + b, 0); ok(sum === 0, `${T.hands} 局打完，四家輸贏加起來 ${sum}：${T.scores}`);
@@ -240,7 +264,7 @@ try {
     await wait(() => T.seats.filter((s: Any) => s.kind === "human").length === 4, "四個位子又都是人", 12000); if (DROP || DELAY) for (const p of P) await p.fault({ drop: DROP, delay: DELAY });
     sent.fill(-1); final.fill(null); const a0 = acted.slice(); await sleep(300);
     const host = ALL.find((i) => T.host_pid === S[i].pid)!; if (host === 0) await start(); else { await P[host].press("開始", ROOM, 9000); await wait(() => T.phase === "play", "第二場開始", 9000); } hold = false;
-    await wait(() => { if (crash) throw crash; return ALL.every((i) => acted[i] >= a0[i] + 2) || T.phase === "over"; }, "第二場每個人都打得出去", 120000); ok(true, "第二場開打，四個人都打得出去");
+    await wait(() => { if (crash) throw crash; return ALL.every((i) => acted[i] >= a0[i] + 2) || T.phase === "over"; }, "第二場每個人都打得出去", 120000); ok(true, "第二場開打，四個人都打得出去"); grabCheck(T.match);
   }
 } catch (e) { ok(false, (e as Error).message ?? String(e)); if (!(e instanceof Stuck)) console.error(e); await dump("停在這裡"); }
 /* ---- 收尾：對帳 ---- */
@@ -255,7 +279,7 @@ must(!slid.length, `輪到他打的時候牌還在滑，看準了點下去會點
 if (again) log(`沒送成、牌拿回手上再打一次：${again} 手`);
 log(`整桌重擺 ${S.map((s) => s.redo)}；伺服器 ${net ? JSON.stringify({ calls: net.stat.calls, pushes: net.stat.pushes, slow: net.stat.slow, by: net.stat.by }) : "（外面那台）"}`);
 const said = P.map((p) => p.news()), warn = said.flatMap((L, i) => L.filter((l) => l.startsWith("warning")).map((l) => P[i].name + " " + l)), err = said.flatMap((L, i) => L.filter((l) => /^(例外|error|載不到)/.test(l)).map((l) => P[i].name + " " + l));
-const redo = S.reduce((a, s) => a + s.redo, 0);
+const redo = S.reduce((a, s, i) => a + Math.max(0, s.redo - redo0[i]), 0);
 // 沒人出狀況的時候一次都不該重擺：重擺會救回來，但看的人會看到整桌跳一下。張數對不起來的那種 online.js 不會印警告，所以看次數
 if (!FAULTS && !DROP) must(!redo && !warn.length, `沒有人出狀況，畫面卻自己重擺了 ${redo} 次：${warn.slice(0, 3).join(" ｜ ").slice(0, 600)}`); else if (warn.length) log(`重擺的理由：${[...new Set(warn)].slice(0, 5).join(" ｜ ").slice(0, 600)}`);
 ok(!err.length, "主控台零錯誤" + (err.length ? "：" + [...new Set(err)].slice(0, 6).join(" ｜ ").slice(0, 1200) : "")); if (net) must(!net.stat.bad.length, "伺服器出錯：" + net.stat.bad.slice(0, 4).join(" ｜ "));

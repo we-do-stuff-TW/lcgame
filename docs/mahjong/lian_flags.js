@@ -9,7 +9,7 @@ const BACK = .42;
 /* 鏡頭往下看的斜度：往前伸一單位的東西，會在它後面的布上多蓋住幾單位 */
 const tilt = (K, G, H) => { const c = G.worldToLocal(K.S.camera.position.clone()); return clamp((c.y - H * .8) / Math.max(.1, c.z), 0, 3); };
 export const flags = (make, reach) => async F => {
-  const {K, who, people} = F, port = K.port, g = new THREE.Group(), S = footing(K, who, people[who], reach), W = 2 * S.pw * Math.cos(OPEN), M = parts(), sets = []; let now = 0, dead = false, away = false, busy = 0, rang = true; K.put(g, true);
+  const {K, who, people} = F, port = K.port, g = new THREE.Group(), S = footing(K, who, people[who], reach), W = 2 * S.pw * Math.cos(OPEN), M = parts(), sets = []; let now = 0, dead = false, away = false, busy = 0, rang = true; g.name = "lian"; K.put(g, true);
   const land = () => { if(rang) return; rang = true; K.SND.sfx.place(Object.assign({gain:.6}, pan(who))); };
   /* 布會鼓出來：對面那張椅子的椅背就在旗子的位置上，布照原位掛，椅背會從布裡戳出來。往後讓一點，頂端仍對在畫面上同一個高度 */
   let H = S.H; if(port && who || who === 2){ const at = S.legs[0].at, py = pxY(K, at[0], FLOOR + H, at[1]); at[1] -= BACK; H = topAt(K, at[0], at[1], py) - FLOOR; }
