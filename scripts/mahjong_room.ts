@@ -72,6 +72,9 @@ async function room() {
   });
   await step("開始（有空位）", async () => {
     a.news(); b.news(); await hit(b, ".r2 [data-k=go]"); await Promise.all([a, b].map((p) => p.until("MJ.at==='table'", "上桌", 15000))); await sleep(5000); await a.shot(OUT + "11-table-a.png"); await b.shot(OUT + "11-table-b.png"); ok(await a.eval("!document.querySelector('.r2')&&MJ.NET.room.seats.every(s=>s.kind!=='open')"), "兩邊都上桌，空位補電腦");
+    // 直拿右下角擠三樣東西：我的名牌（跟在計台牌右邊）、聊天字幕、聊天鈕。計台牌點開（或聽牌）那一塊往右長，不准蓋住聊天鈕
+    const corner = "(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),n=r('.ta-b'),l=r('.talk .lines'),k=r('.talk button'),t=document.elementFromPoint((k.left+k.right)/2,(k.top+k.bottom)/2);return {gap:l.width?Math.round(l.left-n.right):null,hit:!!t&&!!t.closest('.talk button')}})()"; type C = { gap: number | null; hit: boolean };
+    let c = await b.eval(corner) as C; ok(c.gap !== null && c.gap >= 0 && c.hit, `手機牌桌：聊天字幕沒有壓到自己的名字（隔 ${c.gap}）`); await hit(b, ".ta-c"); await sleep(400); c = await b.eval(corner) as C; ok(c.hit && c.gap === null, "手機牌桌：計台牌展開時聊天鈕還按得到，字幕先收著"); await b.shot(OUT + "11-table-b-open.png"); await hit(b, ".ta-c"); await sleep(300);
     await a.until("MJ.G&&MJ.G.p[0].hand.length>=16", "拿到牌", 40000); ok(true, "牌發下來了");
   });
   await step("打到一半離開、再開一桌", async () => {
