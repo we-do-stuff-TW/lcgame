@@ -72,7 +72,8 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const slim = m => { const g = m.geometry, p = g.attributes.position, t = g.attributes.uv; if(!p || g.slim) return; g.slim = true; for(let i = 4; i < p.count; i++){ const y = t.getY(i), k = lim(0, (y - .02) / .28, 1), a = 1 - k * k * (3 - 2 * k); if(a > .3) p.setX(i, lim(-1, p.getX(i) / (.10 + .06 / a), 1) * (.10 + .06 / a)); } p.needsUpdate = true; };
   const P = {}, man = r => { const m = R.person(1, {side:r !== 2 && !K.port}); if(r !== 2){ soft(m); const w = m.wear; m.wear = t => { w(t); slim(m); return m; }; } m.renderOrder = r === 2 ? 1 : 2; if(P[r]) T.remove(P[r]); T.add(m); P[r] = m; m.visible = false; m.quaternion.copy(R.cam.quaternion); }; for(const r of [1, 2, 3]) man(r);
   const people3 = live(K, (r, on) => { const m = P[r], i = got[r]; if(!on || i < 0){ m.visible = false; K.wake(); return; } tex(CAST[i]).then(t => { if(K.dead || P[r] !== m || got[r] !== i || people3.has(r) || !t) return; m.wear(t); if(o) hits(); }); });
-  const law = () => { const x = A.rule(), l = [[(K.port || innerHeight < 520 ? x.brief.join(" ").replace(/(\D) (?=\d)/g, "$1") : x.brief.join("　")), CREAM]], b = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + x.brief.join("，") : b); return rule.say(...l, [b, GOLD]); };
+  /* 直拿的桌子窄，第三項會排到自己的頭後面：只印圈數與底台，全部的在點開的那張紙上 */
+  const law = () => { const x = A.rule(), l = [[(K.port || innerHeight < 520 ? (K.port ? x.brief.slice(0, 2) : x.brief).join(" ").replace(/(\D) (?=\d)/g, "$1") : x.brief.join("　")), CREAM]], b = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + x.brief.join("，") : b); return rule.say(...l, [b, GOLD]); };
   /* 光跟著焦點走：等人時照房號，到齊了照「開始」 */
   const spot = new THREE.SpotLight(0xffe2b4, 110, 24, .23, .9, 2); spot.position.set(0, 9, 9.5); R.add(spot); R.add(spot.target);
 
@@ -307,7 +308,7 @@ body.r2on .table::after{height:92px!important;background:linear-gradient(rgb(8 5
 .r2.pick>:is(.hit,.r2-who){visibility:hidden}
 .r2 [aria-disabled=true]{cursor:default}
 .r2-who{position:absolute;z-index:2;display:grid;place-items:end center;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.r2-kick{min-height:44px;padding:0 20px;font:700 max(15px,calc(var(--f)*1.02))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#ffe9b8;background:linear-gradient(#9c1d13,#7d130b);border-radius:6px;box-shadow:inset 0 0 0 3px #7d130b,inset 0 0 0 4px rgb(217 169 78/.8),0 5px 14px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
+.r2-kick{min-height:44px;margin-bottom:-16px;padding:0 20px;font:700 max(15px,calc(var(--f)*1.02))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#ffe9b8;background:linear-gradient(#9c1d13,#7d130b);border-radius:6px;box-shadow:inset 0 0 0 3px #7d130b,inset 0 0 0 4px rgb(217 169 78/.8),0 5px 14px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
 .r2-who.on .r2-kick,.r2-kick:focus-visible{opacity:1;pointer-events:auto}
 @media (hover:hover){.r2-who:hover .r2-kick{opacity:1;pointer-events:auto}}
 .r2-kick:active{scale:.96}.r2-kick[aria-disabled=true]{opacity:.4!important}
@@ -345,6 +346,7 @@ body.r2on .ch-sheet .pad .ch-box{border-color:rgb(90 60 26/.5)}body.r2on .ch-she
 /* 規則：同一塊夾板上的一張紙 */
 .r2-veil{position:absolute;inset:0;z-index:8;background:rgb(0 0 0/.35)}
 .r2-rule{position:absolute;z-index:9;left:50%;top:50%;translate:-50% -46%;box-sizing:border-box;width:min(400px,calc(100% - 40px));max-height:calc(100% - 64px);overflow:visible;padding:34px 24px 18px;color:${INK};font-size:16px;background:linear-gradient(170deg,#f2e5c0,#e6d5a5);outline:0;box-shadow:0 0 0 12px #3a2112,0 0 0 13px #1d0f07,0 24px 60px rgb(0 0 0/.6)}
+.r2-rule,.r2-rule:focus-visible{border-radius:3px;outline:0}      /* mahjong.css 的焦點框會順手把圓角改掉 */
 .r2-rule .clip{position:absolute;left:50%;top:-22px;translate:-50% 0;width:104px;height:26px;border-radius:5px;background:linear-gradient(#f0d089,#b98a35 55%,#8a6220);box-shadow:0 3px 8px rgb(0 0 0/.4)}
 .r2-rule h2{margin:0 0 12px;font:700 21px/1.3 var(--serif);letter-spacing:.04em}
 .r2-rule :is(.rw,.pk){display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;border-top:1px solid rgb(90 60 26/.3)}

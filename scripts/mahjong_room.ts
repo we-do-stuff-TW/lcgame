@@ -32,6 +32,7 @@ async function room() {
   });
   await step("聊天", async () => {
     if (await a.eval("innerWidth>760")) { await hit(a, ".r2-ch .ch-box input"); await a.type("我開好桌了"); await a.page.key("Enter"); await a.eval("(()=>{const i=document.querySelector('.r2-ch .ch-box input');i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()"); }
+    else await a.eval("MJ.NET.say('我開好桌了')");
     await b.until("MJ.NET.chat.length", "收到", 6000); await hit(b, await b.eval("innerWidth>760") ? ".r2-ch .ch-in, .r2-ch .ch-fake" : ".r2-ch .ch-fake"); await sleep(400); await b.shot(OUT + "4-pad.png"); ok(await b.eval("document.activeElement.tagName==='INPUT'"), "手機點「說點什麼」：游標在打字框");
     await b.type("來了，再等我一下"); await b.eval("document.querySelector('.ch-sheet .ch-send').click()"); await a.until("MJ.NET.chat.length===2", "收到回話", 6000); await sleep(500); await a.shot(OUT + "4-chat-a.png");
     // 鍵盤出來：Android 是整頁變矮
