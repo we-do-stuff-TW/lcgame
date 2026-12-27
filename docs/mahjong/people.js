@@ -6,7 +6,7 @@
    規矩：先能打，人後到。模型拿不到就是空椅子，那一家的名牌照原本的放；三家都拿不到就整個不管，鏡頭也還回去。
    轉手機、改視窗：直拿和橫的椅子不在同一個地方，每次取景重算（seatAll）時一起重擺，人不會留在舊的位置上。
    ============================================================ */
-import { THREE, U, PPL } from "./show_kit.js";
+import { THREE, U, PPL, sleep } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { watch } from "./actor_table.js";
 
@@ -60,7 +60,10 @@ export function table(K){
     const a = await actor(ch); if(K.dead || me !== no[r]){ if(a) a.dispose(); return; }
     /* 沒拿到：過一陣子再試，還是沒有就空著 */
     if(!a){ drop(r); if(++tries[r] < 4) K.later(21000, () => { if(me === no[r]) come(r); }); else{ want[r] = ""; } return settle(); }
-    drop(r); const g = new THREE.Group(); g.add(a.root); g.visible = false; S.scene.add(g); P[r] = {g, a, ch, at:""}; if(out) out.got(out.who[r], P[r]); else live[r] = a; settle(true);
+    /* 先在背後把他的著色器編好才請他坐下，不然他出現的那一格整桌停住。最多等一秒半 */
+    const g = new THREE.Group(), {comp} = K.TB.fps(); g.add(a.root); g.visible = false; S.r.setRenderTarget(comp ? comp.renderTarget1 : null); const mats = [...S.r.compile(g, S.camera, S.scene)], raw = m => { const p = S.r.properties.get(m).currentProgram; return !p || !p.isReady(); }; S.r.setRenderTarget(null);
+    for(let i = 0; i < 30 && mats.some(raw); i++) await sleep(50); if(K.dead || me !== no[r]) return a.dispose();
+    drop(r); a.along = () => S.dirty > 0; S.scene.add(g); P[r] = {g, a, ch, at:""}; if(out) out.got(out.who[r], P[r]); else live[r] = a; settle(true);
   }
   /* 有人來、有人走：鏡頭和名牌跟著改。三家都沒有人就整個還回去。正在載的不算沒有 */
   function settle(ok){

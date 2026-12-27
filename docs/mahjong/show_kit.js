@@ -37,7 +37,7 @@ export class Gone extends Error {}
 /* game＝window.MJ 那一包；list＝show.js 的 SHOWS；only＝網址上的 ?show= */
 export function createShow({game, list, only}){
   const TB = game.TB, SND = game.SND, S = TB.debug().S, kits = [], use = list.filter(x => only === null || only === undefined || only.split(",").includes(x.name));
-  let page = "", turn = 0, bag = {}, raf = 0, last = 0, ready = Promise.resolve();
+  let page = "", turn = 0, bag = {}, last = 0, ready = Promise.resolve();
   const files = new Map(), mods = {}, file = x => { if(!files.has(x.name)) files.set(x.name, x.load().then(m => mods[x.name] = m).catch(e => { console.warn("這一題載不到 " + x.name, e && e.message || e); files.delete(x.name); return null; })); return files.get(x.name); };
 
   /* ---- 一題壞了只拆那一題 ---- */
@@ -46,14 +46,12 @@ export function createShow({game, list, only}){
   addEventListener("unhandledrejection", e => { if(e.reason instanceof Gone) e.preventDefault(); });
   addEventListener("error", e => { if(e.error instanceof Gone) e.preventDefault(); });
 
-  /* ---- 每一格 ---- 全部模組共用一個迴圈；沒有人要就停，不空轉 */
-  const loop = t => {
-    raf = 0; const dt = Math.min(.1, last ? (t - last) / 1000 : .016); last = t; let some = false;
-    for(const k of kits.slice()) for(const f of [...k.ticks]){ some = true; if(safe(k, f, (t - k.t0) / 1000, t, dt) !== false) S.dirty = Math.max(S.dirty, 2); }
-    if(some) raf = requestAnimationFrame(loop); else last = 0;
-  };
-  const spin = () => { if(!raf){ last = 0; raf = requestAnimationFrame(loop); } };
-  /* 牌桌一格裡先走牌、馬上就畫，K.tick 排在後面。要在「這一格畫出來之前」改東西（牌跟著手走）的掛 K.draw */
+  /* ---- 每一格 ---- 全部模組的 K.tick 都在牌桌那一格裡：牌走完、還沒畫之前。自己另外排一個迴圈的話，輪到的時候這一格已經畫完了，人和光永遠比牌慢一格 */
+  TB.setOnTick(t => {
+    const dt = Math.min(.1, last ? (t - last) / 1000 : .016); last = 0;
+    for(const k of kits.slice()) for(const f of [...k.ticks]){ last = t; if(safe(k, f, (t - k.t0) / 1000, t, dt) !== false) S.dirty = Math.max(S.dirty, 2); }
+  });
+  /* 真的要畫的那一格、畫之前最後一刻。牌桌剛寫好的位置要蓋掉的（牌跟著手走）掛 K.draw */
   TB.setOnDraw(t => { for(const k of kits.slice()) for(const f of [...k.draws]) safe(k, f, t); });
   TB.setShot(h => H.ask("shot", h)); TB.setOnFit(() => H.emit("size")); if(TB.setOnSwap) TB.setOnSwap((a, b) => H.emit("swap", {a, b}));
 
@@ -103,7 +101,7 @@ export function createShow({game, list, only}){
     /* ---- 時間 ---- 全部是牆上的時間（毫秒）；要跟著牌局速度走的用 TB.clock() */
     wake(){ S.dirty = Math.max(S.dirty, 4); }
     /* 每一格叫 f(掛上之後幾秒, 現在幾毫秒, 這一格幾秒)。回 false＝這一格沒有東西動，不用重畫（省電，能回就回） */
-    tick(f){ this.live(); this.ticks.add(f); spin(); return () => this.ticks.delete(f); }
+    tick(f){ this.live(); this.ticks.add(f); return () => this.ticks.delete(f); }
     draw(f){ this.live(); this.draws.add(f); return () => this.draws.delete(f); }
     later(ms, f){ const t = setTimeout(() => safe(this, f), ms); this.on(() => clearTimeout(t)); return t; }
     async wait(ms){ await sleep(ms); this.live(); }
