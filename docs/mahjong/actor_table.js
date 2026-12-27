@@ -2,7 +2,7 @@
    一、看牌桌剛發生什麼事，叫坐在那裡的人做對應的動作，其他人看過去。
    二、動作進行中的那幾張牌改由手帶著走：牌桌照樣把自己那份位置算好、寫好，畫面要畫之前（K.draw）這裡再把那幾張的位置蓋掉。
       牌桌的帳完全沒碰過，所以牌局不會等人、也不會算錯；放手時牌剛好在牌桌要它在的地方，蓋掉的那一層拿開，看不出交接。
-      中途被打斷（下一件事來了）就在 .1 秒內滑回牌桌自己的位置。
+      中途被打斷（下一件事來了）就很快滑回牌桌自己的位置。
    別家的牌只看得到背面、每張都一樣，所以「從哪一格抽」「插到哪一格」可以挑手搆得到的地方演，演完再把編號對回去。
    連線的時候別家的牌是假的編號，翻開來那一刻牌桌會把兩張的編號對調（swap 事件），這裡記著的也要跟著換。
    系統開了減少動態、手機直拿的左右兩家（牌不在他們面前）：只看、只比動作，不拿牌。 */
@@ -16,12 +16,18 @@ export function watch(K, live){
   let paused = false, now = 0, last = 0, rate = 1, clk = K.TB.clock(), at = 0, view = K.D, idle = 3500 + Math.random() * 3000, over = false;
 
   /* ---- 蓋掉的那一層 ---- */
-  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = false; o.ease = EASE.io; return o; };
+  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = false; o.ease = EASE.io; return o; };
   const free = id => { if(ov.delete(id)) S.moved.add(K.tile(id)); };
   /* 走到某個位置；沒給位置就是牌桌自己要它去的地方，到了就交還 */
-  const go = (id, ms, k) => { const o = hold(id); k = k || {}; o.mode = "to"; o.ms = Math.max(1, ms); o.delay = k.delay || 0; o.arc = k.arc || 0; o.ease = EASE[k.ease || "io"]; o.end = k.end || null; if(k.to){ o.tp.copy(k.to.p); o.tq.copy(k.to.q); o.ts = k.to.s || 1; } else o.goal = true; return o; };
+  const go = (id, ms, k) => { const o = hold(id); k = k || {}; o.mode = "to"; o.ms = Math.max(1, ms); o.delay = k.delay || 0; o.arc = k.arc || 0; o.ease = EASE[k.ease || "io"]; o.end = k.end || null; o.aim = false; if(k.to){ o.tp.copy(k.to.p); o.tq.copy(k.to.q); o.ts = k.to.s || 1; } else o.goal = true; return o; };
+  /* 動作做到一半被打斷（剛離手就被碰走、還在半路就要打下一張）：牌可能離要去的地方很遠，照距離給時間，不要一格飛過半張桌子 */
+  const pace = (from, to, ms) => Math.max(ms, Math.min(340, 90 + from.distanceTo(to) * 13));
+  const back = (id, ms) => { const o = ov.get(id), t = K.tile(id); return go(id, o && t.goal ? pace(o.p, t.goal.p, ms) : ms); };
   const step = o => {
-    const t = K.tile(o.id); if(o.mode === "stay") return; const k = Math.min(1, Math.max(0, (now - o.t0 - o.delay) / o.ms)), h = o.ease(k);
+    const t = K.tile(o.id); if(o.mode === "stay") return;
+    /* 還在路上，牌桌又要它去別的地方（剛打出去就被碰走、剛摸進來就打掉）：從現在這裡重新出發。照舊的進度算，一格就跳過去了 */
+    if(o.goal && t.goal){ if(o.aim && o.tp.distanceToSquared(t.goal.p) > .04){ o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.ms = pace(o.p, t.goal.p, o.t0 + o.delay + o.ms - now); o.t0 = now; o.delay = 0; o.arc = 0; o.ease = EASE.io; } o.aim = true; }
+    const k = Math.min(1, Math.max(0, (now - o.t0 - o.delay) / o.ms)), h = o.ease(k);
     if(o.mode === "hand"){ if(o.rt){ const g = Math.min(1, (now - o.rt) / o.rms); o.q.slerpQuaternions(o.q1, o.tq, EASE.io(g)); } grasp(o.rig, o.side, o.q, a); o.p.lerpVectors(o.p0, a, h); if(o.arc) o.p.y += Math.sin(k * Math.PI) * o.arc; o.s = 1; o.on = k >= 1; return; }
     if(o.goal){ const g = t.goal; if(!g){ free(o.id); return; } o.tp.copy(g.p); o.tq.copy(g.q); o.ts = g.s || 1; }
     o.p.lerpVectors(o.p0, o.tp, h); o.q.slerpQuaternions(o.q0, o.tq, Math.min(1, h * 1.25)); o.s = o.s0 + (o.ts - o.s0) * h; if(o.arc) o.p.y += 4 * k * (1 - k) * o.arc;
@@ -36,7 +42,9 @@ export function watch(K, live){
   /* 兩張牌對調編號：手上拿著的、記著的都換過去 */
   K.hear("swap", ({a, b}) => {
     const x = ov.get(a), y = ov.get(b), f = id => id === a ? b : id === b ? a : id; ov.delete(a); ov.delete(b); pool.delete(a); pool.delete(b); if(x){ x.id = b; ov.set(b, x); pool.set(b, x); } if(y){ y.id = a; ov.set(a, y); pool.set(a, y); }
-    for(const r in rigs){ const w = rigs[r].w; w.ids = w.ids.map(f); w.dr = f(w.dr); if(rigs[r].key) rigs[r].key = rigs[r].key.split(",").map(v => f(+v)).join(); if(rigs[r].look) rigs[r].look.id = f(rigs[r].look.id); }
+    for(const r in rigs){ const w = rigs[r].w; w.ids = w.ids.map(f); w.dr = f(w.dr); if(rigs[r].key) rigs[r].key = rigs[r].key.split(",").map(v => f(+v)).join(); if(rigs[r].look) rigs[r].look.id = f(rigs[r].look.id);
+      /* 正在做的那個動作也記著編號（等一下要抓哪張、放哪張），直接改在它手上那一份 */
+      const x = rigs[r].x; if(x){ if(x.id !== undefined) x.id = f(x.id); if(x.ids) x.ids.forEach((v, i) => { x.ids[i] = f(v); }); } if(rigs[r].mix) rigs[r].mix.forEach((v, i) => { rigs[r].mix[i] = f(v); }); }
   });
   /* 手掌蓋著牌拿：牌心在手腕往指尖六成的地方、掌心下面剛好一個牌的厚度（牌怎麼轉，厚度就跟著變）。回傳牌桌座標 */
   const thick = (rig, qr, nr) => { let s = 0; for(const [x, h] of [[0, HX], [1, HY], [2, HZ]]){ b.set(+(x === 0), +(x === 1), +(x === 2)).applyQuaternion(qr); s += Math.abs(b.dot(nr)) * h; } return s * rig.u; };
@@ -65,9 +73,11 @@ export function watch(K, live){
       back(m){ const cam = K.S.camera, top = 1 - 8 / innerHeight; for(let l = m; l > 2; l -= 1.5){ const p = {lean:-l, nod:-5, push:l * .006}; if(A.root.localToWorld(A.crown(p)).project(cam).y < top) return l; } return 2; },
       /* 搆得到就原地；搆不到就沿著肩膀的方向收回來。b＝身體要跟著傾多少 */
       reach(side, W){ const v = V(...W), x = A.body(side, v), m = x.miss; if(m > 0){ c.subVectors(x.sh, v).normalize(); v.addScaledVector(c, m); if(A.wall && v.y < A.wall.top + .1 && A.wall.n.dot(v) > A.wall.d - .5) v.y = A.wall.top + .1; } return {w:arr(v), b:{lean:x.lean, side:x.side, turn:x.turn, push:x.push}, miss:m}; },
-      take(id, side, k){ const o = hold(id); o.mode = "hand"; o.rig = rig; o.side = side; o.ms = k.ms || 60; o.delay = k.delay || 0; o.arc = k.arc || 0; },
+      /* 剛打的那張還在他手上就被別人碰走：牌已經是別人在拿，他手上剩下的動作不准再碰它 */
+      mine:id => { const o = ov.get(id); return !o || !o.own || o.own === rig; },
+      take(id, side, k){ if(!T.mine(id)) return; const o = hold(id); o.mode = "hand"; o.rig = rig; o.side = side; o.ms = k.ms || 60; o.delay = k.delay || 0; o.arc = k.arc || 0; },
       turn(id, qw, ms){ const o = ov.get(id); if(!o || o.mode !== "hand") return; o.q1.copy(o.q); o.tq.copy(qw); o.rt = now; o.rms = ms; },
-      put(id, ms, k){ if(ov.has(id)) go(id, ms, k); }, toss(id, ms, arc, end){ if(ov.has(id)) go(id, ms, {arc, ease:"fly", end}); else end(); },
+      put(id, ms, k){ if(ov.has(id) && T.mine(id)) go(id, ms, k); }, toss(id, ms, arc, end){ const o = ov.get(id), g = K.tile(id).goal; if(!o || !T.mine(id)) return end(); go(id, g && o.p.distanceTo(g.p) > 11 ? pace(o.p, g.p, ms) : ms, {arc, ease:"fly", end}); },
       touch(k, g){ const m = rig.mute[k]; rig.mute[k] = m === 1 ? 3 : 0; if(m) sound(r, k, g); }, play:(k, g) => sound(r, k, g),
       /* 出哪一格：摸什麼打什麼就拿最右邊那張，其他時候從手邊抽 */
       pick(id, drawn, only){
@@ -78,30 +88,30 @@ export function watch(K, live){
       },
       /* 牌排靠右那一頭，手要推的地方 */
       end(){ const h = K.D.hand[r]; loc(K.tile(h[h.length - 1] === undefined ? 0 : h[h.length - 1]).goal.p, c); return [c.x + .12, A.wall.top + Math.max(A.thick.Right + .03, A.drop("Right", 12, .1) + .02), c.z - .30]; },
-      close(ms){ if(!rig.slots) return; rig.slots = null; for(const id of row()) if(ov.has(id) && !ov.get(id).goal) go(id, ms); },
+      close(ms){ if(!rig.slots) return; rig.slots = null; for(const id of row()) if(ov.has(id) && !ov.get(id).goal) back(id, ms); },
       /* 理牌：a 格那張移到 b 格，中間的讓一格。都是看起來而已，最後每一格都還是有一張牌，一起交還就看不出來 */
       shuffle(){
         if(!carry()) return null; const ids = row(), m = ids.length - (K.D.drawn[r] === null ? 0 : 1); if(m < 5 || rig.slots || ids.some(id => ov.has(id) || K.tile(id).busy)) return null;
         const near = []; for(let k = 0; k < m; k++){ const x = loc(K.tile(ids[k]).goal.p, c).x; if(x > -1.5 && x < .55) near.push(k); } if(near.length < 3) return null;
-        const w = Math.min(near.length - 1, 2 + Math.floor(Math.random() * 3)), s = Math.floor(Math.random() * (near.length - w)), fl = Math.random() < .5, i = near[fl ? s : s + w], j = near[fl ? s + w : s], pose = ids.map(id => K.tile(id).goal), X = ids[i]; let dead = false;
-        return {a:arr(loc(pose[i].p, c)), b:arr(loc(pose[j].p, c)), q:pose[i].q, take(){ T.take(X, "Right", {ms:60}); }, shift(ms){ const d = i < j ? 1 : -1; for(let k = i + d, x = 0; k !== j + d; k += d) go(ids[k], ms, {to:pose[k - d], delay:x++ * 25}); }, put(ms){ if(ov.has(X)) go(X, ms, {to:pose[j], ease:"in"}); }, done(){ if(dead) return; dead = true; tidy(100); }};
+        const w = Math.min(near.length - 1, 2 + Math.floor(Math.random() * 3)), s = Math.floor(Math.random() * (near.length - w)), fl = Math.random() < .5, i = near[fl ? s : s + w], j = near[fl ? s + w : s], pose = ids.map(id => K.tile(id).goal); let dead = false; rig.mix = ids;
+        return {a:arr(loc(pose[i].p, c)), b:arr(loc(pose[j].p, c)), q:pose[i].q, take(){ T.take(ids[i], "Right", {ms:60}); }, shift(ms){ const d = i < j ? 1 : -1; for(let k = i + d, x = 0; k !== j + d; k += d) go(ids[k], ms, {to:pose[k - d], delay:x++ * 25}); }, put(ms){ if(ov.has(ids[i])) go(ids[i], ms, {to:pose[j], ease:"in"}); }, done(){ if(dead) return; dead = true; rig.mix = null; tidy(100); }};
       },
       /* 碰：三張先聚到手掌下面的半空、一起拍下去、再推到右手邊的定位。拍在哪裡挑手搆得到的地方 */
       gather(ids){
         const d = right().clone(), to = ids.map(id => K.tile(id).goal), m = ids[1] === undefined ? 0 : 1; let k = 1.5, at_, best = 9; for(let i = 1.5; i < 7.6; i += .5){ const p = arr(loc(c.copy(to[m].p).addScaledVector(d, -i), c)), x = T.reach("Right", T.palm("Right", p, {p:12, w:6})), y = x.miss * 5 + x.b.lean * .012 + i * .05; if(y < best){ best = y; k = i; at_ = p; } }
         const near = to.map((g, i) => ({p:g.p.clone().addScaledVector(d, -k + (i < 3 ? (i - 1) * -.1 : 0)), q:g.q.clone(), s:1})), hit = Math.max(260, T.ms(538 - 170)); let dead = false;
-        return {at:at_, to:arr(loc(to[m].p, c)), hit, lift(ms){ ids.forEach((id, i) => go(id, ms - i * 12, {delay:i * 12, arc:.9, ease:"io", to:{p:near[i].p.clone().add(V(0, 1.15, 0)), q:near[i].q.clone().multiply(q.setFromAxisAngle(b.set(1, 0, 0), -.35)), s:1}})); }, slam(ms){ ids.forEach((id, i) => go(id, ms, {to:near[i], ease:"in"})); }, push(ms){ dead = true; ids.forEach(id => go(id, ms, {ease:"out"})); }, done(){ if(!dead){ dead = true; ids.forEach(id => go(id, 110)); } }};
+        return {at:at_, to:arr(loc(to[m].p, c)), hit, lift(ms){ ids.forEach((id, i) => { go(id, ms - i * 12, {delay:i * 12, arc:.9, ease:"io", to:{p:near[i].p.clone().add(V(0, 1.15, 0)), q:near[i].q.clone().multiply(q.setFromAxisAngle(b.set(1, 0, 0), -.35)), s:1}}).own = rig; }); }, slam(ms){ ids.forEach((id, i) => go(id, ms, {to:near[i], ease:"in"})); }, push(ms){ dead = true; ids.forEach(id => go(id, ms, {ease:"out"})); }, done(){ if(!dead){ dead = true; ids.forEach(id => back(id, 110)); } }};
       }
     };
     /* 抽掉第 j 格之後，剩下的照順序站在剩下的格子上。牌桌過一會兒會把摸進來那張插進去、整排重排（lay），順序變了就照新的順序再站一次 */
     const lineup = (w, j) => { rig.slots = []; for(let k = 0; k < w.n; k++) if(k !== j) rig.slots.push({p:w.pose[k].p, q:w.pose[k].q}); stand(80); };
-    const stand = ms => { const l = row(); if(l.length !== rig.slots.length) return; rig.key = l.join(); l.forEach((id, k) => { const s = rig.slots[k], v = vis(id); if(v.p.distanceToSquared(s.p) < 1e-4 || !ov.has(id)){ const o = hold(id); o.p.copy(s.p); o.q.copy(s.q); o.p0.copy(s.p); o.q0.copy(s.q); } else if(v.mode !== "hand") go(id, ms, {to:s}); }); };
+    const stand = ms => { const l = row(); if(l.length !== rig.slots.length) return; rig.key = l.join(); l.forEach((id, k) => { const s = rig.slots[k], v = vis(id); if(v.p.distanceToSquared(s.p) < 1e-4 || !ov.has(id)){ const o = hold(id); o.p.copy(s.p); o.q.copy(s.q); o.p0.copy(s.p); o.q0.copy(s.q); } else if(v.mode !== "hand") go(id, pace(v.p, s.p, ms), {to:s}); }); };
     /* 收拾：這一排上還被蓋著的牌，照現在看起來的左右順序對回真的那一張，再滑回定位 */
-    const tidy = ms => { rig.slots = null; const l = row().filter(id => ov.has(id) && !ov.get(id).goal); if(!l.length) return; const d = right(), g = l.map(id => { const o = ov.get(id); return {p:o.p.clone(), q:o.q.clone(), x:o.p.dot(d)}; }).sort((x, y) => x.x - y.x); l.sort((x, y) => K.tile(x).goal.p.dot(d) - K.tile(y).goal.p.dot(d)).forEach((id, k) => { const o = hold(id); o.p.copy(g[k].p); o.q.copy(g[k].q); if(o.p.distanceToSquared(K.tile(id).goal.p) < 1e-4) free(id); else go(id, ms); }); };
+    const tidy = ms => { rig.slots = null; const l = row().filter(id => ov.has(id) && !ov.get(id).goal); if(!l.length) return; const d = right(), g = l.map(id => { const o = ov.get(id); return {p:o.p.clone(), q:o.q.clone(), x:o.p.dot(d)}; }).sort((x, y) => x.x - y.x); l.sort((x, y) => K.tile(x).goal.p.dot(d) - K.tile(y).goal.p.dot(d)).forEach((id, k) => { const o = hold(id); o.p.copy(g[k].p); o.q.copy(g[k].q); if(o.p.distanceToSquared(K.tile(id).goal.p) < 1e-4) free(id); else back(id, ms); }); };
     rig.T = T; rig.tidy = tidy; rig.carry = carry; rig.place = place; rig.loc = loc;
     rig.follow = () => { if(rig.slots){ const l = row(); if(l.length === rig.slots.length && l.join() !== rig.key){ rig.key = l.join(); l.forEach((id, k) => { const s = rig.slots[k], o = hold(id); o.p.copy(s.p); o.q.copy(s.q); }); } } };
     /* 還抓在手上的（動作被打斷）送回牌桌 */
-    rig.cut = next => { hush(next);  for(const o of ov.values()) if(o.rig === rig && o.mode === "hand" && o.id !== rig.keep) go(o.id, 110); tidy(110); };
+    rig.cut = next => { hush(next);  for(const o of ov.values()) if(o.rig === rig && o.mode === "hand" && o.id !== rig.keep) back(o.id, 110); tidy(110); };
     /* 牌桌叫聲音的那一刻，這裡還不知道發生什麼事（同一格稍後才看得到），所以先收下；沒有動作要接手就馬上補放 */
     const hush = rig.hush = next => { for(const k in rig.mute) if(rig.mute[k] && !(next && next.includes(k))){ if(rig.mute[k] === 2) sound(r, k); rig.mute[k] = 0; } rig.arm = next; };
     snap(rig); return rig;
@@ -109,7 +119,7 @@ export function watch(K, live){
   const snap = g => { const D = K.D, r = g.r, w = g.w; let i = 0, m = 0; for(const id of D.hand[r]){ w.ids[i] = id; w.pose[i++] = K.tile(id).goal; } if(D.drawn[r] !== null){ w.ids[i] = D.drawn[r]; w.pose[i++] = K.tile(D.drawn[r]).goal; } w.n = i; w.ids.length = i; w.dr = D.drawn[r]; w.rv = D.river[r].length; w.md = D.melds[r].length; w.fl = D.flowers[r].length; for(const l of D.melds[r]) m += l.length; w.mt = m; };
 
   /* ---- 發生什麼事 ---- */
-  const act = (g, name, x, mute) => { g.keep = x.id === undefined ? -1 : x.id; if(!g.carry()) mute = null; g.cut(mute); g.keep = -1; g.A.T = g.carry() ? g.T : null; for(const k of mute || []) if(g.mute[k] !== 2) g.mute[k] = 1; g.think = 0; return g.A.go(name, x); };
+  const act = (g, name, x, mute) => { g.keep = x.id === undefined ? -1 : x.id; if(!g.carry()) mute = null; g.cut(mute); g.keep = -1; g.A.T = g.carry() ? g.T : null; for(const k of mute || []) if(g.mute[k] !== 2) g.mute[k] = 1; g.think = 0; g.x = x; return g.A.go(name, x); };
   /* 其他人看過去：不會同時轉頭，也不是每次都看 */
   const others = (r, id, k, ms) => { if(reduced) return; for(const x of [1, 2, 3]){ const g = rigs[x]; if(!g || x === r || Math.random() > .85) continue; const t = 90 + Math.random() * 260; g.look = {t:now + t, id, k:k * (.8 + Math.random() * .4), ms:ms * (.8 + Math.random() * .5)}; } };
   /* 有人喊吃碰槓：事件比牌桌動手早，這時候 D 還是喊之前的樣子 */
