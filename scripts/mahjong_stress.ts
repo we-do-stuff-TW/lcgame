@@ -307,7 +307,9 @@ class Table {
     }
     if (up.length && now - Math.max(by, well, this.nAt) > (this.hard ? IDLE_LIMIT : IDLE_CLEAN)) this.fail(`B 整桌停住：該走的時刻過了 ${((now - Math.max(by, well, this.nAt)) / 1000).toFixed(1)} 秒`);
     if (by !== Infinity && up.length && by < now) this.w.stall = Math.max(this.w.stall, well < by - 15000 ? now - by : 0);
-    if (up.length && now - Math.max(this.nAt, well) > 400000) this.fail("B 整桌停了 400 秒");
+    /* 輪到的人手機鎖著、另一台開著同一桌但沒有人在：出牌不限時，等他是照規矩走的 */
+    const away = by === Infinity && wait.every((s) => { const L = up.filter((p) => seatP(p) === s); return L.length > 0 && L.every((p) => p.idle); });
+    if (up.length && !away && now - Math.max(this.nAt, well) > 400000) this.fail("B 整桌停了 400 秒");
   }
   finish(up: Player[], fit: (p: Player) => number) {
     const now = TM.now, X = this.X, M = X.m, late = up.filter((p) => !p.final && p.at === "table");
