@@ -274,7 +274,7 @@ class Table {
     for (const p of this.P) if (p.alive) { const d = p.dev; while (d.sent.length && d.sent[0] < now - 10000) d.sent.shift(); this.w.rush = Math.max(this.w.rush, d.sent.length); if (d.sent.length > RUSH) this.fail(`${p.tag} 10 秒打了伺服器 ${d.sent.length} 次`); this.rebuilds(p); }
     this.P = this.P.filter((p) => p.alive); const up = this.P.filter((p) => !p.dev.hidden && p.dev.online && !p.entering && !p.who.left && p.at !== "out"); if (!this.P.length) { this.done = true; return; }
     for (const p of up) {
-      const d = p.dev; if (d.acted >= p.want || d.renewing > now || !p.NET.code) p.want = 0; if (p.want && now - Math.max(p.want, d.wokeAt) > 1500) this.fail(`${p.tag} 按了 ${((now - p.want) / 1000).toFixed(1)} 秒還沒送出去`);
+      const d = p.dev; /* 斷網時按下去、接回來桌子已經過了那一手：不送才對 */ if (d.acted >= p.want || d.renewing > now || !p.NET.code || p.NET.mine && p.NET.mine.n !== p.pressN) p.want = 0; if (p.want && now - Math.max(p.want, d.wokeAt) > 1500) this.fail(`${p.tag} 按了 ${((now - p.want) / 1000).toFixed(1)} 秒還沒送出去`);
       if (now - Math.max(p.okAt, d.hurtTo, d.wokeAt) > AFK + 8000 && R.phase === "play" && now - (R.seen[p.NET.pid] ?? 0) > AFK) this.fail(`${p.tag} 在線上好好的，伺服器卻當他斷線了（${((now - (R.seen[p.NET.pid] ?? 0)) / 1000).toFixed(0)} 秒沒報到）`);
       if (Math.min(this.w.hub.cold(d), now - Math.max(p.okAt, d.wokeAt, d.netAt)) > 45000) this.fail(`${p.tag} 推播斷了 45 秒都沒有重訂`);
     }
@@ -307,7 +307,9 @@ class Table {
     }
     if (up.length && now - Math.max(by, well, this.nAt) > (this.hard ? IDLE_LIMIT : IDLE_CLEAN)) this.fail(`B 整桌停住：該走的時刻過了 ${((now - Math.max(by, well, this.nAt)) / 1000).toFixed(1)} 秒`);
     if (by !== Infinity && up.length && by < now) this.w.stall = Math.max(this.w.stall, well < by - 15000 ? now - by : 0);
-    if (up.length && now - Math.max(this.nAt, well) > 400000) this.fail("B 整桌停了 400 秒");
+    /* 輪到的人手機鎖著、另一台開著同一桌但沒有人在：出牌不限時，等他是照規矩走的 */
+    const away = by === Infinity && wait.every((s) => { const L = up.filter((p) => seatP(p) === s); return L.length > 0 && L.every((p) => p.idle); });
+    if (up.length && !away && now - Math.max(this.nAt, well) > 400000) this.fail("B 整桌停了 400 秒");
   }
   finish(up: Player[], fit: (p: Player) => number) {
     const now = TM.now, X = this.X, M = X.m, late = up.filter((p) => !p.final && p.at === "table");

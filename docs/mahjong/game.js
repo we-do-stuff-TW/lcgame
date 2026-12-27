@@ -55,7 +55,7 @@ const glyph = (ch, bold) => { const [d] = GLYPH[ch]; return `<svg viewBox="-520 
 const faceCache = {};
 function mini(kind){
   /* 每種牌只畫一次大圖，之後都用同一張 */
-  if(!faceCache[kind]){ const c = document.createElement("canvas"); c.width = 150; c.height = 201; const g = c.getContext("2d"); g.scale(1.5, 1.5); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, kind); faceCache[kind] = c.toDataURL(); }
+  if(!faceCache[kind]){ const c = document.createElement("canvas"); c.width = 150; c.height = 201; const g = c.getContext("2d", {willReadFrequently:true} /* 畫完馬上讀回來，見 show_win.js 的 tile */); g.scale(1.5, 1.5); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, kind); faceCache[kind] = c.toDataURL(); }
   const i = el("span", "t"); i.style.backgroundImage = `url(${faceCache[kind]})`; i.style.backgroundSize = "100% 100%"; i.setAttribute("role", "img"); i.setAttribute("aria-label", E.KIND_NAME(kind)); return i;
 }
 const say = t => { $("live").textContent = t; };

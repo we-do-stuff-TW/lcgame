@@ -34,13 +34,13 @@ export default K => {
   const head = tween(0), on = tween(0), cool = tween(0); let up = false, t0 = 0, done = new Set(), hot = 0, held = false;
   const go = loop(K, (dt, t) => {
     const lit = on.v; if(!up && lit <= 0){ if(bars[0].o.visible){ bars.forEach(b => { b.o.visible = false; }); return true; } return "stop"; }
-    fit(); const h = head.v, moving = !head.still; hot += ((moving ? 1 : 0) - hot) * Math.min(1, dt * (moving ? 30 : 7)); const beat = up && head.still && !reduced && !K.slow && (t - t0) * 2.5 < Math.PI * 8, br = beat ? 1 - V.breath * (1 - Math.cos((t - t0) * 2.5)) : 1;
+    fit(); const h = head.v, moving = !head.still; hot += ((moving ? 1 : 0) - hot) * (1 - Math.exp(-dt * (moving ? 42 : 7.5))); const beat = up && head.still && !reduced && !K.slow && (t - t0) * 2.5 < Math.PI * 8, br = beat ? 1 - V.breath * (1 - Math.cos((t - t0) * 2.5)) : 1;
     if(up && head.still && on.still && !beat && hot < .01){ const h1 = held; held = true; if(h1) return false; }else held = false;
     bars.forEach((b, i) => { b.o.visible = i < S.rows; b.u.uHead.value = h * 1.04; b.u.uOn.value = lit * br; b.u.uCool.value = cool.v; b.u.uHot.value = hot * lit; });
     if(moving && up){ const W = S.rackBars[0].l.scale.x; t0 = t;
       for(const id of hand(K)){ const q = K.tile(id); if(done.has(id) || q.busy || q.p.x > (h - .5) * W) continue; done.add(id); if(q.want) continue; q.want = .8; K.later(120, () => { if(q.want === .8){ q.want = 0; K.wake(); } }); } }
     return true;
-  }, K.port ? 40 : 0);
+  });
   const light1 = () => { up = true; held = false; done = new Set(); cool.to(0, 1); go(); if(reduced){ head.to(1, 1); on.to(1, 1); return; } head.to(0, 1); on.to(1, 60); K.later(10, () => { if(up) head.to(1, 720, ease.sine); }); };
   const dark = () => { if(!up) return; up = false; go(); cool.to(1, 260, ease.out); on.to(0, reduced ? 1 : 520, ease.in2); };
   K.hear("ask", m => m.own ? light1() : dark()); K.hear("answer restore deal settle", dark); K.hear("size", () => { held = false; });

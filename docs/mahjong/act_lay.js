@@ -5,7 +5,7 @@ import { drawFace } from "./faces.js";
 export const isPass = it => it.g === "過" || it.g === "返回";
 const faces = {};
 export function mini(k, w){
-  if(!faces[k]){ const c = document.createElement("canvas"); c.width = 200; c.height = 268; const g = c.getContext("2d"); g.scale(2, 2); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, k); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "multiply"; g.fillStyle = "#f4e9d6"; g.fillRect(0, 0, 200, 268); faces[k] = c.toDataURL(); }
+  if(!faces[k]){ const c = document.createElement("canvas"); c.width = 200; c.height = 268; const g = c.getContext("2d", {willReadFrequently:true} /* 畫完馬上讀回來，見 show_win.js 的 tile */); g.scale(2, 2); g.translate(6, 7.5); g.scale(.88, .888); drawFace(g, k); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "multiply"; g.fillStyle = "#f4e9d6"; g.fillRect(0, 0, 200, 268); faces[k] = c.toDataURL(); }
   return `<span class="t" style="--w:${w}px;margin:0;background-image:url(${faces[k]});background-size:100% 100%"></span>`;
 }
 /* game.js 給的清單（K.over("acts")）→ 畫的人要的樣子。g＝哪個字，要自己挑哪一組的沒有字、有 tiles；got＝被吃碰胡的那一張 */

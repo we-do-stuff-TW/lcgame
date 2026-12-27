@@ -106,14 +106,13 @@ const reduced = async () => {
   try {
     await start(p); await ready(p);
     for (const n of ["slam", "finger", "rain"]) { const r = await p.eval<Any>(`(async()=>{const e=${E};e.act(0,'${n}');const m=e.me,A=m.a,t0=A.now(),at=()=>JSON.stringify([m.g.position.toArray(),A.hand('Left').toArray(),A.hand('Right').toArray()].flat().map(x=>+x.toFixed(2))),to=ms=>new Promise(r=>{const f=()=>A.now()-t0>=ms?r():requestAnimationFrame(f);f()});await to(120);const a=at(),up=e.up;await to(1100);return{a,b:at(),up,act:A.acting}})()`); if (OUT) await p.shot(`${OUT}/emote-reduced-${n}.png`); await p.until(`${E}.up===0&&!${E}.props`, "走掉", 9000); ok(r.up === 1 && r.a === r.b, `${n}：一格到位、停著不動、走掉${r.a === r.b ? "" : `（${r.up} ${r.act} ${r.a} → ${r.b}）`}`); await sleep(1000); }
-    await p.eval(`${E}.act(2,'finger')`); await sleep(400); ok(await p.eval(`${E}.props`), "桌邊的人也是擺出來停一下"); await p.until(`!${E}.props`, "收掉", 4000);
-    const rig = "MJ.SHOW.kit('sit').body.rigs", big = `JSON.stringify([1,2,3].map(r=>['Left','Right'].map(s=>+${rig}[r].A.B[s+'Hand'].scale.x.toFixed(2))))`; 
-    // 手指有分開的人（fingers.js）比中指手會脹大：換三位這樣的人來坐，做完要縮回來
+    const rig = "MJ.SHOW.kit('sit').body.rigs", held = `(${E}.props||[1,2,3].some(r=>${rig}[r].A.fingers&&!${rig}[r].A.fingers.rest))`, done = `!${held}&&[1,2,3].every(r=>${rig}[r].A.acting!=='still')`;
+    // 手指有分開的人（fingers.js）用自己的手比、手會脹大：換三位這樣的人來坐，做完要收回來
     const three = await p.eval<string[]>(`(async()=>{const{CAST}=await import('/mahjong/cast.js'),{actor}=await import('/mahjong/actor.js'),L=[];for(const c of CAST){if(L.length>3)break;const a=await actor(c);if(a&&a.fingers)L.push(c);if(a)a.dispose()}return L})()`);
     if (three.length > 3) { await p.eval(`MJ.resume({v:1,M:MJ.M,G:MJ.G,cast:${JSON.stringify(three)}})`); await p.until(`[1,2,3].every(r=>${rig}[r]&&${rig}[r].A.fingers)`, "換這三位來坐", 40000); await sleep(1200); }
-    const plain = await p.eval(big); for (const r of [1, 2, 3]) await p.eval(`${E}.act(${r},'finger')`); await sleep(500); const grown = await p.eval(big); await p.until(`!${E}.props&&[1,2,3].every(r=>${rig}[r].A.acting!=='still')`, "都收掉", 6000); await sleep(200); ok((three.length < 4 || grown !== plain) && await p.eval(big) === plain, `比完中指，手縮回原本的大小${three.length < 4 ? "（這批素材手指都沒分開，量不到）" : ""}`);
-    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(2,'pray')`); await sleep(950); ok(await p.eval(`${E}.props&&${rig}[2].A.acting==='still'`), "一家收掉的時候，另一家手上的東西還在"); await p.until(`!${E}.props`, "收掉", 4000);
-    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(1,'pray')`); await sleep(400); ok(await p.eval(`${E}.props`), "同一家接著做第二個：東西沒有被上一個收走"); await p.until(`!${E}.props`, "收掉", 4000); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
+    for (const r of [1, 2, 3]) await p.eval(`${E}.act(${r},'finger')`); await p.until(`[1,2,3].every(r=>${rig}[r].A.acting==='still')`, "桌邊的人擺出來", 5000); ok(await p.eval(held), "桌邊的人也是擺出來停一下（泡棉手或自己的手指）"); await p.until(`[1,2,3].every(r=>${rig}[r].A.acting!=='still')`, "收掉", 5000); await sleep(300); ok(await p.eval(done), "手指收回來，沒有一直比著");
+    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(2,'pray')`); await sleep(950); ok(await p.eval(`${E}.props&&${rig}[2].A.acting==='still'`), "一家收掉的時候，另一家手上的東西還在"); await p.until(done, "收掉", 4000);
+    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(1,'pray')`); await sleep(400); ok(await p.eval(`${E}.props`), "同一家接著做第二個：東西沒有被上一個收走"); await p.until(done, "收掉", 4000); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   quiet(p.logs); await p.close();
 };

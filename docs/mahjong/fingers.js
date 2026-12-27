@@ -28,8 +28,10 @@ export function fingers(A){
     if(o.z !== o.z1){ o.zt += dt || 0; const x = Math.min(1, o.zt / o.zm), e = 1 - (1 - x) ** 3 * Math.cos(x * 7); o.z = x < 1 ? o.z0 + (o.z1 - o.z0) * e : o.z1; o.h.scale.setScalar(o.z); }
     if(o.k !== o.k1){ o.t += dt || 0; const x = Math.min(1, o.t / o.ms); o.k = x < 1 ? o.k0 + (o.k1 - o.k0) * x * x * (3 - 2 * x) : o.k1; } if(!o.want || o.k <= 0) continue; o.b.forEach((bs, i) => { const w = o.want[i]; if(!w) return; bs.forEach((b, j) => { q.setFromAxisAngle(o.bend, w[j] * D); if(!j) q.premultiply(q2.setFromAxisAngle(o.side, w[3] * D)); b.quaternion.slerp(q, o.k); }); }); } };
   const old = A.after; A.after = dt => { if(old) old(dt); run(dt); };
-  /* 變成 hand 那個樣子、做到 k 成，花 ms 毫秒；不給 hand＝慢慢還給原本的動作 */
-  return {to(s, hand, k, ms){ const o = S[s]; if(hand) o.want = HANDS[hand]; o.k0 = o.k; o.k1 = hand ? k === undefined ? 1 : k : 0; o.t = 0; o.ms = Math.max(1, ms || 140); },
+  /* 變成 hand 那個樣子、做到 k 成，花 ms 毫秒（0＝當場）；不給 hand＝還給原本的動作 */
+  return {to(s, hand, k, ms){ const o = S[s]; if(hand) o.want = HANDS[hand]; o.k0 = o.k; o.k1 = hand ? k === undefined ? 1 : k : 0; o.t = 0; o.ms = ms === undefined ? 140 : ms; if(!o.ms) o.k = o.k1; },
+    /* 兩隻手都還給原本的動作了（測試看這個） */
+    get rest(){ return Object.values(S).every(o => o.k === 0 && o.k1 === 0 && o.z === 1 && o.z1 === 1); },
     /* 整隻手變成原本的幾倍大，花 ms 毫秒 */
-    swell(s, k, ms){ const o = S[s]; o.z0 = o.z; o.z1 = k; o.zt = 0; o.zm = Math.max(1, ms || 200); }};
+    swell(s, k, ms){ const o = S[s]; o.z0 = o.z; o.z1 = k; o.zt = 0; o.zm = ms === undefined ? 200 : ms; if(!o.zm){ o.z = k; o.h.scale.setScalar(k); } }};
 }
