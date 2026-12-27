@@ -8,8 +8,8 @@ import { THREE, V, E, clamp, mix, run, orm } from "./lian_kit.js";
 import { Cloth, grid, teeth, fabric, board, dress, lathe, rod, tassel, cloud } from "./lian_flag_kit.js";
 
 export const MORE = "lamp";
-/* 令旗插在柱頭上面，帳子要先矮一截讓出來：旗桿多長就讓多少，旗尖剛好到原本柱頭那麼高。最外面那支又往外飄，會伸到右上角三顆鈕底下，所以整組還要站到那三顆的下面（lian_stand.js 的 under） */
-export const HEAD = MORE === "ling" ? .25 : 0;
+/* 令旗插在柱頭上面，帳子要先矮一截讓出來。讓太多的話字跟著小，跟別的掛法比就輸在大小：旗桿短一點，讓不到兩成，旗尖差不多就在原本柱頭那麼高 */
+export const HEAD = MORE === "ling" ? .18 : 0;
 /* 連幾次加到哪：掛幾件、幾面黃緞、幾面金牌 */
 export const rank = n => ({hang:clamp(n - 3, 0, 3), gold:clamp(n - 6, 0, 3), medal:clamp(n - 9, 0, 9)});
 
@@ -39,13 +39,13 @@ export function more(X, D){
     draw(); return {go:delay => { st.d = .02; st.k = 0; g.visible = false; draw(); return run(K, 1000, (_, t) => { g.visible = true; [st.d, st.a] = plumb(t); st.o = mix(.06, 1, E.out(clamp(t / .40, 0, 1))); const u = clamp((t - .42) / .20, 0, 1), v = clamp((t - .62) / .30, 0, 1); st.k = u < 1 ? 1.30 * u * u : 1.30 - .30 * E.io(v); draw(); D.lit(); }, {delay, ease:E.lin}); }, put(k){ g.visible = k > .06; g.scale.setScalar(Math.max(.01, k)); L.k = .95 * k; }, sway(a, ph){ st.a = a * .05 * Math.sin(ph + p); draw(); }};
   };
 
-  /* ---- 令旗 ---- 五營的旗色：青、白、黃。從柱子後面抽起來，甩一下站定 */
+  /* ---- 令旗 ---- 五營的旗色：青、白、黃。從柱子後面抽起來，甩一下站定。旗面往他那邊飄：往外飄的話，最外面那支會伸到右上角三顆鈕底下、直拿時躲到隔壁的頭後面 */
   const ling = (p, lv, id) => {
-    const [base, edge] = [["#12604a", "#f0c860"], ["#e8e2d0", "#b3161d"], ["#d89a1a", "#a5121a"]][id], len = H * HEAD, fw = Math.min(W * .62, H * .20), fh = fw * .92, P = board(1, 1, 240, [base, "#7a7a7a", orm(.42, 0)]), w = P.W, N = 12, I = [], pt = []; P.weave(4, (x, y) => (x + y) % 4 ? 0 : 1, .05); P.ink(GOLD, T => { cloud(T, w * .30, w * .40, w * .15, 0, .18); T.lineWidth = w * .035; T.beginPath(); T.moveTo(w * .05, w * .05); T.lineTo(w * .88, w * .5); T.lineTo(w * .05, w * .95); T.closePath(); T.stroke(); });
+    const [base, edge] = [["#12604a", "#f0c860"], ["#e8e2d0", "#b3161d"], ["#d89a1a", "#a5121a"]][id], len = H * .195, fw = Math.min(W * .54, H * .17), fh = fw * .92, P = board(1, 1, 240, [base, "#7a7a7a", orm(.42, 0)]), w = P.W, N = 12, I = [], pt = []; P.weave(4, (x, y) => (x + y) % 4 ? 0 : 1, .05); P.ink(GOLD, T => { cloud(T, w * .30, w * .40, w * .15, 0, .18); T.lineWidth = w * .035; T.beginPath(); T.moveTo(w * .05, w * .05); T.lineTo(w * .88, w * .5); T.lineTo(w * .05, w * .95); T.closePath(); T.stroke(); });
     for(let j = 0; j <= N; j++) for(let i = 0; i <= 6; i++){ const u = j / N, v = .5 + (i / 6 - .5) * (1 - u); pt.push(u, v); } for(let j = 0; j < N; j++) for(let i = 0; i < 6; i++){ const a = j * 7 + i; I.push(a, a + 1, a + 7, a + 1, a + 8, a + 7); }
-    const st = {a:0, up:1, w:0, ph:0}, g = new THREE.Group(), lean = sg * (.16 + .05 * p), foot = V(at(p, W * .1), bar + R * 1.4 + lv * H * .05, -R * 2.4), pole = rod(M.brass, R * .42, 1), tip = lathe([[0, 0], [R * .7, R * .5], [R * .55, R * 1.2], [R * 1.05, R * 2.2], [0, R * 6]], M.brass, 16);
-    const f = (u, v, o) => { const s = Math.sin(lean + st.a), c = Math.cos(lean + st.a), al = len * st.up - R * 1.4 - v * fh, q = u * fw * sg, z = (Math.sin(u * 5.2 - st.ph) * .5 + Math.sin(u * 10 + v * 3 - st.ph * 1.6) * .22) * u * fw * (.16 + st.w * .30); o[0] = foot.x + s * al + c * q; o[1] = foot.y + c * al - s * q - u * u * fh * .10; o[2] = foot.z + R * .6 + z; o[3] = .62 + .38 * clamp(Math.sin(u * 5.2 - st.ph) * .9 + .5, 0, 1); };
-    const hem = fabric({key:X.key, up:X.up, lit:[.16, .85, .5], mat:{color:edge, roughness:.42, metalness:.35}}), body = new Cloth({at:pt, I}, dress(K, P, silk([.06, .75, .5], 0xfff0c0), 2.2, 1), f, {flip:sg < 0}), rim = [0, 1].map(k => new Cloth(teeth(7, t => [t * .96, k ? 1 - t * .48 : t * .48], [.02, k ? 1 : -1], .11, .4), hem, f, {flip:sg < 0})); g.add(body.mesh, rim[0].mesh, rim[1].mesh, pole, tip); G.add(g);
+    const st = {a:0, up:1, w:0, ph:0}, g = new THREE.Group(), lean = sg * (.10 + .03 * p), foot = V(at(p, W * .1), bar + R * 1.4 + lv * H * .05, -R * 2.4), pole = rod(M.brass, R * .42, 1), tip = lathe([[0, 0], [R * .7, R * .5], [R * .55, R * 1.2], [R * 1.05, R * 2.2], [0, R * 6]], M.brass, 16);
+    const f = (u, v, o) => { const s = Math.sin(lean + st.a), c = Math.cos(lean + st.a), al = len * st.up - R * 1.4 - v * fh, q = -u * fw * sg, z = (Math.sin(u * 5.2 - st.ph) * .5 + Math.sin(u * 10 + v * 3 - st.ph * 1.6) * .22) * u * fw * (.16 + st.w * .30); o[0] = foot.x + s * al + c * q; o[1] = foot.y + c * al - s * q - u * u * fh * .10; o[2] = foot.z + R * .6 + z; o[3] = .62 + .38 * clamp(Math.sin(u * 5.2 - st.ph) * .9 + .5, 0, 1); };
+    const hem = fabric({key:X.key, up:X.up, lit:[.16, .85, .5], mat:{color:edge, roughness:.42, metalness:.35}}), body = new Cloth({at:pt, I}, dress(K, P, silk([.06, .75, .5], 0xfff0c0), 2.2, 1), f, {flip:sg > 0}), rim = [0, 1].map(k => new Cloth(teeth(7, t => [t * .96, k ? 1 - t * .48 : t * .48], [.02, k ? 1 : -1], .11, .4), hem, f, {flip:sg > 0})); g.add(body.mesh, rim[0].mesh, rim[1].mesh, pole, tip); G.add(g);
     const draw = () => { body.draw(); rim.forEach(x => x.draw()); const a = lean + st.a, L = len * st.up; pole.rotation.z = tip.rotation.z = -a; pole.scale.y = Math.max(.001, L); pole.position.set(foot.x + Math.sin(a) * L / 2, foot.y + Math.cos(a) * L / 2, foot.z); tip.position.set(foot.x + Math.sin(a) * L, foot.y + Math.cos(a) * L, foot.z); };
     draw(); return {go:delay => { g.visible = false; return run(K, 1000, (_, t) => { g.visible = true; const u = clamp(t / .36, 0, 1), q = clamp((t - .30) / .70, 0, 1); st.up = mix(.12, 1, E.out(u)); st.a = -sg * .20 * Math.cos(q * 10) * Math.pow(1 - q, 2.2) * u; st.w = Math.pow(1 - q, 1.6); st.ph = 9 * E.out(q); draw(); }, {delay, ease:E.lin}); }, put(k){ g.visible = k > .06; st.up = Math.max(.05, k); draw(); }, sway(a, ph){ st.w = a * .35; st.ph = 9 + a * Math.sin(ph * .5) * 1.2; draw(); }};
   };

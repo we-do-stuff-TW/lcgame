@@ -57,7 +57,8 @@ let turn = 0, tier = "", at = "";
 async function go(q, v, s){
   const my = ++turn, MJ = await booted; if(my !== turn) return; clearInterval(auto); const X = MJ.TB.debug().X;
   try{
-    if(!Q[q]) throw new Error("沒有這一題 " + q); if(document.getElementById("dlg").open) document.getElementById("dlg").close();
+    if(!Q[q]) throw new Error("沒有這一題 " + q); const row = document.querySelector('.em-go[aria-expanded="true"]'); if(row) row.click();      /* 上一題開著的那排動作先收 */
+    if(document.getElementById("dlg").open) document.getElementById("dlg").close();
     /* 牌桌覺得慢就自己降畫質，降了不會回來，後面看的案就比前面的醜：換題時升回一開始那級 */
     if(!tier) tier = X.FX.tier; else if(X.FX.tier !== tier && !X.FX.forced) MJ.TB.autoFx();
     if(PICK[q] !== v){ PICK[q] = v; MJ.SHOW.enter(""); } MJ.SHOW.enter("table"); await MJ.SHOW.ready(8000); if(my !== turn) return;

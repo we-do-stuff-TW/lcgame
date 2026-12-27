@@ -4,7 +4,7 @@ import { THREE, reduced } from "./show_kit.js";
 import { loop, tween, hand, warm, light, ease, ADD, GAIN, LIT, GLOW } from "./glow.js";
 const VS = "varying vec2 vP; uniform vec2 uSz; void main(){ vP = position.xy * uSz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
 /* 三檔亮度：core 線芯、side 線旁那圈、spill 照到牌和木頭上的、head 走過去的那個頭比整條多亮多少、breath 呼吸起伏幾成 */
-const LEVELS = {暗:{core:.3, side:.05, spill:.04, head:.3, breath:.05}, 中:{core:.72, side:.26, spill:.55, head:.5, breath:.07}, 亮:{core:1.15, side:.5, spill:1.5, head:.9, breath:.1}}, LEVEL = "中";
+const LEVELS = {暗:{core:.3, side:.05, spill:.04, head:.3, breath:.05}, 中:{core:.62, side:.2, spill:.36, head:.5, breath:.07}, 亮:{core:1.1, side:.55, spill:1.6, head:.9, breath:.1}}, LEVEL = "中";
 const V = LEVELS[LEVEL], num = n => n.toFixed(3);
 /* vP 的單位＝一張手牌的寬。uHead 走到哪（0–1）、uOn 亮度、uCool 冷掉幾成、uHot 頭還在走 */
 const HEAD = `varying vec2 vP; uniform float uL, uHead, uOn, uCool, uHot;

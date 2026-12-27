@@ -29,6 +29,7 @@ body:not(.ph) #stage{right:128px}body:not(.ph){background:#1b110a}
 #ctl button.got::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:6px;vertical-align:2px}
 #cT{height:52px!important;line-height:1.25;font-weight:700!important;white-space:normal!important}
 #cT small,#cS small{display:block;font:600 13px var(--num);color:var(--mut)}
+#cT i,#cT .w{display:none}#cT b{font-weight:inherit}
 #vs{display:grid;gap:4px}
 /* 狀態另外一塊；五顆以上收成兩欄，不然整排長到蓋住示範 */
 #vs .ss{display:grid;gap:4px;grid-column:1/-1}#vs [data-v]+.ss{margin-top:8px}#vs .two{grid-template-columns:1fr 1fr;grid-template-rows:repeat(var(--r),auto);grid-auto-flow:column}#vs .two button{padding:0 2px}
@@ -65,7 +66,7 @@ body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
 .nav{display:none}
 @media (max-width:520px){
  body:not(.ph) #stage{right:0!important;bottom:calc(60px + var(--sb))}html,body{background:#1b110a}
- #ctl{display:flex;width:auto;left:8px;right:8px;justify-content:flex-end;pointer-events:none;bottom:calc(8px + var(--sb))}#ctl button{pointer-events:auto}#cS:not(.hid){display:block;margin-right:auto;min-width:0!important;background:#ddd4c1!important;box-shadow:none!important}#ctl .row,#cI,#vs .ss{display:none}#ctl #cK{order:1}#ctl #cT{order:2;height:44px!important;line-height:1.15;font-size:14px}#ctl #cT small{font-size:12px}#vs{display:flex}#vs:empty{display:none}
+ #ctl{display:flex;width:auto;left:8px;right:8px;justify-content:flex-end;pointer-events:none;bottom:calc(8px + var(--sb))}#ctl button{pointer-events:auto}#cS:not(.hid){display:block;margin-right:auto;min-width:0!important;background:#ddd4c1!important;box-shadow:none!important}#ctl .row,#cI,#vs .ss{display:none}#ctl #cK{order:1}#ctl #cT{order:2;height:44px!important;line-height:1.15;font-size:14px}#ctl #cT small{font-size:12px;font-family:var(--sans);font-weight:500}#cT i{display:inline;font-style:normal}#cT b{display:none}#cT .w{display:inline}#vs{display:flex}#vs:empty{display:none}
  #ctl button{height:44px;min-width:44px}#ctl button.got::after{display:block;margin:-2px auto 0;width:5px;height:5px}
  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.nav button{height:44px;padding:0 16px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);font-weight:500}.nav button[aria-pressed=true]{background:var(--red);color:#fff;box-shadow:none}
 }
@@ -125,7 +126,7 @@ const show = (el, y) => { el.classList.toggle("hid", !y); el.inert = !y; };
 /* want＝指定哪一案、哪一種情況（網址帶的）。在送出去之前就換好，只送一次 */
 function go(n, keep, want){ i = (n + TOPICS.length) % TOPICS.length; const o = T().o || []; if(!keep){ const a = ans[A(T())]; v = a && o.some(x => x.v === a.v) ? a.v : (o.find(x => x.v !== "0") || {v:"a"}).v; st = T().s ? T().s[0][0] : ""; } if(want && o.some(x => x.v === want[0])){ v = want[0]; if(T().s && T().s.some(x => x[0] === want[1])) st = want[1]; } show($("#sheet"), false); paint(); send(); try{ history.replaceState(null, "", "#" + T().k); }catch(e){ /* 不給改網址 */ } }
 function paint(){
-  const t = T(), a = ans[A(t)] || {}; $("#cT").innerHTML = `<small>${i + 1}／${TOPICS.length}</small>${esc(t.n)}`;
+  const t = T(), a = ans[A(t)] || {}; $("#cT").innerHTML = `<small>${i + 1}／${TOPICS.length}<i> ${esc(t.n)}</i></small><b>${esc(t.n)}</b><b class="w">寫意見</b>`;
   $("#vs").innerHTML = (t.o.length > 1 ? t.o.map(o => `<button type="button" data-v="${o.v}" aria-pressed="${o.v === v}" class="${a.v === o.v ? "got" : ""}">${L(t, o.v)}</button>`).join("") : "") + (t.s ? `<div class="ss${t.s.length > 4 ? " two" : ""}" style="--r:${Math.ceil(t.s.length / 2)}">${t.s.map(([k, n, short]) => `<button type="button" data-s="${k}" aria-pressed="${k === st}">${esc(t.s.length > 4 && short || n)}</button>`).join("")}</div>` : ""); $("#ctl").classList.toggle("odd", t.o.length > 1 && t.o.length % 2 > 0);
   const one = (t.s || []).find(x => x[0] === st); $("#cS").classList.toggle("hid", !one || t.s.length < 2); $("#cS").innerHTML = one ? `<small>${t.s.indexOf(one) + 1}／${t.s.length}</small>${esc(one[1])}` : "";
   const k = $("#cK"), on = a.v === v; k.textContent = (on ? "已選" : "選") + (t.o && t.o.length > 1 ? L(t, v) : "這個"); k.setAttribute("aria-pressed", on);
