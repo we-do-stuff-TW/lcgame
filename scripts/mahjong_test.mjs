@@ -10,9 +10,11 @@ import { robbed } from "./_mjhands.mjs";
 const N = +(process.argv[2] || 150), PARTS = 8;
 
 function play(seed){
-  const M = E.newMatch({seed, rounds:1}), st = {hands:0, draw:0, self:0, tai:[], calls:0, turns:0, maxRiver:0, names:{}};
+  /* 每一場都先抓位：莊家從抓到的那一位起，不是固定 0 號（跟 game.js 的 begin、伺服器的 start 同一種接法） */
+  const luck = E.rng(seed * 31 + 7), grab = grabSeats(n => Math.floor(luck() * n)), M = E.newMatch({seed, rounds:1, dealer:grab.dealer}), dealt = [], total = [0, 0, 0, 0], st = {first:grab.dealer, hands:0, draw:0, self:0, tai:[], calls:0, turns:0, maxRiver:0, names:{}};
   for(;;){
     let {G, ev} = E.startHand(M);
+    if(G.dealer !== M.dealer || G.turn !== G.dealer || E.waiting(G)[0] !== G.dealer) throw new Error(`種子 ${seed}：這一局不是莊家先打`); if(dealt[dealt.length - 1] !== G.dealer) dealt.push(G.dealer);
     let guard = 0;
     while(G.phase !== "over"){
       if(++guard > 900) throw new Error(`種子 ${seed} 第 ${M.hand} 局：九百步還沒完`);
@@ -26,13 +28,14 @@ function play(seed){
       G.p.forEach((P, i) => { const n = P.hand.length + 3 * P.melds.length, mine = G.phase === "discard" && G.turn === i;
         if(G.phase !== "over" && n !== (mine ? 17 : 16) && !(G.claims && G.claims.rob && i === G.claims.from)) throw new Error(`種子 ${seed}：座位 ${i} 有 ${n} 張（${G.phase}）`); });
     }
-    const r = G.result; st.hands++; st.turns += G.turns; st.calls += G.calls;
+    const r = G.result; r.delta.forEach((x, i) => { total[i] += x; }); st.hands++; st.turns += G.turns; st.calls += G.calls;
     if(r.delta.reduce((a, b) => a + b, 0) !== 0) throw new Error(`種子 ${seed}：輸贏加起來不是零 ${r.delta}`);
     if(!r.draw) for(const w of r.wins){ const n = E.tally(w); for(const p of w.pay){ const e = n.extra.find(x => x.seat === p.seat).list.reduce((a, x) => a + x[1], 0); if(n.tai + e !== p.tai || p.pts !== M.base + M.unit * p.tai) throw new Error(`種子 ${seed}：畫面的台 ${n.tai}+${e} 對不上實付 ${p.tai}`); }
       if(!w.flowers){ const P = G.p[w.seat], need = P.hand.map(E.kindOf).concat(w.self ? [] : [w.tile]).sort((a, b) => a - b).join(); if((w.shape || []).flat().sort((a, b) => a - b).join() !== need) throw new Error(`種子 ${seed}：結算擺的牌跟手上的不一樣`); } }
     if(r.draw) st.draw++; else for(const w of r.wins){ if(w.self) st.self++; st.tai.push(w.tai); for(const [n] of w.list) st.names[n] = (st.names[n] || 0) + 1; }
     if(!E.nextHand(M, G)) break;
   }
+  if(dealt.join() !== [0, 1, 2, 3].map(i => (grab.dealer + i) % 4).join()) throw new Error(`種子 ${seed}：抓到 ${grab.dealer} 起莊，莊卻是 ${dealt} 這樣輪`); if(M.scores.join() !== total.join() || total.reduce((a, b) => a + b, 0)) throw new Error(`種子 ${seed}：總分 ${M.scores} 對不上每局加起來 ${total}`);
   return st;
 }
 if(!isMainThread){
@@ -109,7 +112,7 @@ if(!isMainThread){
     const w = new Worker(new URL(import.meta.url), {workerData:{from:1 + i * N, to:1 + (i + 1) * N}, argv:[N]}); w.on("message", res); w.on("error", rej); })));
   const all = rs.flatMap(r => r.out), sum = f => all.reduce((a, x) => a + f(x), 0), H = sum(x => x.hands), tai = all.flatMap(x => x.tai).sort((a, b) => a - b), nm = {};
   for(const x of all) for(const k in x.names) nm[k] = (nm[k] || 0) + x.names[k];
-  ok(`${H} 局都打得完、牌沒多沒少、輸贏加起來是零`, true);
+  ok(`${H} 局都打得完、牌沒多沒少、輸贏加起來是零`, true); { const by = [0, 1, 2, 3].map(d => all.filter(x => x.first === d).length); ok(`${all.length} 場都先抓位：從抓到的那位起莊、照順序輪一圈、每家的總分對得上（四個位子各起莊 ${by} 場）`, by.every(n => n > all.length / 8), by.join()); }
   console.log(`    流局 ${(sum(x => x.draw) / H * 100).toFixed(1)}%　自摸佔 ${(sum(x => x.self) / tai.length * 100).toFixed(1)}%　平均 ${(sum(x => x.turns) / H).toFixed(1)} 張打完一局　台數中位 ${tai[tai.length >> 1]}、最大 ${tai[tai.length - 1]}　一家最多打出 ${Math.max(...all.map(x => x.maxRiver))} 張　最慢一份 ${(Math.max(...rs.map(r => r.ms)) / 1000).toFixed(1)}s`);
   console.log("    出現過的台：" + Object.entries(nm).sort((a, b) => b[1] - a[1]).map(x => x[0] + " " + x[1]).join("、"));
   console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); process.exit(bad ? 1 : 0);

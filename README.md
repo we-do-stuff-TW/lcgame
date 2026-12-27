@@ -90,6 +90,7 @@ deno run -A          scripts/mahjong_server_test.ts     # 真的伺服器程式�
 deno run -A          scripts/mahjong_play.ts match      # 真瀏覽器：一個人打（另有 resume／panels／reduced）
 deno run -A          scripts/mahjong_stress.ts          # 壓力測試：很多張四人桌、各種斷線與掉封包，輪到你一定出得了牌
 deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從開桌打到打完，中間重新整理、斷網、離開
+deno run -A          scripts/mahjong_grab.ts            # 開局的抓位：按一張、跳過、完全不按、素材拿不到、演到一半壞掉或離開（MJ_PEOPLE=<素材的資料夾>）
 ```
 
 前兩支**不改也不需要任何產品程式配合**：它們照區段標記把「純計算」那一段從
