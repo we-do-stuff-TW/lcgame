@@ -13,7 +13,7 @@ export default K => {
   const fit = () => { if(!K.dead && K.bag.refit) K.bag.refit(); };      /* 直拿時我自己連莊：計台牌那一排要讓出旗子的寬 */
   const drop = () => { if(!T) return; const old = T; T = null; who = -1; seen = ""; old.kill(); old.free(); K.wake(); fit(); };
   async function sync(calm){
-    clearTimeout(timer); const g = goal(), turn = ++me; if(!g) return drop(); if(T && who !== g.who) drop();
+    clearTimeout(timer); const g = goal(), turn = ++me; if(!g) return drop(); if(T && (who !== g.who || g.n < n)) drop();      /* 同一個人但變少了：斷線的時候莊輪過一圈又回到他。整套重掛，不然字寫連一、旗子和燈籠還是上次的 */
     if(!K.D) return; if(!still()){ timer = K.later(200, () => sync(calm)); return; }
     if(!make) make = (await FILE[WAY]()).default; K.live(); if(turn !== me) return;
     const moved = T && seen !== place(), old = T; if(T && !moved && n === g.n) return;

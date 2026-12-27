@@ -72,9 +72,10 @@ const make = X => {
   const fall = async (b, delay, over) => { b.st.drop = .04; b.draw(); await run(K, 430, k => { b.st.drop = mix(.04, 1, k); b.st.kick = k; b.st.wp = mix(.1, .75, k); b.draw(); }, {delay, ease:t => 1 - Math.pow(1 - t, 2.4)}); X.land(); if(over) over(); const z0 = b.st.z; await run(K, 520, (k, t) => { b.st.z = z0 * (1 - t); b.st.kick = 1 - E.out(t); b.st.wp = mix(.75, 1.25, t); b.draw(); }); b.st.kick = 0; b.draw(); };
   /* 掛的東西排在第幾支柱子：第幾件就在第幾面的外側；那裡只立得下一兩幅的時候，多的掛到裡側那支、再多的往下排第二盞 */
   const pegs = X.all > 2 ? X.ids.map((id, i) => [id, i + 1, 0]) : [0, 1, 2].map(k => { const o = [...X.ids.map((_, i) => i + 1), 0]; return [k, o[k % o.length], Math.floor(k / o.length)]; });
+  let last = 0;
   return {
     async to(n, c){
-      const jobs = [], c0 = have, lv = rank(n), top = n > 2 ? under + .02 : .06; if(c > have){ have = c; if(!still()) await run(K, 260, k => frame(mix(c0, c, k))); frame(c); }
+      const jobs = [], c0 = have, lv = rank(n), top = n > 2 ? under + .02 : .06; last = n; if(c > have){ have = c; if(!still()) await run(K, 260, k => frame(mix(c0, c, k))); frame(c); if(last !== n) return; /* 等柱子的時候又變了：讓後來那一次去掛，不然舊的字會蓋在新的上面 */ }
       /* 題字的那一面每次都換；其他的沒有就掛上、該換黃緞才換 */
       for(let i = 0; i < c; i++){ const old = slot[i], gold = X.ids[i] < lv.gold; if(old && X.ids[i] && old.gold === gold) continue; const b = slot[i] = make1(i, n, top, old ? bw * .07 : 0, gold); b.st.drop = .04; b.draw(); jobs.push(fall(b, jobs.length * 70 + (X.ids[i] && !old ? 90 : 0), old ? () => old.off() : null)); await breathe(); }
       for(const [k, p, y] of pegs) if(k < lv.hang && !things[k]){ things[k] = D.hang(p, y, k); jobs.push(things[k].go(240)); }
