@@ -16,7 +16,7 @@ export function watch(K, live){
   let paused = false, now = 0, last = 0, rate = 1, clk = K.TB.clock(), at = 0, view = K.D, idle = 3500 + Math.random() * 3000, over = false, beatAt = 0, still = 0;      /* still＝牌局停著的時候已經動過幾次：在等人想牌，大家越來越不動 */
 
   /* ---- 蓋掉的那一層 ---- */
-  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = false; o.ease = EASE.io; return o; };
+  const hold = id => { let o = ov.get(id); if(!o){ o = pool.get(id); if(!o) pool.set(id, o = {id, p:V(), q:Q(), s:1, p0:V(), q0:Q(), s0:1, tp:V(), tq:Q(), q1:Q(), ts:1}); const t = K.tile(id); o.p.copy(t.p); o.q.copy(t.q); o.s = t.s; o.own = null; ov.set(id, o); } o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.t0 = now; o.mode = "stay"; o.rig = null; o.goal = false; o.end = null; o.arc = 0; o.delay = 0; o.ms = 1; o.rt = 0; o.on = o.met = false; o.ease = EASE.io; return o; };
   const free = id => { if(ov.delete(id)) S.moved.add(K.tile(id)); };
   /* 走到某個位置；沒給位置就是牌桌自己要它去的地方，到了就交還 */
   const go = (id, ms, k) => { const o = hold(id); k = k || {}; o.mode = "to"; o.ms = Math.max(1, ms); o.delay = k.delay || 0; o.arc = k.arc || 0; o.ease = EASE[k.ease || "io"]; o.end = k.end || null; o.aim = false; if(k.to){ o.tp.copy(k.to.p); o.tq.copy(k.to.q); o.ts = k.to.s || 1; } else o.goal = true; return o; };
@@ -28,7 +28,10 @@ export function watch(K, live){
     /* 還在路上，牌桌又要它去別的地方（剛打出去就被碰走、剛摸進來就打掉）：從現在這裡重新出發。照舊的進度算，一格就跳過去了 */
     if(o.goal && t.goal){ if(o.aim && o.tp.distanceToSquared(t.goal.p) > .04){ o.p0.copy(o.p); o.q0.copy(o.q); o.s0 = o.s; o.ms = pace(o.p, t.goal.p, o.t0 + o.delay + o.ms - now); o.t0 = now; o.delay = 0; o.arc = 0; o.ease = EASE.io; } o.aim = true; }
     const k = Math.min(1, Math.max(0, (now - o.t0 - o.delay) / o.ms)), h = o.ease(k);
-    if(o.mode === "hand"){ if(o.rt){ const g = Math.min(1, (now - o.rt) / o.rms); o.q.slerpQuaternions(o.q1, o.tq, EASE.io(g)); } grasp(o.rig, o.side, o.q, a); o.p.lerpVectors(o.p0, a, h); if(o.arc) o.p.y += Math.sin(k * Math.PI) * o.arc; o.s = 1; o.on = k >= 1; return; }
+    if(o.mode === "hand"){ if(o.rt){ const g = Math.min(1, (now - o.rt) / o.rms); o.q.slerpQuaternions(o.q1, o.tq, EASE.io(g)); } grasp(o.rig, o.side, o.q, a);
+      /* 手還沒到、牌還離得遠（連線打得快的時候）：照距離給時間，不要一格吸進手裡 */
+      if(k > 0 && !o.met){ o.met = true; const d = o.p0.distanceTo(a); if(d > 2.5 && 40 + d * 13 > o.ms){ o.ms = 40 + d * 13; o.p.copy(o.p0); return; } }
+      o.p.lerpVectors(o.p0, a, h); if(o.arc) o.p.y += Math.sin(k * Math.PI) * o.arc; o.s = 1; o.on = k >= 1; return; }
     if(o.goal){ const g = t.goal; if(!g){ free(o.id); return; } o.tp.copy(g.p); o.tq.copy(g.q); o.ts = g.s || 1; }
     o.p.lerpVectors(o.p0, o.tp, h); o.q.slerpQuaternions(o.q0, o.tq, Math.min(1, h * 1.25)); o.s = o.s0 + (o.ts - o.s0) * h; if(o.arc) o.p.y += 4 * k * (1 - k) * o.arc;
     if(k >= 1){ if(o.end){ const x = o.end; o.end = null; x(); } if(o.goal && (!t.busy || t.p.distanceToSquared(o.tp) < 1e-4)) free(o.id); }
