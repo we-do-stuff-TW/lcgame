@@ -162,7 +162,9 @@ const SIG: Record<string, [string, string][]> = {
   mj_say: [["p_code", "text"], ["p_pid", "text"], ["p_name", "text"], ["p_body", "text"], ["p_match", "int"]],
   mj_since: [["p_code", "text"], ["p_after", "bigint"], ["p_limit", "int"]],
 };
-const VOID = new Set(["game_seen", "touch_seen", "mj_seen"]);
+// 排七（0011）的函式形狀跟麻將一樣，只差開頭
+for (const k of ["load", "commit", "seen", "say", "since"]) SIG["sv_" + k] = SIG["mj_" + k];
+const VOID = new Set(["game_seen", "touch_seen", "mj_seen", "sv_seen"]);
 
 async function rpc(fn: string, args: Row) {
   const sig = SIG[fn];

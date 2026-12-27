@@ -1,0 +1,144 @@
+/* 排七 — 大廳、房間、聊天。長相是麻將那一份（../mahjong/room11.css、lobby.css、chat.css），這裡只寫排七不一樣的地方。
+   排在最後面載入，每一條前面都掛 .lobby 或 .room，理由見 lobby.css 檔頭 */
+
+/* 共用那三份要的顏色。值跟 ../mahjong/mahjong.css 的 :root 一字不差（sevens_sync.py --check 會比） */
+:root{
+  --felt:oklch(.285 .0098 250);--felt-deep:oklch(.197 .0078 250);--glow:oklch(.400 .0137 250);--foil-2:#c4a15a;--hair:oklch(.90 .02 92 / .16);
+  --glass:oklch(.98 .012 92 / .085);--glass-edge:oklch(1 0 0 / .20);--glass-lip:oklch(1 0 0 / .34);
+  --card:#fffdf6;--card-2:#f8f1df;--card-ink:#1a1714;--sh-1:0 1px 2px rgb(0 0 0/.34),0 6px 16px rgb(0 0 0/.30);--sh-glass:0 1px 1px rgb(0 0 0/.20),0 10px 30px rgb(0 0 0/.34);
+}
+body:is(.in-lobby,.in-room)>:is(.foot,.say){visibility:hidden}
+
+/* 房號四格：排七用的是撲克牌，換回 11 原本那一種（lobby.css 改成了麻將牌的比例與綠底） */
+.lobby .lb-cell{width:76px;height:106px;border-radius:9px}
+.lobby .lb-cell::before{display:block}
+.lobby .lb-cell.filled{background:linear-gradient(#fbf5e6,#f1e7cf);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgb(0 0 0/.3),0 12px 24px rgb(0 0 0/.34)}
+
+/* 桌子是圓的，跟 11 一樣；位子由 lobby.js 的 ring() 量出來 */
+.room .rm-dia.round{width:min(680px,100% - 150px);height:434px}
+.room .round .rm-ring,.room .round .rm-ring::after{border-radius:50%}
+.room .round .rm-code{font-size:84px}
+.room .round .rm-p .t b{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.room .rm-note{font-size:12px;color:var(--ink-2)}
+@media (min-width:761px){
+  /* 桌子讓位給名字：兩側各留得下頭像加八個字，剩下的才是桌子 */
+  .room .rm-dia.round{--d:clamp(210px,100cqw - 330px,680px);height:min(434px,100cqh - 150px,var(--d));width:var(--d)}
+  /* 左右兩側的名牌從頭像那一端對齊、名字往外長：照中線對齊的話，名字一長頭像就被擠進圓圈裡 */
+  .room .round :is(.rm-p,.rm-slot).r{translate:calc(var(--x) - 40px) calc(-50% + var(--y))}
+  .room .round :is(.rm-p,.rm-slot).l{translate:calc(var(--x) - 100% + 40px) calc(-50% + var(--y))}
+  .room .round .rm-p:is(.l,.r) .t b{max-width:min(150px,calc((100cqw - var(--d))/2 - 44px))}
+  .room .round .rm-code{font-size:min(84px,calc(var(--d)*.27))}
+  /* 平板直拿：右欄拿走一半，桌子這邊窄而高。名牌改成跟手機一樣，頭像在上、名字在下 */
+  @container (max-width:460px) and (min-height:400px){
+    .room .rm-dia.round{--d:min(226px,100cqw - 112px);height:var(--d)}
+    .room .round .rm-code{font-size:calc(var(--d)*.204)}
+    .room .round :is(.rm-p,.rm-slot):is(.l,.r,*){flex-direction:column;gap:6px;text-align:center;translate:calc(-50% + var(--x)) calc(-50% + var(--y))}
+    .room .round :is(.rm-p,.rm-slot) .t{text-align:center;align-items:center}
+    .room .round .rm-p.l .t>span{align-self:center}
+    .room .round .rm-p:is(.l,.r) .t b{max-width:min(92px,calc(100cqw - var(--d) - 36px))}
+    .room .round .rm-kick,.room .round .l .rm-kick{position:relative;left:auto;right:auto;top:auto;translate:none;margin:0 0 0 6px;padding:3px 0}
+    .room .round :is(.rm-slot,.rm-slot.l) .ai{left:50%;right:auto;translate:-50% 0}
+  }
+}
+@media (max-width:760px){
+  .lobby .lb-cell{width:64px;height:90px}
+  /* 393 寬剛好 226；再窄就縮桌子，兩邊的名字才不會壓在圓圈上 */
+  .room .rm-dia.round{--d:min(226px,calc(100vw - 167px));width:var(--d);height:var(--d)}
+  .room .round .rm-code{font-size:min(46px,calc(var(--d)*.204))}
+  .room .round .rm-p .t b{max-width:84px}
+  .room .rm-plan{padding-bottom:94px}
+  /* 算法比麻將多兩列：收緊一點，「等房主按開始」才不會壓到聊天列底下 */
+  .room .rm-r{padding:2px 0}
+}
+
+/* 用手指的房主：滑不出「放一個 AI」，直接寫出來。排七要三個人才開得了，這顆藏著的話會卡在這一頁 */
+@media (hover:none),(pointer:coarse){
+  .room button.rm-slot .hold{opacity:0}.room button.rm-slot .ai{opacity:1;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--hair);text-underline-offset:4px}
+  .room .rm-copy::before{inset:-10px 0 -12px}
+  .lobby .lb-ft :is(a,button)::before{inset:-8px -7px}
+}
+/* 熱區：看得到的字不變大，點得到的範圍撐開 */
+.room button.rm-slot::before{content:"";position:absolute;inset:-6px}
+.room .rm-ch{padding-inline:11px}.room .rm-ch::after{left:11px;right:11px}
+@media (hover:hover) and (pointer:fine){
+  .lobby .lb-ft :is(a,button),.room :is(.rm-ghost,.rm-id,.rm-lnk,.rm-ch,.rm-done){position:relative}
+  .lobby .lb-ft :is(a,button)::before{content:"";position:absolute;inset:-6px}
+  .room :is(.rm-ghost,.rm-id,.rm-lnk,.rm-ch,.rm-done)::before{content:"";position:absolute;inset:-6px -4px}
+}
+/* 紅字壓在石板灰最亮的那一塊上，原本的紅只有 4.2；沒照片的人那個字也提亮 */
+.lobby .lb-err,.room .rm-lost{color:oklch(.845 .095 32)}
+:is(.lobby,.room) .disc{color:var(--ink)}
+
+/* 已經按過「下一局」、在等別人：不再是一顆鈕的樣子 */
+.foot .big:disabled{background:var(--smoke);color:var(--ink-2);box-shadow:none;cursor:default}
+
+/* 牌桌上：斷線的人名字變淡（電腦替他打） */
+.seat b{overflow:hidden;text-overflow:ellipsis}.seat.two b{line-height:1.2}
+.seat.away b{opacity:.68}
+.now .off{color:var(--bad)}
+/* 名字太長就截名字，「贏」跟分數一定在同一行 */
+.win{max-width:calc(100vw - 28px)}.win b{display:flex;min-width:0;white-space:nowrap}.win b span{min-width:0;overflow:hidden;text-overflow:ellipsis;padding-bottom:.12em;margin-bottom:-.12em}.win i{flex:none;white-space:nowrap}
+.win.long b{font-size:27px}.win.long i{font-size:27px}
+.big,.lnk,.btn{white-space:nowrap}
+.rank span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 計分表的名字放得下兩行，同一桌的人才分得出來 */
+.log thead th{vertical-align:bottom;padding-left:6px}.log thead th:first-child{padding-left:0}
+.log th span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.log.many :is(td,th):first-child{width:12%}.log.many th{font-size:12.5px}
+.log.wide{table-layout:auto}.log.wide .who{text-align:left;white-space:normal;font-family:inherit;padding-right:10px}
+
+/* 聊天：麻將放左上角，那裡在排七是別人的牌。位置由 game.js 的 plates() 量（--tkb、--tkw） */
+.talk{top:auto;left:auto;right:calc(18px + var(--sar));bottom:var(--tkb,40vh);width:var(--tkw,44px)}
+.talk .lines{text-shadow:0 1px 2px rgb(0 0 0/.8),0 0 12px rgb(0 0 0/.6)}
+.settled .talk{bottom:calc(38px + var(--sab));width:min(300px,50vw - 190px)}
+.ch-sheet.side .pad{top:auto;left:auto;right:calc(14px + var(--sar));bottom:var(--tkb,40vh);height:min(392px,calc(100dvh - var(--tkb,40vh) - 70px));transform-origin:100% 100%}
+.settled .ch-sheet.side .pad{bottom:calc(30px + var(--sab));height:min(392px,calc(100dvh - 130px))}
+body:has(.res:not([hidden])) .talk{justify-content:flex-end}
+@media (max-width:760px),(max-height:520px){
+  .talk{right:calc(12px + var(--sar))}
+  .settled .talk{bottom:calc(20px + var(--sab));width:44px}
+  .settled .talk .lines,body:has(.say.on) .talk .lines{display:none}
+}
+
+/* 手機橫拿：網址列還在的時候只剩三百多高。桌名與自己的名字放兩個角落，中間從頭排到尾，不用捲 */
+@media (max-height:430px){
+  .lobby{padding:calc(12px + var(--sat)) calc(24px + var(--sar)) calc(6px + var(--sab)) calc(24px + var(--sal));justify-content:safe center}
+  .lobby .lb-mark{position:absolute;align-self:auto;top:calc(18px + var(--sat));left:calc(24px + var(--sal));translate:none;margin:0}
+  .lobby .lb-me{position:absolute;order:0;width:auto;margin:0;top:calc(14px + var(--sat));right:calc(24px + var(--sar));align-items:flex-end;gap:5px}.lobby .lb-row{flex-direction:row}
+  .lobby .lb-ask{font-size:24px;margin:0 0 10px;padding-top:0}.lobby .lb-code{margin-bottom:12px}
+  .lobby .lb-cell{width:50px;height:64px;border-radius:8px;font-size:28px}.lobby .lb-cell.on::after{height:30px}
+  .lobby .lb-enter{padding-block:8px}.lobby .lb-err{margin:3px 0 -23px}.lobby .lb-or{margin:24px 0 2px}.lobby .lb-al{font-size:22px}.lobby .lb-ft{margin-top:8px}
+}
+/* 房間：小手機橫拿也分左右兩欄（room11.css 寬 760 以下一律上下疊，這種高度疊起來只看得到半張桌子） */
+@media (max-width:760px) and (max-height:520px){
+  .room .rm-top{padding-top:calc(8px + var(--sat))}
+  .room .rm-body{flex-direction:row;overflow:hidden}
+  .room .rm-plan{flex:1;align-self:stretch;container-type:size;padding:0 8px 6px calc(8px + var(--sal));place-items:center}
+  .room .rm-dia.round{--d:clamp(100px,100cqh - 166px,190px)}
+  .room .round .rm-code{font-size:max(24px,calc(var(--d)*.204))}.room .rm-mid{gap:3px}
+  .room .round .rm-p .t b{max-width:140px}.room .round .rm-p:is(.l,.r) .t b{max-width:84px}
+  .room .rm-sheet{width:min(320px,45vw);overflow:hidden;margin:0;border-top:0;border-left:1px solid var(--hair);padding:8px calc(16px + var(--sar)) calc(12px + var(--sab)) 18px}
+  .room.has-chat .rm-sheet{padding-bottom:calc(122px + var(--sab))}
+  .room .rm-rules{display:block;flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent)}
+  .room #rmFoot:has(.rm-go),.room.has-chat #rmFoot:has(.rm-go){position:static;flex:none}.room:not(.has-chat) #rmFoot:has(.rm-go)::before{display:none}
+  .room .rm-go{margin-top:6px;padding-block:10px}.room .rm-note{margin:4px 0 0}
+  .room .ch-bar,.room:has(#rmFoot .rm-go) .ch-bar{left:auto;width:min(320px,45vw);height:calc(108px + var(--sab));background:none}
+  .room .ch-bar .ch-cap{left:18px;right:16px}.room .ch-bar .ch-fake{left:18px;right:calc(16px + var(--sar))}
+}
+
+/* 最小的手機（320 寬） */
+@media (max-width:360px){
+  .res .big{padding-inline:26px}.res .lnk{padding-inline:12px}.res .go{gap:4px}
+  .now:has(#nowNet:not([hidden])) #nowOf{display:none}
+  .btn{padding-inline:8px}
+  .log td{font-size:12px}
+}
+/* 直拿但不高：翻開的牌底下只剩一百點，大字縮小才不會壓到自己那排 */
+@media (max-width:760px) and (min-height:521px) and (max-height:620px){
+  .lobby .lb-ask{padding-top:8px}.lobby .lb-me{margin-top:18px}.lobby .lb-code{margin-bottom:18px}
+  /* 房主一進來就要看得到「設定」：桌子小一號，規則往上提，不被黏著的「開始」蓋住 */
+  .room .rm-dia.round{--d:min(120px,calc(100vw - 167px))}.room .round .rm-code{font-size:27px}.room .rm-mid{gap:4px}
+  .room .rm-plan{padding-bottom:82px}.room .rm-sheet{padding-top:2px}
+  .foot{bottom:calc(12px + var(--sab));gap:8px}.foot .big{min-height:46px}
+  .win b,.win.long b{font-size:26px}.win i,.win.long i{font-size:24px}.why{margin-top:-4px}
+}

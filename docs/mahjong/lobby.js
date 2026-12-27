@@ -4,6 +4,9 @@
    大廳：房號四格、開一桌、一個人打。房間：方桌四個位子、房號、這一桌的規則、開始。
    長相照 11（room11.css 是從那邊抄來的），麻將自己的差別在 lobby.css。HTML 都在這支裡長出來，index.html 不必動。
 
+   ⚠️ 排七（docs/sevens/）也用這一支：遊戲自己的字、規則、幾個位子從 game 進來，不給就是麻將（檔尾的 MAHJONG）。
+   改這裡兩個遊戲都要測。
+
    這支不決定「接下來去哪」：進桌成功、離開、去登入都交給主線（act）。畫面上的事實只有一份，就是 NET.room／NET.user，
    這裡不另外記一份座位或規則——記了就會有一份是舊的。
 
@@ -21,7 +24,7 @@ const NOLINE = "連不上伺服器", NOSEND = "沒有送出去，再按一次";
 const media = q => matchMedia(q).matches;
 const narrow = () => media("(max-width:760px)"), touch = () => media("(pointer:coarse)");
 
-const LOBBY = `<div class="lb-mark"><b class="mk">台灣麻將</b></div>
+const LOBBY = name => `<div class="lb-mark"><b class="mk">${name}</b></div>
 <button class="lb-me" id="lbMe" hidden><span class="lb-row"><span class="lb-nm" id="lbName"></span><span id="lbFace"></span></span><span class="lb-hr"></span><span class="lb-stat" id="lbStat"></span></button>
 <h1 class="lb-ask">加入誰的桌？</h1>
 <div class="lb-code" id="lcode"><input id="lcIn" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="go" aria-label="四碼房號" aria-describedby="lbErr">${'<span class="lb-cell" aria-hidden="true"></span>'.repeat(4)}</div>
@@ -31,18 +34,19 @@ const LOBBY = `<div class="lb-mark"><b class="mk">台灣麻將</b></div>
 <div class="lb-alt"><button class="lb-al" id="lbHost">開一桌</button><button class="lb-al" id="lbSolo">一個人打</button></div>
 <footer class="lb-ft"><a href="../">換遊戲</a><i></i><button id="lbRules">規則</button><i></i><button id="lbPref">設定</button><i></i><button id="lbOut">登入</button></footer>`;
 /* 座位先放四個空殼，各畫各的：第三家進來時，正在滑過的第二家不會被重畫 */
-const ROOM = `<header class="rm-top"><div class="rm-mk"><b class="mk">台灣麻將</b></div><div class="rm-right"><span class="rm-lost" id="rmLost" role="status"></span><button class="rm-ghost" data-do="leave">離開房間</button><button class="rm-id" id="rmMe" data-do="me"></button></div></header>
-<div class="rm-body"><section class="rm-plan" aria-label="座位"><div class="rm-dia sq" id="rmDia"><div class="rm-ring"></div>${[0, 1, 2, 3].map(r => `<span class="rm-tick k${r}"></span>`).join("")}<div class="rm-mid" id="rmMid"></div>${'<div class="rm-seat"></div>'.repeat(4)}</div></section>
+const ROOM = (name, chairs, ring) => `<header class="rm-top"><div class="rm-mk"><b class="mk">${name}</b></div><div class="rm-right"><span class="rm-lost" id="rmLost" role="status"></span><button class="rm-ghost" data-do="leave">離開房間</button><button class="rm-id" id="rmMe" data-do="me"></button></div></header>
+<div class="rm-body"><section class="rm-plan" aria-label="座位"><div class="rm-dia ${ring ? "round" : "sq"}" id="rmDia"><div class="rm-ring"></div>${Array.from({length:chairs}, (_, r) => `<span class="rm-tick${ring ? "" : " k" + r}"></span>`).join("")}<div class="rm-mid" id="rmMid"></div>${'<div class="rm-seat"></div>'.repeat(chairs)}</div></section>
 <aside class="rm-sheet" id="rmSheet"><div class="rm-part" id="rmTop"></div><div class="rm-rules" id="rmRules"></div><section class="ch" id="chRoom" hidden></section><div class="rm-part" id="rmFoot"></div></aside></div>
 <div class="rm-scrim" id="rmScrim" data-do="done" hidden></div>
 <div class="rm-edit" id="rmEdit" role="dialog" aria-modal="true" aria-labelledby="rmEditT" tabindex="-1" hidden></div>
 <div class="ch-bar" id="chBar" hidden></div>`;
 
 /* NET＝net.js；sb＝supabase client（讀戰績用，可以是 null）；sfx＝sfx.js 的 sfx（可以沒有）；
-   act＝主線給的：solo() rules() pref() login(next) entered(d) left() records() */
-export function createLobby({NET, sb, act, sfx}){
+   act＝主線給的：solo() rules() pref() login(next) entered(d) left() records()；
+   game＝哪個遊戲（形狀照檔尾的 MAHJONG）。有 max 的是圓桌：來幾個人就幾張椅子，旁邊留一個空位，坐滿 min 個人才開得了 */
+export function createLobby({NET, sb, act, sfx, game = MAHJONG}){
   const make = (id, name, html) => { const e = document.createElement("section"); e.id = e.className = id; e.setAttribute("aria-label", name); e.tabIndex = -1; e.hidden = true; e.innerHTML = html; document.body.append(e); return e; };
-  const L = make("lobby", "大廳", LOBBY), W = make("room", "房間", ROOM), $ = id => document.getElementById(id);
+  const L = make("lobby", "大廳", LOBBY(game.name)), W = make("room", "房間", ROOM(game.name, game.max || 4, !!game.max)), $ = id => document.getElementById(id);
   const inp = $("lcIn"), cells = [...L.querySelectorAll(".lb-cell")], ticks = [...W.querySelectorAll(".rm-tick")], chairs = [...W.querySelectorAll(".rm-seat")];
   let open = "";                                    /* 現在開著哪一頁 */
 
@@ -88,7 +92,7 @@ export function createLobby({NET, sb, act, sfx}){
   async function loadStat(){
     const u = NET.user; if(!u || !sb) return;
     try{
-      const r = await sb.from("mj_results").select("rank"); if(r.error || !r.data || !NET.user || NET.user.uid !== u.uid) return;
+      const r = await sb.from(game.results).select("rank"); if(r.error || !r.data || !NET.user || NET.user.uid !== u.uid) return;
       stat = {uid:u.uid, n:r.data.length, w:r.data.filter(x => x.rank === 1).length}; paintLobby();
     }catch(e){ /* 讀不到就不寫 */ }
   }
@@ -138,7 +142,16 @@ export function createLobby({NET, sb, act, sfx}){
   const flying = new Set();                         /* 送出去還沒回來的：同一顆鈕不送兩次，別顆照樣能按 */
   const say = (msg, net) => { err = msg || ""; errNet = !!net; };
   const row = (k, v) => `<div class="rm-r"><span class="k">${k}</span><i class="d"></i><span class="v">${v}</span></div>`;
-  const sums = c => row("自摸 3 台", "三家各付 " + (c.base + c.unit * 3)) + row("放槍 5 台", "一家付 " + (c.base + c.unit * 5));
+  const rows = l => l.map(x => row(x[0], x[1])).join("");
+  /* 圓桌：我在正下方，下一位在左手邊。名牌沿著橢圓的法線往外推，不是半徑方向（11 的 roomRing，那邊寫了為什麼）。
+     手機比 11 推得遠：11 的 26 會讓頭像與「房主」壓在圓圈上 */
+  function ring(n){
+    const sm = narrow(), box = $("rmDia"), rx = box.clientWidth / 2, ry = box.clientHeight / 2, off = sm ? 48 : 56, lim = sm ? Math.max(90, (document.documentElement.clientWidth - 92) / 2) : 1e9;
+    return Array.from({length:n}, (_, k) => {
+      const t = (90 + k * 360 / n) * Math.PI / 180, ex = rx * Math.cos(t), ey = ry * Math.sin(t), m = Math.hypot(Math.cos(t) / rx, Math.sin(t) / ry) || 1, ux = Math.cos(t) / rx / m, uy = Math.sin(t) / ry / m;
+      return {x:Math.round(Math.max(-lim, Math.min(lim, ex + off * ux))), y:Math.round(ey + off * uy), tx:Math.round(ex), ty:Math.round(ey), deg:(Math.atan2(uy, ux) * 180 / Math.PI).toFixed(1), side:ux < -.35 ? "l" : ux > .35 ? "r" : ""};
+    });
+  }
 
   function paintRoom(){
     const R = NET.room; if(open !== "room" || !R) return;
@@ -153,9 +166,12 @@ export function createLobby({NET, sb, act, sfx}){
     put($("rmMid"), `<span class="cap" id="rmCap" aria-live="polite">房號</span><button class="rm-code" data-do="copy" data-k="code" aria-label="複製房號 ${esc(NET.code)}">${esc(NET.code)}</button><button class="rm-copy" data-do="share" data-k="share"><i></i><span id="rmShare" aria-live="polite">分享連結</span></button>`);
 
     /* 0 我在正下方、1 下家在右手邊、2 對面、3 左手邊。i 是伺服器認的真座位 */
-    NET.around().forEach((s, r) => {
-      const i = (me + r) % 4, off = flying.has("s" + i), side = "s" + r + (r === 3 ? " l" : ""), wait = off ? ' aria-disabled="true"' : "";
-      ticks[r].classList.toggle("open", s.kind === "open");
+    const list = NET.around(), n = list.length, spare = game.max && lobby && n < game.max, pts = game.max && ring(n + (spare ? 1 : 0)); if(spare) list.push({kind:"open"});
+    for(let r = list.length; r < chairs.length; r++){ put(chairs[r], ""); ticks[r].hidden = true; }
+    list.forEach((s, r) => {
+      const i = r < n ? (me + r) % n : n, off = flying.has("s" + i), p = pts && pts[r], side = p ? p.side : "s" + r + (r === 3 ? " l" : ""), wait = off ? ' aria-disabled="true"' : "";
+      ticks[r].hidden = false; ticks[r].classList.toggle("open", s.kind === "open");
+      if(p){ ticks[r].style.cssText = `--x:${p.tx}px;--y:${p.ty}px;--r:${p.deg}deg`; chairs[r].style.cssText = `--x:${p.x}px;--y:${p.y}px`; }
       if(s.kind === "open"){
         const t = `<span class="ph"></span><span class="t"><b>空位</b><span><span class="hold">等人進來</span>${boss ? '<span class="ai">放一個 AI</span>' : ""}</span></span>`;
         return put(chairs[r], boss ? `<button class="rm-slot ${side}" data-do="ai" data-i="${i}" data-k="s"${wait} aria-label="空位，放一個 AI">${t}</button>` : `<div class="rm-slot ${side}">${t}</div>`);
@@ -168,16 +184,16 @@ export function createLobby({NET, sb, act, sfx}){
     });
 
     put($("rmTop"), `<div class="rm-hd"><h2>這一桌的規則</h2>${boss ? '<button class="rm-lnk" data-do="set" data-k="set">設定</button>' : lobby ? '<span class="rm-by">房主決定</span>' : ""}</div>`);
-    put($("rmRules"), `<div class="rm-sect"><span class="cap">牌局</span>${row("打多久", roundsName(cfg.rounds))}${row("底台", stakeName(cfg.base, cfg.unit))}</div><div class="rm-sect"><span class="cap">這樣算</span>${sums(cfg)}</div>`);
+    put($("rmRules"), `<div class="rm-sect"><span class="cap">牌局</span>${rows(game.show(cfg))}</div><div class="rm-sect"><span class="cap">這樣算</span>${rows(game.sums(cfg))}</div>`);
     /* 錯誤寫在「開始」上面：手機的聊天列蓋著最底下那一段，寫在下面看不到 */
     const oops = err ? `<p class="rm-err" role="alert">${esc(err)}</p>` : "";
-    put($("rmFoot"), oops + (boss ? `<button class="rm-go" data-do="start" data-k="go"${flying.has("start") ? ' aria-disabled="true"' : ""}>開始</button>` : `<div class="rm-waitfor"><i></i>${lobby ? "等房主按開始" : "牌局進行中"}</div>`));
+    put($("rmFoot"), oops + (boss ? `<button class="rm-go" data-do="start" data-k="go"${flying.has("start") || n < (game.min || 0) ? ' aria-disabled="true"' : ""}>開始</button>${n < (game.min || 0) ? `<p class="rm-note">${game.few}</p>` : ""}` : `<div class="rm-waitfor"><i></i>${lobby ? "等房主按開始" : "牌局進行中"}</div>`));
 
     if(set && !boss) editing(false);
     if(set){
       const pick = (label, key, list, last) => `<div class="rm-f${last ? " last" : ""}"><label id="rmL${key}">${label}</label><div class="rm-pick" role="group" aria-labelledby="rmL${key}">${list.map(([v, t, on]) => `<button class="rm-ch" data-do="${key}" data-v="${v}" data-k="${key}${v}" aria-pressed="${on}">${t}</button>`).join('<i class="rm-sep" aria-hidden="true">／</i>')}</div></div>`;
       /* 右欄整條被視窗頂掉了，沒改成的那句話要印在這裡才看得到 */
-      put($("rmEdit"), `<header class="rm-ehd"><h2 id="rmEditT">這一桌的規則</h2><button class="rm-done" data-do="done" data-k="done">完成</button></header><div class="rm-ebd">${oops}<span class="cap">牌局</span>${pick("打多久", "rounds", ROUNDS.map(([v, t]) => [v, t, v === cfg.rounds]))}${pick("底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === cfg.base && u === cfg.unit]), 1)}<span class="cap">這樣算</span><div class="rm-egs">${sums(cfg)}</div></div>`);
+      put($("rmEdit"), `<header class="rm-ehd"><h2 id="rmEditT">這一桌的規則</h2><button class="rm-done" data-do="done" data-k="done">完成</button></header><div class="rm-ebd">${oops}<span class="cap">牌局</span>${game.picks(cfg).map((x, k, a) => pick(x[0], x[1], x[2], k === a.length - 1)).join("")}<span class="cap">這樣算</span><div class="rm-egs">${rows(game.sums(cfg))}</div></div>`);
     }
   }
   /* 設定是浮在座位表上的一個側窗。開著的時候底下整片不給 Tab 走進去，點外面或 Esc 就收 */
@@ -198,7 +214,7 @@ export function createLobby({NET, sb, act, sfx}){
   }
   /* 改規則：按下去畫面先變，一次只送一份。等的時候又改了，回來再送最新的那份——連著改兩樣不會漏掉第二樣 */
   function change(patch){
-    const c = want || NET.room.cfg, next = Object.assign({rounds:c.rounds, base:c.base, unit:c.unit}, patch); if(["rounds", "base", "unit"].every(k => next[k] === c[k])) return;
+    const c = want || NET.room.cfg, next = Object.assign(Object.fromEntries(game.keys.map(k => [k, c[k]])), patch); if(game.keys.every(k => next[k] === c[k])) return;
     want = next; say(""); paintRoom(); pushCfg();
   }
   async function pushCfg(){
@@ -228,15 +244,15 @@ export function createLobby({NET, sb, act, sfx}){
   /* 手機叫系統的分享選單：LINE 就在裡面。電腦上那個選單裡通常沒有 LINE，直接複製。叫出來又取消（AbortError）不算失敗 */
   function share(){
     const code = NET.code, url = link(code), plain = () => copy(url, "rmShare", "分享連結");
-    if(navigator.share && touch()) navigator.share({title:"台灣麻將", text:"來打麻將，房號 " + code, url}).catch(e => { if(!e || e.name !== "AbortError") plain(); }); else plain();
+    if(navigator.share && touch()) navigator.share({title:game.name, text:game.invite + code, url}).catch(e => { if(!e || e.name !== "AbortError") plain(); }); else plain();
   }
   const DO = {
     leave(){ NET.leave(); openLobby(); act.left(); },  /* 位子先讓出來、畫面先走，不等伺服器回話 */
     me(){ act.records(); }, copy(){ copy(NET.code, "rmCap", "房號"); }, share,
-    ai(b){ send("s" + b.dataset.i, "addai", {seat:+b.dataset.i}); }, kick(b){ send("s" + b.dataset.i, "unseat", {seat:+b.dataset.i, who:NET.room.seats[+b.dataset.i].pid || ""}); },
+    ai(b){ send("s" + b.dataset.i, "addai", {seat:+b.dataset.i}); }, kick(b){ send("s" + b.dataset.i, "unseat", {seat:+b.dataset.i, who:NET.room.seats[+b.dataset.i].pid || "", was:NET.room.seats[+b.dataset.i].name}); },
     set(){ editing(true); }, done(){ editing(false); }, start(){ send("start", "start"); },
-    rounds(b){ change({rounds:+b.dataset.v}); }, stake(b){ const [base, unit] = b.dataset.v.split("/").map(Number); change({base, unit}); },
   };
+  for(const [, key, , patch] of game.picks(game.first)) DO[key] = b => change(patch(b.dataset.v));
   W.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if(b && W.contains(b) && NET.room && b.getAttribute("aria-disabled") !== "true") DO[b.dataset.do](b); });
 
   function openRoom(){
@@ -245,9 +261,19 @@ export function createLobby({NET, sb, act, sfx}){
   }
   const paint = () => { if(open === "lobby") paintLobby(); else if(open === "room") paintRoom(); };
   NET.on("room", paintRoom);
+  if(game.max) addEventListener("resize", paintRoom);      /* 圓桌的位子是量出來的 */
   NET.on("link", () => { if(!NET.lost && errNet) say(""); paintRoom(); });
   NET.on("user", () => { paint(); if(open === "lobby" && NET.user && !(stat && stat.uid === NET.user.uid)) loadStat(); });
   /* 被房主移走、或那一桌沒有我了。這時 NET.room 已經是空的，停在房間頁的話每顆鈕都是死的。主線自己先開了大廳就聽它的 */
   NET.on("out", () => { if(open === "room") openLobby("你已經不在這一桌"); });
   return {openLobby, openRoom, close(){ show(""); }, get open(){ return open; }, join, host, paint};
 }
+
+/* 麻將自己的字與規則。show／sums＝右欄兩段 [左邊, 右邊]；picks＝設定側窗的每一題 [標題, 代號, [[值, 字, 選著嗎]…], 值 → 改哪幾項] */
+const MAHJONG = {
+  name:"台灣麻將", results:"mj_results", invite:"來打麻將，房號 ", keys:["rounds", "base", "unit"], first:{rounds:1, base:100, unit:20},
+  show:c => [["打多久", roundsName(c.rounds)], ["底台", stakeName(c.base, c.unit)]],
+  sums:c => [["自摸 3 台", "三家各付 " + (c.base + c.unit * 3)], ["放槍 5 台", "一家付 " + (c.base + c.unit * 5)]],
+  picks:c => [["打多久", "rounds", ROUNDS.map(([v, t]) => [v, t, v === c.rounds]), v => ({rounds:+v})],
+    ["底台", "stake", STAKES.map(([b, u]) => [b + "/" + u, stakeName(b, u), b === c.base && u === c.unit]), v => { const [base, unit] = v.split("/").map(Number); return {base, unit}; }]],
+};

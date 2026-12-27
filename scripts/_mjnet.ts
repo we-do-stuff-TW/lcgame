@@ -1,5 +1,6 @@
-// 麻將連線的本機伺服器：真的網頁、真的伺服器程式、真的 Postgres，只有中間那層 supabase 是假的。
+// 連線的本機伺服器：真的網頁、真的伺服器程式、真的 Postgres，只有中間那層 supabase 是假的。麻將與排七共用（GAMES）。
 //
+//   GAME=sevens deno run -A …              開排七的（/sevens/）。HOST=0.0.0.0＝同一個 Wi‑Fi 的手機也連得到
 //   deno run -A scripts/_mjnet.ts [埠]     開著給人用：四個分頁各開 http://127.0.0.1:埠/mahjong/?uid=1&name=甲（2、3、4…）就是四個人
 //   import { startNet, Player } …          給 mahjong_net_play.ts 用
 //
@@ -14,6 +15,7 @@
 //   跟線上一樣：DELETE 不過濾、只帶主鍵；剛接上的一小段聽不到（warm）；送到的先後在同一條連線裡不亂。
 // 抓不到的：PostgREST、Auth、Realtime 本身；Edge Function 的冷開機與 2 秒運算上限；真的手機網路。
 import { clock, freshDb, loadMahjong, PG, rows, type Any } from "./_mjserver.ts";
+import { freshDb as freshSevens, loadSevens } from "./_svserver.ts";
 import { Page, sleep } from "./_mahjong.ts";
 import { rng } from "../docs/mahjong/engine.js";
 
@@ -22,15 +24,32 @@ const SB_TAG = `src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/
 const FAR: Record<string, string> = { "/__cdn/": CDN, "/__gf/": "https://fonts.googleapis.com/", "/__gs/": "https://fonts.gstatic.com/" };
 const MIME: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", json: "application/json", woff2: "font/woff2", mp3: "audio/mpeg", m4a: "audio/mp4" };
 /** 加速用的接縫：檔案 → [原文, 改成]。每一處都要剛好出現一次，改名了就丟錯 */
-const SEAMS: Record<string, [string, string][]> = {
-  "/mahjong/table.js": [["clk += dt * rate;", "clk += dt * rate * (globalThis.__speed || 1);"]],
-  "/mahjong/veil.js": [["export function span(ev, bot){", "export function span(ev, bot){ return span1(ev, bot) / (globalThis.__speed || 1); }\nfunction span1(ev, bot){"]],
+type Seams = Record<string, [string, string][]>;
+/** 兩個遊戲不一樣的地方。db＝表名開頭；keys＝主鍵（推播 DELETE 只帶它）；slow＝伺服器估「大家看完了沒」的那幾句，除以倍數；peek＝真相要看哪些 */
+const GAMES = {
+  mahjong: { db: "mj", load: loadMahjong, fresh: freshDb, keys: { mj_rooms: ["code"], mj_hands: ["code", "seat"], mj_chat: ["id"] } as Record<string, string[]>,
+    seams: {
+      "/mahjong/table.js": [["clk += dt * rate;", "clk += dt * rate * (globalThis.__speed || 1);"]],
+      "/mahjong/veil.js": [["export function span(ev, bot){", "export function span(ev, bot){ return span1(ev, bot) / (globalThis.__speed || 1); }\nfunction span1(ev, bot){"]],
+    } as Seams,
+    slow: (k: number): [string, string][] => [["wait += V.span(e, !!e.bot);", `wait += V.span(e, !!e.bot) / ${k};`]],
+    peek: `(x.s->'g'->>'hand')::int hand, x.s->'g'->'claims' claims, x.s->'m'->'scores' scores, x.s->'ask' ask` },
+  sevens: { db: "sv", load: loadSevens, fresh: freshSevens, keys: { sv_rooms: ["code"], sv_hands: ["code", "seat"], sv_chat: ["id"] } as Record<string, string[]>,
+    seams: {
+      "/sevens/table.js": [["clk += dt * rate;", "clk += dt * rate * (globalThis.__speed || 1);"]],
+      "/sevens/veil.js": [["export const span = (e, bot) =>", "export const span = (e, bot) => span1(e, bot) / (globalThis.__speed || 1);\nconst span1 = (e, bot) =>"]],
+    } as Seams,
+    slow: (k: number): [string, string][] => [["V.span(e, bot));", `V.span(e, bot) / ${k});`], ["X.due += V.spanOver(X.g);", `X.due += Math.ceil(V.spanOver(X.g) / ${k});`]],
+    peek: `(x.s->'g'->>'no')::int hand, x.s->'m'->'total' scores, x.s->'g'->'hands' cards, x.s->'g'->'cover' cover, x.s->'g'->'board' board, (x.s->>'due')::bigint due` },
 };
+export type GameName = keyof typeof GAMES;
 /** 「1」→ uuid。跟 _mjfakesupabase.js 的 uuid() 同一套 */
 export const uuidOf = (s: string) => /^[0-9a-f]{8}-/i.test(s) ? s.toLowerCase() : "00000000-0000-4000-8000-" + [...s].map((c) => c.charCodeAt(0).toString(16)).join("").slice(-12).padStart(12, "0");
 const swap1 = (src: string, a: string, b: string, where: string) => { if (src.split(a).length !== 2) throw new Error(`接縫插不進去：${where} 找不到（或不只一處）${a}`); return src.replace(a, () => b); };
 
 export type NetOpts = {
+  /** 哪個遊戲；不給就是麻將 */ game?: GameName;
+  /** 綁哪個位址；要讓手機連就給 0.0.0.0 */ host?: string;
   port?: number;
   /** 頁面時鐘的倍數，見 SEAMS */ speed?: number;
   /** 呼叫函式單程多久、推播晚多久（毫秒，範圍）。線上量到推播大約一秒內 */ lat?: [number, number]; push?: [number, number];
@@ -42,10 +61,10 @@ export type NetOpts = {
 type Bind = { event: string; schema: string; table: string; filter?: string };
 type Ear = { sock: WebSocket; uid: string; chans: Map<number, { binds: Bind[]; from: number }>; at: number };
 type Chg = { id: number; t: string; op: string; new: Any; old: Any };
-const KEYS: Record<string, string[]> = { mj_rooms: ["code"], mj_hands: ["code", "seat"], mj_chat: ["id"] };
 
 export type Net = Awaited<ReturnType<typeof startNet>>;
 export async function startNet(o: NetOpts = {}) {
+  const name: GameName = o.game ?? "mahjong", { db: pre, keys: KEYS, seams: SEAMS, ...game } = GAMES[name];
   const speed = o.speed ?? 1, lat = o.lat ?? [15, 70], push = o.push ?? [30, 180], warm = o.warm ?? 250;
   const rand = (r: [number, number]) => r[0] + Math.random() * (r[1] - r[0]);
   if (o.seed !== undefined) {
@@ -53,13 +72,13 @@ export async function startNet(o: NetOpts = {}) {
     const next = (rng as Any)(o.seed), real = crypto.getRandomValues.bind(crypto);
     crypto.getRandomValues = ((b: Any) => b instanceof Uint32Array && b.length === 1 ? (b[0] = Math.floor(next() * 0x1_0000_0000), b) : real(b)) as typeof crypto.getRandomValues;
   }
-  const SRV = await loadMahjong([...(speed === 1 ? [] : [["wait += V.span(e, !!e.bot);", `wait += V.span(e, !!e.bot) / ${speed};`] as [string, string]]), ...(o.tamper ?? [])]);
-  const db = await freshDb();
+  const SRV = await game.load([...(speed === 1 ? [] : game.slow(speed)), ...(o.tamper ?? [])]);
+  const db = await game.fresh();
   await db.exec(`create schema _net; create table _net.log (id bigint generated always as identity primary key, t text, op text, new jsonb, old jsonb);
     create function _net.note() returns trigger language plpgsql security definer as $f$ begin
       insert into _net.log (t, op, new, old) values (tg_table_name, tg_op, case when tg_op <> 'DELETE' then to_jsonb(new) end, case when tg_op <> 'INSERT' then to_jsonb(old) end); return null; end $f$;`);
   // 只推在發布清單裡的表：migration 忘了加的話，這裡也要收不到
-  const pub = (await rows(`select tablename t from pg_publication_tables where pubname='supabase_realtime' and tablename like 'mj\\_%'`)).map((x) => x.t as string);
+  const pub = (await rows(`select tablename t from pg_publication_tables where pubname='supabase_realtime' and tablename like '${pre}\\_%'`)).map((x) => x.t as string);
   for (const t of pub) { if (!KEYS[t]) throw new Error("推播清單裡多了不認得的表 " + t); await db.exec(`create trigger _note after insert or update or delete on public.${t} for each row execute function _net.note()`); }
 
   /* ---- 身分 ---- */
@@ -97,7 +116,7 @@ export async function startNet(o: NetOpts = {}) {
   const text = (s: string, ext: string) => new Response(s, { headers: { "content-type": MIME[ext], "cache-control": "no-store" } });
   const file = async (path: string) => {
     if (path.endsWith("/")) path += "index.html"; const ext = path.split(".").pop() ?? "", at = o.extra?.[path] ?? new URL("." + path, DOCS);
-    if (path === "/mahjong/index.html" || o.extra?.[path] && ext === "html") {
+    if (path === `/${name}/index.html` || o.extra?.[path] && ext === "html") {
       let h = await Deno.readTextFile(at); h = swap1(h, SB_TAG, `src="/__sb.js"`, path); return text(h.replaceAll(CDN + "npm/three@", "/__cdn/npm/three@").replaceAll(FAR["/__gf/"], "/__gf/"), "html");
     }
     if (speed !== 1 && SEAMS[path]) { let s = await Deno.readTextFile(at); for (const [a, b] of SEAMS[path]) s = swap1(s, a, b, path); return text(s, "js"); }
@@ -118,8 +137,8 @@ export async function startNet(o: NetOpts = {}) {
   /** bad＝伺服器回 500、推播出錯；calls／slow 看伺服器忙不忙 */
   const stat = { calls: 0, pushes: 0, slow: 0, bad: [] as string[], by: {} as Record<string, number> };
   /** 真相：房間那一列、走到第幾件事、在等誰。測試拿來跟畫面比 */
-  const peek = async (code: string) => (await rows(`select r.code, r.rev, r.phase, r.match, r.seats, r.ready, r.host_pid, r.seen, r.cfg, (x.s->>'n')::int n, x.s->'g'->>'phase' g, (x.s->'g'->>'turn')::int turn, (x.s->'g'->>'hand')::int hand, x.s->'g'->'claims' claims, x.s->'m'->'scores' scores, jsonb_array_length(x.s->'m'->'log') hands, x.s->'ask' ask from public.mj_rooms r left join public.mj_secret x on x.code = r.code where r.code = $1`, [code]))[0] ?? null;
-  const srv = Deno.serve({ port: o.port ?? 0, hostname: "127.0.0.1", onListen: () => {} }, async (req) => {
+  const peek = async (code: string) => (await rows(`select r.code, r.rev, r.phase, r.match, r.seats, r.ready, r.host_pid, r.seen, r.cfg, (x.s->>'n')::int n, x.s->'g'->>'phase' g, (x.s->'g'->>'turn')::int turn, jsonb_array_length(x.s->'m'->'log') hands, ${game.peek} from public.${pre}_rooms r left join public.${pre}_secret x on x.code = r.code where r.code = $1`, [code]))[0] ?? null;
+  const srv = Deno.serve({ port: o.port ?? 0, hostname: o.host ?? "127.0.0.1", onListen: () => {} }, async (req) => {
     const u = new URL(req.url), path = decodeURIComponent(u.pathname);
     try {
       if (path === "/__rt") {
@@ -128,10 +147,10 @@ export async function startNet(o: NetOpts = {}) {
         socket.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.t === "leave") e.chans.delete(m.ref); if (m.t === "join") setTimeout(() => { e.chans.set(m.ref, { binds: m.binds, from: Date.now() + warm }); setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ t: "ok", ref: m.ref })); }, m.wait ? warm : 0); }, rand(lat)); };
         return response;
       }
-      if (path === "/__fn/mahjong") {
+      if (path === "/__fn/" + name) {
         const body = await req.text(); let act = "?"; try { act = JSON.parse(body).action; } catch { /* */ } stat.calls++; stat.by[act] = (stat.by[act] ?? 0) + 1;
         await sleep(rand(lat)); await enrol((req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "")); const t1 = Date.now();
-        const r = await SRV(new Request("http://test/mahjong", { method: req.method, headers: req.headers, body })), out = await r.text(); stat.slow = Math.max(stat.slow, Date.now() - t1); drain();
+        const r = await SRV(new Request("http://test/" + name, { method: req.method, headers: req.headers, body })), out = await r.text(); stat.slow = Math.max(stat.slow, Date.now() - t1); drain();
         if (r.status >= 500) stat.bad.push(`${act} 回 ${r.status} ${out.slice(0, 200)}`); await sleep(rand(lat));
         return new Response(out, { status: r.status, headers: { "content-type": "application/json" } });
       }
@@ -147,8 +166,8 @@ export async function startNet(o: NetOpts = {}) {
     }
   });
   const port = (srv.addr as Deno.NetAddr).port;
-  // 麻將頁換不換得成，開起來就要知道，不要等四個瀏覽器都開好了才發現連去線上
-  const seam = await file("/mahjong/").then(() => "", (e) => String((e as Error).message));
+  // 那一頁換不換得成，開起來就要知道，不要等四個瀏覽器都開好了才發現連去線上
+  const seam = await file(`/${name}/`).then(() => "", (e) => String((e as Error).message));
   for (const p in SEAMS) if (speed !== 1) await file(p);
   return { port, base: `http://127.0.0.1:${port}`, seam, stat, peek, rows, as, clock, drain, ears, async stop() { for (const e of ears) try { e.sock.close(); } catch { /* */ } await srv.shutdown(); await busy; } };
 }
@@ -193,8 +212,8 @@ export class Player {
 }
 
 if (import.meta.main) {
-  const n = await startNet({ port: Number(Deno.args[0] ?? 8931), speed: Number(Deno.env.get("SPEED") ?? 1), seed: Deno.env.get("SEED") ? Number(Deno.env.get("SEED")) : undefined });
+  const game = (Deno.env.get("GAME") ?? "mahjong") as GameName, n = await startNet({ game, host: Deno.env.get("HOST"), port: Number(Deno.args[0] ?? 8931), speed: Number(Deno.env.get("SPEED") ?? 1), seed: Deno.env.get("SEED") ? Number(Deno.env.get("SEED")) : undefined });
   if (n.seam) { console.error("✗ " + n.seam); Deno.exit(1); }
   console.log(`開著了。四個分頁各開一個人（同一個瀏覽器的分頁共用 localStorage，要用不同的設定檔或無痕視窗）：`);
-  ["甲", "乙", "丙", "丁"].forEach((x, i) => console.log(`  ${n.base}/mahjong/?uid=${i + 1}&name=${encodeURIComponent(x)}`));
+  ["甲", "乙", "丙", "丁"].forEach((x, i) => console.log(`  ${n.base}/${game}/?uid=${i + 1}&name=${encodeURIComponent(x)}`));
 }

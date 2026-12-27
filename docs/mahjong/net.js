@@ -11,14 +11,15 @@
    · 新舊只看 rev。推播缺的欄位是「沒變」，不是「空的」。
 
    寫成一個工廠、東西從外面塞進來：壓力測試一支程式裡要開好幾桌、每桌四個人。
+   ⚠️ 排七（docs/sevens/）也用這一支：db 換成它的表名開頭。改這裡兩個遊戲都要測
    ============================================================ */
 const TMO = 8000, TMO_TOKEN = 6000, AFK_MS = 30000, CHAT_KEEP = 200;
 const BG = {tick:1, state:1};
 const limit = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error("逾時")), ms); Promise.resolve(p).then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
 export const nap = ms => new Promise(r => setTimeout(r, ms));
 
-/* sb＝supabase client；url＝函式網址；key＝公開金鑰；store＝{get,set}（localStorage，壞了也不能丟例外） */
-export function createNet({sb, url, key, store, fetch:get}){
+/* sb＝supabase client；url＝函式網址；key＝公開金鑰；store＝{get,set}（localStorage，壞了也不能丟例外）；db＝三張表的開頭 */
+export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   get = get || ((...a) => fetch(...a));
   const ears = {}, tell = (k, v) => { for(const f of ears[k] || []) f(v); };
   const N = {
@@ -136,13 +137,13 @@ export function createNet({sb, url, key, store, fetch:get}){
     /* ⚠️ 預設的 SUBSCRIBED 只代表頻道開了，資料庫那半還沒開始流：剛坐下那一兩秒開打，第一則就漏掉，要等十秒的心跳才補上。
        wait 是「真的開始流了才說接上」；兩秒後再問一次是保險 */
     const WAIT = {config:{postgres_changes_options:{wait:true}}};
-    const ch = chan = sb.channel("mj-" + code, WAIT), f = "code=eq." + code, mineOnly = fn => p => { if(chan === ch && p && p.new && p.new.code) fn(p.new); };
-    ch.on("postgres_changes", {event:"*", schema:"public", table:"mj_rooms", filter:f}, mineOnly(takeRoom))
-      .on("postgres_changes", {event:"*", schema:"public", table:"mj_hands", filter:f}, mineOnly(takeHand))
+    const ch = chan = sb.channel(db + "-" + code, WAIT), f = "code=eq." + code, mineOnly = fn => p => { if(chan === ch && p && p.new && p.new.code) fn(p.new); };
+    ch.on("postgres_changes", {event:"*", schema:"public", table:db + "_rooms", filter:f}, mineOnly(takeRoom))
+      .on("postgres_changes", {event:"*", schema:"public", table:db + "_hands", filter:f}, mineOnly(takeHand))
       .subscribe(st => { if(chan !== ch) return; rt = st; if(st === "SUBSCRIBED"){ again(); setTimeout(() => { if(chan === ch) again(); }, 2000); } else if(!deafAt) deafAt = Date.now(); if(st === "SUBSCRIBED") deafAt = 0; });
     /* 聊天自己一條：它訂不上，不准連累牌局 */
-    const tk = talk = sb.channel("mj-chat-" + code, WAIT);
-    tk.on("postgres_changes", {event:"INSERT", schema:"public", table:"mj_chat", filter:f}, p => { if(talk === tk && p && p.new) hear([p.new]); }).subscribe(st => { if(talk === tk && st === "SUBSCRIBED") N.chatFetch(); });
+    const tk = talk = sb.channel(db + "-chat-" + code, WAIT);
+    tk.on("postgres_changes", {event:"INSERT", schema:"public", table:db + "_chat", filter:f}, p => { if(talk === tk && p && p.new) hear([p.new]); }).subscribe(st => { if(talk === tk && st === "SUBSCRIBED") N.chatFetch(); });
   }
   function unsubscribe(){ for(const c of [chan, talk]) if(c) try{ sb.removeChannel(c); }catch(e){ /* 已經斷了 */ } chan = talk = null; }
   /* 心跳：我還在（30 秒沒消息，位子由電腦代打）。打牌中用 tick：順便替整桌看時間，專門敲的那個人不在了也有人敲 */
@@ -157,27 +158,27 @@ export function createNet({sb, url, key, store, fetch:get}){
   N.close = () => { clearInterval(pulse); clearTimeout(chase); unsubscribe(); N.code = null; };
 
   /* ---- 進出一桌 ---- */
-  function drop(){ clearTimeout(chase); unsubscribe(); N.code = N.room = N.mine = null; N.chat = []; store.set("mj.room", null); tell("chat"); }
+  function drop(){ clearTimeout(chase); unsubscribe(); N.code = N.room = N.mine = null; N.chat = []; store.set(db + ".room", null); tell("chat"); }
   let coming = null;                              /* 正要坐進去的那一桌 */
   async function enter(action, args, code){
     if(N.code) N.leave(); coming = code || null;
     const d = await N.api(action, args); if(coming === (code || null)) coming = null; if(!d) return {error:"連不上伺服器"}; if(d.error) return d;
-    N.code = d.room.code; N.room = N.mine = null; N.chat = []; store.set("mj.room", N.code); takeRoom(d.room); if(d.me) takeHand(d.me); subscribe(); beat = Date.now(); return d;
+    N.code = d.room.code; N.room = N.mine = null; N.chat = []; store.set(db + ".room", N.code); takeRoom(d.room); if(d.me) takeHand(d.me); subscribe(); beat = Date.now(); return d;
   }
   /* 回 {error} 或伺服器的回應 */
   N.create = cfg => enter("create", {cfg});
   N.join = code => enter("join", {code}, code);
   /* 沒接通補送一次。但人已經又坐回同一桌就不補：那一趟會排在坐下後面，把自己踢出去 */
   N.leave = () => { const code = N.code; if(!code) return Promise.resolve(); drop(); return N.api("leave", {code}).then(d => d || coming === code || N.code === code ? d : N.api("leave", {code})); };
-  N.last = () => store.get("mj.room");
-  N.forget = () => store.set("mj.room", null);
+  N.last = () => store.get(db + ".room");
+  N.forget = () => store.set(db + ".room", null);
 
   /* ---- 桌上的人 ---- */
   N.seat = () => seatIn(N.room);
   N.live = s => s.kind === "human" && (s.pid === N.pid || N.now() - (N.room.seen[s.pid] || 0) < AFK_MS);
   N.isHost = () => !!N.room && (N.room.host_pid === N.pid || N.seat() >= 0 && !N.room.seats.some(s => s.pid === N.room.host_pid && N.live(s)));
-  /* 從我看過去的四個人：0 我、1 右手邊（下家）、2 對面、3 左手邊 */
-  N.around = () => { const me = Math.max(0, N.seat()); return [0, 1, 2, 3].map(r => N.room.seats[(me + r) % 4]); };
+  /* 從我看過去的每個人，0 是我。麻將：1 右手邊（下家）、2 對面、3 左手邊 */
+  N.around = () => { const me = Math.max(0, N.seat()), S = N.room.seats; return S.map((_, r) => S[(me + r) % S.length]); };
   /* 線上的真人照座位排，第一個負責敲 tick */
   N.rank = () => N.room ? N.room.seats.filter(s => N.live(s)).findIndex(s => s.pid === N.pid) : -1;
 

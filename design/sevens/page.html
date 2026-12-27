@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>排七：牌桌怎麼擺、怎麼出</title>
+<meta name="claude:search" content="撲克牌排七（接龍、Sevens、Fan Tan）的立體牌桌樣品，可以真的跟電腦打一局。綠絨圓桌、紅色牌背。四題讓人挑：四門牌怎麼擺在桌上、出牌和蓋牌的手勢、一門接滿之後怎麼收、最後怎麼翻蓋住的牌；挑完可以複製選擇。">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"}}</script>
+<style>
+:root{--ink:oklch(.965 .014 92);--ink-2:oklch(.825 .017 92);--brass:oklch(.845 .128 84);--brass-2:oklch(.760 .112 84);--brass-soft:oklch(.845 .128 84 / .16);--smoke:oklch(.17 .008 90 / .74);
+  --e-out:cubic-bezier(.16,1,.3,1);--e-std:cubic-bezier(.23,1,.32,1);--serif:"Noto Serif TC","Songti TC",serif;--mono:"IBM Plex Mono",ui-monospace,monospace;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{color-scheme:dark;background:#0b0908}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{color:var(--ink);font:14px/1.6 "Archivo","Helvetica Neue",-apple-system,"PingFang TC","Noto Sans TC",sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:8px}
+.table{position:fixed;inset:0;touch-action:none;opacity:0;transition:opacity .7s var(--e-std)}.on .table{opacity:1}
+#stage{width:100%;height:100%;display:block;outline:0;touch-action:none}
+
+.seat{position:fixed;left:0;top:0;z-index:10;display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:99px;background:var(--smoke);white-space:nowrap;pointer-events:none;transition:color .3s;will-change:transform;opacity:0}.on .seat{opacity:1}
+.seat b{font-weight:600;font-size:13.5px}.seat i{font:500 13px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}.seat i:empty{display:none}
+.seat.on b,.seat.won b,.seat.won i{color:var(--brass)}.seat.on::before{content:"";width:6px;height:6px;border-radius:9px;background:var(--brass);margin-right:-2px}
+
+.seat.tight{padding:0 7px;gap:5px}.seat.tight b{font-size:13px}.seat.tight.on::before{width:5px;height:5px;margin-right:-3px}.seat.two{flex-direction:column;justify-content:center;gap:5px;height:42px;border-radius:14px}
+#say{position:fixed;left:0;right:0;z-index:11;text-align:center;font:700 26px/1 var(--serif);letter-spacing:.12em;text-indent:.12em;color:var(--ink);text-shadow:0 1px 2px rgb(0 0 0/.8),0 0 22px rgb(0 0 0/.75);translate:0 -40px;pointer-events:none;opacity:0;transition:opacity .18s}#say.on{opacity:1}
+
+/* 結算：字直接放在場景上 */
+#res{position:fixed;inset:0;z-index:12;pointer-events:none}
+.line{position:absolute;left:0;right:0;top:0}
+.line>*{position:absolute;font-style:normal;text-decoration:none;text-shadow:0 1px 2px rgb(0 0 0/.7)}
+.line b{left:var(--x);top:50%;translate:0 -50%;font:700 24px/1 var(--serif);letter-spacing:.04em}
+.line i{right:calc(100% - var(--x) - var(--w) + 130px);top:50%;translate:0 -50%;font:500 18px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.line u{right:calc(100% - var(--x) - var(--w));top:50%;translate:0 -50%;font:600 34px/1 var(--mono);font-variant-numeric:tabular-nums}
+.line em{right:calc(100% - var(--x) - var(--w));top:calc(50% + 24px);font-size:12.5px;line-height:1;color:var(--ink-2)}
+.line.won b,.line.won u{color:var(--brass)}
+.foot{position:absolute;left:0;right:0;bottom:calc(34px + var(--sab));display:flex;flex-direction:column;align-items:center;gap:16px;animation:in .4s var(--e-std) both}
+.win{display:flex;align-items:baseline;gap:14px;text-shadow:0 1px 2px rgb(0 0 0/.8),0 0 26px rgb(0 0 0/.7)}.win b{font:700 40px/1 var(--serif);letter-spacing:.06em}.win i{font:600 34px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--brass)}
+#res.list .win{display:none}
+@keyframes in{from{opacity:0;translate:0 10px}}
+.big{min-height:52px;padding:0 42px;border-radius:99px;font-size:17px;font-weight:600;letter-spacing:.08em;text-indent:.08em;color:#241906;background:linear-gradient(178deg in oklab,var(--brass),var(--brass-2));box-shadow:inset 0 1px 0 oklch(1 0 0/.5);transition:scale .18s var(--e-out);pointer-events:auto}
+.big:active,#panel button:active,.chip:active{scale:.96;transition-duration:.07s}
+
+/* 選題與選項：縮在左下角一直排；手機排在最上面一行 */
+#panel{position:fixed;left:14px;bottom:calc(14px + var(--sab));z-index:20;display:flex;flex-direction:column;gap:4px;width:108px;opacity:0;transition:opacity .5s}.on #panel{opacity:1}
+#panel button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:12px;font-size:13.5px;color:var(--ink-2);white-space:nowrap;text-align:left;transition:color .16s,background-color .16s,scale .18s var(--e-out)}
+#q{justify-content:space-between;background:oklch(1 0 0/.10)}#q svg{flex:none;color:var(--ink)}#q b{font:700 17px/1 var(--serif);color:var(--ink)}#q i{font:500 12px/1 var(--mono)}
+#opts{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}.opt b{font-weight:600}#panel .opt[aria-pressed=true]{color:var(--brass);background:var(--brass-soft)}
+@media (hover:hover){#panel button:hover{color:var(--ink);background:oklch(1 0 0/.08)}#panel .opt[aria-pressed=true]:hover{color:var(--brass);background:var(--brass-soft)}}
+@media (max-aspect-ratio:1/1){
+  #panel{left:8px;right:8px;top:calc(6px + var(--sat));bottom:auto;width:auto;flex-direction:row;align-items:center;gap:2px}#panel button{min-height:44px;min-width:44px;justify-content:center;padding:0 10px}#opts{flex-direction:row;gap:2px;margin:0 auto 0 0}.opt[aria-pressed=false] span{display:none}#panel #q{gap:6px;margin-right:4px}
+  .line b{top:0;translate:none;font-size:18px}.line i{right:auto;left:calc(var(--x) + 74px);top:2px;translate:none;font-size:15px}.line u{top:0;translate:none;font-size:22px}.line em{top:5px;right:calc(100% - var(--x) - var(--w) + 84px)}
+  .foot{bottom:calc(26px + var(--sab))}.seat{padding:0 9px;gap:6px;height:28px}
+}
+@media (max-height:480px){#panel{left:4px;bottom:6px;gap:0;width:48px}#opts{gap:0;margin:0}#panel button{min-height:44px;padding:0;justify-content:center}.opt span{display:none}#panel #q{flex-wrap:wrap;gap:6px 5px;min-height:52px;align-content:center;margin-bottom:4px}#q b{font-size:15px;width:100%;text-align:center}#q i{font-size:11px}#q svg{width:6px;height:9px}#panel::before{inset:-16px -8px -20px -20px;background:linear-gradient(90deg,rgb(6 5 4/.62) 55%,transparent)}.foot{bottom:10px;padding-left:56px;flex-direction:row;justify-content:center;gap:24px}.big{min-height:44px;padding:0 28px;font-size:15px}.win b{font-size:26px}.win i{font-size:24px}#say{font-size:20px;translate:0 -30px}.line b{font-size:17px}.line i{font-size:14px;right:calc(100% - var(--x) - var(--w) + 78px)}.line u{font-size:22px}.line em{top:calc(50% + 14px);font-size:12px}}
+
+/* 左下角壓一點暗，字才讀得到（不做成一塊底） */
+#panel::before{content:"";position:absolute;inset:-70px -110px -40px -40px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgb(6 5 4/.72),transparent)}
+@media (max-aspect-ratio:1/1){#panel::before{inset:-30px -8px -34px;background:linear-gradient(rgb(6 5 4/.80) 40%,transparent)}}
+
+/* 說明那一張：固定淺色 */
+#sheet{color-scheme:light;width:min(560px,calc(100vw - 24px));max-height:min(86dvh,860px);margin:auto;padding:0;border:0;border-radius:20px;color:#1a1714;background:#fffdf6;box-shadow:0 20px 60px rgb(0 0 0/.5);overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
+#sheet::backdrop{background:rgb(5 4 3/.62)}#sheet>div{padding:22px 24px 26px;display:grid;gap:22px}
+#sheet header{display:flex;align-items:center;justify-content:space-between;margin:-6px -10px -8px 0}#sheet h1{margin:0;font:700 24px/1.2 var(--serif)}#close{min-width:64px;min-height:44px;border-radius:99px;font-size:15px;color:#5b5346}
+fieldset{margin:0;padding:0;border:0;min-width:0}legend{padding:0 0 6px;font:700 17px/1.4 var(--serif)}
+.row{display:flex;gap:12px;padding:10px 0;min-height:44px;cursor:pointer;text-wrap:pretty}.row input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:#8a5a12}.row span{display:block;font-size:14.5px;line-height:1.55;color:#4a4338}.row b{font-size:15.5px;color:#1a1714}.row b i{margin-left:10px;font-style:normal;font-weight:600;font-size:13px;color:#8a5a12}.row em{display:block;font-style:normal;color:#7a4a12}
+#note{display:block;width:100%;min-height:76px;padding:12px 14px;border:1px solid #94866a;border-radius:12px;background:#fff;color:#1a1714;font:inherit;font-size:16px;resize:vertical}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.chip{min-height:44px;padding:0 16px;border-radius:99px;background:#f1e9d6;color:#4a4338;font-size:14.5px;transition:scale .18s var(--e-out)}.chip[aria-pressed=true]{background:#1a1714;color:#fffdf6}#copy{background:#1a1714;color:#fffdf6;font-weight:600}
+#sheet :focus-visible{outline-color:#8a5a12}#h:focus{outline:0}::selection{background:#e2c06a;color:#1a1714}
+#fail{position:fixed;inset:0;display:grid;place-items:center;font:700 22px/1.4 var(--serif);text-align:center}#fail i{display:block;margin-top:10px;font:400 13px/1.5 var(--mono);color:var(--ink-2)}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="table"><canvas id="stage" tabindex="0" aria-label="排七牌桌：左右鍵選牌，Enter 出牌"></canvas></div>
+<div id="seats"></div><div id="say" role="status"></div><div id="res"></div>
+<nav id="panel" aria-label="看哪一題、哪一案"><button id="q" aria-label="下一題"><b></b><i></i><svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true"><path d="M1.500 1.500 6 6l-4.500 4.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="opts"></div><button id="again">重播</button><button id="more">說明</button></nav>
+<dialog id="sheet" aria-labelledby="h"><div><header><h1 id="h" tabindex="-1" autofocus>挑四題</h1><button id="close">關閉</button></header><div id="list" style="display:grid;gap:22px"></div><textarea id="note" aria-label="想補充的" placeholder="想混搭、想改的寫這裡"></textarea><div class="acts"><button class="chip" id="copy">複製我的選擇</button><button class="chip" id="fresh">從發牌打一局</button></div><div class="acts" id="num"></div></div></dialog>
+<div id="fail" hidden><p>牌桌載不出來，重新整理一次<i></i></p></div>
+<script type="module">/*APP*/</script>
+</body>
+</html>
