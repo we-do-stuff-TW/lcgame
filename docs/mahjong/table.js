@@ -761,8 +761,8 @@ let ahead = null, baked = [];
 function brew(){
   if(X.FX.tier !== "mid" || X.FX.forced){ ahead = null; baked = []; return; } if(S.dirty > 0) return;
   if(!ahead){ const seen = new Set(); ahead = []; S.scene.traverse(o => { if(o.material && !seen.has(o.material)){ seen.add(o.material); ahead.push(o); } }); }
-  const t0 = performance.now(); while(ahead.length && performance.now() - t0 < 3){ const o = ahead.pop(); if(!o.parent) continue; S.r.setRenderTarget(null); S.r.compile(o, S.camera, S.scene); for(const m of [].concat(o.material)) baked.push(S.r.properties.get(m).currentProgram); }
-  const i = baked.findIndex(p => p && p.isReady()); if(i >= 0) baked.splice(i, 1)[0].getUniforms();
+  const t0 = performance.now(); while(ahead.length && performance.now() - t0 < 3){ const o = ahead.pop(); if(!o.parent) continue; const L = S.r.info.programs, had = L.length; S.r.setRenderTarget(null); S.r.compile(o, S.camera, S.scene); baked.push(...L.slice(had)); /* 看新長出來幾支，不看材質上記的那一支：兩面都要畫的（火、玻璃）一次編兩支，只記得最後一支 */ }
+  const i = baked.findIndex(p => !p.program || p.isReady()), p = i < 0 ? null : baked.splice(i, 1)[0]; if(p && p.program) p.getUniforms();      /* 沒有 program＝等到一半人走了，那一支已經丟掉 */
 }
 let pace = 16;      /* 最近平均一格隔多久 */
 function frame(t){
