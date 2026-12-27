@@ -27,7 +27,32 @@ const sh = (A, s) => A.body(s > 0 ? "Left" : "Right", V(0, 1.2, .5)).sh;
 /* 從肩膀算的位置：x 往外、y 往上、z 往前，單位是手臂長。每個人手長不一樣，寫死會被拉直 */
 const from = (A, s, x, y, z) => { const j = sh(A, s), n = A.reach(); return [j.x + s * x * n, j.y + y * n, j.z + z * n]; };
 const both = f => ({L:hand(f(1, "l", 0)), R:hand(f(-1, "r", 1))});
-const desk = A => A.desk + .10;
+const desk = A => A.desk + .10, flat = (A, on) => { if(A.fingers) for(const s of ["Left", "Right"]) A.fingers.to(s, on ? "攤平" : null, 1, 180); };
+
+/* 中指有兩種：hand 自己的手、foam 掏出一隻比頭還大的泡棉手。手指沒有分開的人（A.fingers 是 null）一律泡棉手 */
+export const FINGER = "hand";
+/* 中指：一隻手握拳舉到你面前，另一隻手在旁邊搖把手。搖一圈中指上來一截、整隻手脹大一號；搖到頂，下巴抬起來看你，往前頂一下，再漏氣縮回去 */
+const flip = A => {
+  const [H, c, s] = near(A), F = A.fx, G = shape(A), o = H === "L" ? "R" : "L", oc = o === "L" ? "l" : "r", h = home(A, c), ho = home(A, oc), hs = s > 0 ? "Left" : "Right", g = A.fingers, T = 3050, t0 = 470, turn = 280, n = 3, t1 = t0 + turn * n, big = 2.5, far = Math.abs(A.base.look) > 14, bk = far ? -16 : 0;
+  /* 手腕站在臉旁邊、伸到前面：脹大之後手指尖差不多到眼睛的高度，不蓋住臉。左右兩家往桌子那邊伸，人往後讓 */
+  const a = far ? from(A, s, .20, .22, .82) : from(A, s, F.low ? .52 : .46, .20, .62), k0 = up(a, -s * .52, -.10, .06), R = .15, P = {...F.show(H, a), c:1, t:1, o:.6, f:1}, C = {p:-20, w:46, r:58, c:.95, t:.9, o:.6, f:1}, crank = []; if(F.low){ a[1] = Math.max(a[1], F.low + .30); k0[1] = Math.max(k0[1], F.low + .34); }
+  for(let i = 0; i <= n * 4; i++){ const e = i / 4 * Math.PI * 2; crank.push([t0 + i * turn / 4, up(k0, -s * Math.sin(e) * R, Math.cos(e) * R, 0), i ? {} : C]); }
+  const jolt = [...Array(n)].flatMap((_, i) => [[t0 + turn * (i + .35), up(a, 0, -.03, 0)], [t0 + turn * (i + .75), up(a, 0, .03 + i * .02, 0)]]);
+  return {q:1, T, still:t1 + 420, b:body([[240, {lean:4, nod:9, shrug:.2}], [t0, {lean:3 + bk, nod:11, look:s * 6, tilt:s * 3}], ...[...Array(n)].flatMap((_, i) => [[t0 + turn * (i + .4), {lean:4 + bk, nod:13, side:-s * 2, shrug:.5}], [t0 + turn * (i + .9), {lean:2 + bk, nod:10, side:s * 1, shrug:.1}]]), [t1 + 170, {lean:-6 + bk, nod:-9, look:0, tilt:-s * 9, side:-s * 3, shrug:.6}], [t1 + 460, {lean:-4 + bk, nod:-7, tilt:-s * 10, shrug:.2}], [t1 + 680, {lean:5 + bk, nod:-1, tilt:-s * 11, push:.06}], [t1 + 860, {lean:-2 + bk, nod:-7, tilt:-s * 11, push:0}], [T - 480, {lean:-2 + bk, nod:-6, tilt:-s * 9}], [T - 40, {}]]),
+    [H]:hand([[230, up(mid(h, a, .55), s * .12, .02, .06), {p:-44, w:0, r:120, c:.8, f:1}], [t0 - 30, a, P], ...jolt, [t1 + 130, up(a, s * .02, .14, 0), {p:P.p - 4}], [t1 + 460, up(a, s * .02, .10, 0), {p:P.p - 2}], [t1 + 680, up(a, 0, .04, .20), {p:P.p + 10}], [t1 + 860, up(a, s * .02, .12, .01), {p:P.p - 4}], [T - 480, up(a, s * .02, .10, 0), {...P, p:P.p - 2}], [T - 250, up(mid(h, a, .5), s * .10, .03, .06), {p:-40, r:90, c:.6}], [T - 20, h, rest(A, c)]]),
+    [o]:hand([[230, up(mid(ho, k0, .55), -s * .10, .02, .05), {p:-10, w:30, r:30, c:.6, f:1}], ...crank, [t1 + 180, up(k0, -s * .30, -.10, -.10), {p:10, c:.2, r:20}], [t1 + 560, ho, rest(A, oc)], [T - 40, ho]]),
+    e:[...[...Array(n)].map((_, i) => [t0 + turn * i + 70, () => { F.sound("squeak", .6); g.to(hs, "中指", [.42, .72, 1][i], turn * .7); g.swell(hs, 1 + (big - 1) * (i + 1) / n, turn * .9); }]), [t1 + 40, () => F.sound("pop", 1)], [T - 480, () => { F.sound("whoosh", .5); g.swell(hs, 1, 300); }], [T - 330, () => g.to(hs, null, 0, 200)]]};
+};
+/* 比中指：低頭往底下掏，掏出一隻比頭還大的泡棉手，慢慢推到你面前，還挑一下 */
+const foam = A => {
+  const [H, c, s] = near(A), F = A.fx, G = shape(A), o = H === "L" ? "R" : "L", oc = o === "L" ? "l" : "r", h = home(A, c), low = [s * .70, F.low ? F.low - .75 : A.desk - .55, F.low ? .16 : .42], T = 2850,
+    /* 左右兩家：手往桌子那邊伸、人往後讓，泡棉手才會在臉旁邊，不是蓋在臉上 */
+    far = Math.abs(A.base.look) > 14, a = far ? from(A, s, .16, .20, .93) : [s * Math.max(1.02, G.W + .42), sh(A, s).y + .06, .72], bk = far ? -21 : 0, aw = s * (far ? 11 : 2);
+  const P = {p:-78, w:0, r:150, c:1, t:.9, o:.35, f:1}, st = [[260, {lean:9, side:-s * 5, nod:15, look:s * 14}], [560, {lean:10, side:-s * 6, nod:17, look:s * 16}], [720, {lean:-6 + bk, nod:-6, look:0, side:aw, shrug:.6}], [1000, {lean:-3 + bk, nod:-3, tilt:-s * 9, shrug:.2}], [1450, {lean:3 + bk, nod:2, tilt:-s * 11, push:.05}], [1620, {lean:-1 + bk, nod:-4, tilt:-s * 11, push:.03}], [1790, {lean:4 + bk, nod:2, tilt:-s * 11, push:.06}], [2350, {side:aw, lean:2 + bk, nod:0, tilt:-s * 9, push:.05}], [2760, {}]];
+  return {q:1, T, still:1250, b:body(st), [H]:hand([[240, mid(h, low, .7), {p:30, c:.3, f:1, w:0, r:20}], [420, low, {p:40, c:.8}], [590, up(low, 0, -.05, 0), P], [800, up(a, s * .06, .20, .04), {p:-88}], [950, a, {p:-78}], [1450, up(a, 0, .05, .16), {p:-74}], [1620, up(a, 0, .20, .02), {p:-84}], [1790, up(a, 0, .04, .18), {p:-72}], [2330, up(a, 0, .05, .16), {p:-74}], [2600, up(low, s * .10, -.05, 0), {p:-78}], [T - 20, h, rest(A, c)]]),
+    [o]:hand([[420, home(A, oc), rest(A, oc)], [900, [-s * .40, home(A, oc)[1] + .05, home(A, oc)[2] - .08], {w:52, f:1}], [2400, [-s * .40, home(A, oc)[1] + .05, home(A, oc)[2] - .08], {w:52}], [T - 40, home(A, oc), rest(A, oc)]]),
+    e:[[330, () => F.sound("rummage", .8)], [635, () => { F.finger(s); F.sound("pop", 1); }], [800, () => F.sound("whoosh", .5)], [1455, () => F.sound("squeak", .7)], [1795, () => F.sound("squeak", .7)], [2530, () => F.put()]]};
+};
 
 Object.assign(ACTS, {
   /* 拍桌：吸氣、兩手舉過頭，停半拍，一起砸下去；人跟著往前撲，瞪著你不動，然後若無其事坐回去 */
@@ -35,19 +60,10 @@ Object.assign(ACTS, {
     const t1 = 640, t2 = 1650, F = A.fx, y = desk(A), z = F.low ? .30 : home(A, "r")[2] + .10, hi = F.low ? .30 : .12;
     return {q:1, T:2300, still:t1 + 300, b:body([[170, {lean:5, nod:9, shrug:-.3, rise:-.05}], [420, {lean:-17, nod:-13, shrug:1.3, rise:hi, push:-.08}], [t1 - 60, {lean:-19, nod:-15, shrug:1.4, rise:hi + .04, push:-.10}], [t1 + 25, {lean:20, nod:13, shrug:-.6, rise:-.16, push:.12}], [t1 + 190, {lean:17, nod:-6, shrug:.9, rise:-.04, push:.10}], [t1 + 330, {lean:17, nod:-4, tilt:6, shrug:.8, push:.10}], [t2 - 330, {lean:17, nod:-5, tilt:6, shrug:.8, push:.10}], [t2 - 60, {lean:15, nod:-5, tilt:-6, shrug:.7, push:.08}], [2200, {}]]),
       ...both((s, c, i) => { const a = from(A, s, .42, .98, .12), d = [s * (F.low ? .84 : .66 + .08 * (1 - i)), y, z]; return [[150, up(home(A, c), s * .10, -.02, -.10), {p:4, c:.9, f:1}], [420, a, {p:-84, w:-6, r:0, c:-.10, t:-.2, o:.7}], [t1 - 95, up(a, s * .03, .07, -.10), {p:-92}], [t1 + i * 16, d, {p:2, w:F.low ? 58 : 16, r:0, c:-.14, t:-.2, o:.35}, 1], [t2, d, {p:2}], [2230, home(A, c), rest(A, c)]]; }),
-      e:[[190, () => F.sound("gasp", .8)], [t1 - 8, () => { F.sound("bang", 1); F.jolt(1); }], [t1 + 28, () => F.dust()]]};
+      e:[[190, () => F.sound("gasp", .8)], [330, () => flat(A, 1)], [t2 + 60, () => flat(A, 0)], [t1 - 8, () => { F.sound("bang", 1); F.jolt(1); }], [t1 + 28, () => F.dust()]]};
   },
 
-  /* 比中指：低頭往底下掏，掏出一隻比頭還大的泡棉手，慢慢推到你面前，還挑一下 */
-  finger:A => {
-    const [H, c, s] = near(A), F = A.fx, G = shape(A), o = H === "L" ? "R" : "L", oc = o === "L" ? "l" : "r", h = home(A, c), low = [s * .70, F.low ? F.low - .75 : A.desk - .55, F.low ? .16 : .42], T = 2850,
-      /* 左右兩家：手往桌子那邊伸、人往後讓，泡棉手才會在臉旁邊，不是蓋在臉上 */
-      far = Math.abs(A.base.look) > 14, a = far ? from(A, s, .16, .20, .93) : [s * Math.max(1.02, G.W + .42), sh(A, s).y + .06, .72], bk = far ? -21 : 0, aw = s * (far ? 11 : 2);
-    const P = {p:-78, w:0, r:150, c:1, t:.9, o:.35, f:1}, st = [[260, {lean:9, side:-s * 5, nod:15, look:s * 14}], [560, {lean:10, side:-s * 6, nod:17, look:s * 16}], [720, {lean:-6 + bk, nod:-6, look:0, side:aw, shrug:.6}], [1000, {lean:-3 + bk, nod:-3, tilt:-s * 9, shrug:.2}], [1450, {lean:3 + bk, nod:2, tilt:-s * 11, push:.05}], [1620, {lean:-1 + bk, nod:-4, tilt:-s * 11, push:.03}], [1790, {lean:4 + bk, nod:2, tilt:-s * 11, push:.06}], [2350, {side:aw, lean:2 + bk, nod:0, tilt:-s * 9, push:.05}], [2760, {}]];
-    return {q:1, T, still:1250, b:body(st), [H]:hand([[240, mid(h, low, .7), {p:30, c:.3, f:1, w:0, r:20}], [420, low, {p:40, c:.8}], [590, up(low, 0, -.05, 0), P], [800, up(a, s * .06, .20, .04), {p:-88}], [950, a, {p:-78}], [1450, up(a, 0, .05, .16), {p:-74}], [1620, up(a, 0, .20, .02), {p:-84}], [1790, up(a, 0, .04, .18), {p:-72}], [2330, up(a, 0, .05, .16), {p:-74}], [2600, up(low, s * .10, -.05, 0), {p:-78}], [T - 20, h, rest(A, c)]]),
-      [o]:hand([[420, home(A, oc), rest(A, oc)], [900, [-s * .40, home(A, oc)[1] + .05, home(A, oc)[2] - .08], {w:52, f:1}], [2400, [-s * .40, home(A, oc)[1] + .05, home(A, oc)[2] - .08], {w:52}], [T - 40, home(A, oc), rest(A, oc)]]),
-      e:[[330, () => F.sound("rummage", .8)], [635, () => { F.finger(s); F.sound("pop", 1); }], [800, () => F.sound("whoosh", .5)], [1455, () => F.sound("squeak", .7)], [1795, () => F.sound("squeak", .7)], [2530, () => F.put()]]};
-  },
+  finger:A => (FINGER === "hand" && A.fingers ? flip : foam)(A),
 
   /* 拜牌：三炷香舉到額頭，恭恭敬敬拜三下，睜一隻眼偷看有沒有靈 */
   pray:A => {

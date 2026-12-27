@@ -30,9 +30,11 @@ export default K => {
     /* 拿在手上、正面朝鏡頭：長的那一邊順著 u。stiff＝長邊一定照 u 走，正面能朝多少算多少（香不能為了朝鏡頭往臉上倒） */
     const show = (g, p, u, stiff) => { bz.copy(A.root.worldToLocal(cam.copy(S.camera.position))).sub(p).normalize(); by.copy(u); if(stiff) bz.addScaledVector(by, -by.dot(bz)).normalize(); else by.addScaledVector(bz, -u.dot(bz)).normalize(); bx.crossVectors(by, bz); g.position.copy(p); g.quaternion.setFromRotationMatrix(m4.makeBasis(bx, by, bz)); };
     const tip = s => V(0, 0, 1).applyQuaternion(A.palm(s)), G = shape(A); let bub = null;
-    /* 只用一隻手的動作：左右兩家朝著牌桌坐、臉轉過來看你，用離你遠的那隻往桌子上面伸：靠你這隻會擋在自己臉前面；直拿的左右兩家用靠畫面中間那隻，伸到外面會壓到名牌、跑出畫面；自己也是 */
-    const l = A.base.look, side = !r ? me.x > 0 ? -1 : 1 : K.port && r !== 2 ? r - 2 : Math.abs(l) > 14 ? -Math.sign(l) : -A.me.side;
+    /* 只用一隻手的動作：左右兩家朝著牌桌坐、臉轉過來看你，用離你遠的那隻往桌子上面伸：靠你這隻會擋在自己臉前面；直拿的左右兩家用靠畫面中間那隻，伸到外面會壓到名牌、跑出畫面；自己也是。對家橫的時候名牌在畫面左邊，用右邊那隻 */
+    const l = A.base.look, side = !r ? me.x > 0 ? -1 : 1 : K.port && r !== 2 ? r - 2 : r === 2 && !K.port ? 1 : Math.abs(l) > 14 ? -Math.sign(l) : -A.me.side;
     const F = {low, side, mute:false, last:null,
+      /* 手放在 a 的時候，要怎麼轉手背才正對著看的人（給 hand 的 p、w、r）。鏡頭在每一家的方向都不一樣，電腦、直拿、自己冒出來的那一位也不一樣，寫死一個角度只有一家看得懂 */
+      show(h, a){ const c = A.root.worldToLocal(S.camera.position.clone()).sub(V(...a)), sg = h === "L" ? 1 : -1; return {p:-90 - Math.atan2(c.y, Math.hypot(c.x, c.z)) / deg, w:sg * (A.yaw(h === "L" ? "Left" : "Right", a[0], a[2]) - Math.atan2(c.x, c.z)) / deg, r:180}; },
       sound(k, g){ if(F.mute){ F.last = [k, g]; return; } const f = K.SND.sfx[k]; if(f) f({pan:PAN[r], far:FAR[r], gain:g}); },
       jolt(power){ if(!reduced && K.TB.jolt) K.TB.jolt({r, power}); },
       put(burst){ if(burst && bub) bub.burst(); else X.clear(r); },
@@ -55,7 +57,7 @@ export default K => {
     const c = Object.assign({}, A.cur), still = {q:1, T:1500, b:{}, L:{}, R:{}}; for(const k in c){ const h = /^[lr][xyzopwrctkhf]$/.test(k) ? k[0] === "l" ? still.L : still.R : null; (h || still.b)[h ? k[1] : k] = [1, 1500].map(t => [t, h ? c[k] : c[k] - A.base[k]]); } A.set(c);
     return A.play("still", still).then(cut => { X.drop(); if(!cut) A.set(A.base); return cut; });
   };
-  const play = (r, A, name, low) => { A.fx = kit(r, A, low); if(reduced) return freeze(r, A, name); return A.go(name, {}).then(cut => { X.clear(r, cut); return cut; }); };
+  const play = (r, A, name, low) => { A.fx = kit(r, A, low); if(reduced) return freeze(r, A, name); return A.go(name, {}).then(cut => { X.clear(r, cut); if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, 160); A.fingers.swell(s, 1, 160); } return cut; }); };
   const others = r => { for(const t of [1, 2, 3]){ const A = who(t), B = who(r); if(t === r || !A || !B || Math.random() > .9) continue; K.later(160 + Math.random() * 320, () => A.eye(A.root.worldToLocal(B.root.localToWorld(V(0, B.headTop() - .8, 0))), .6, 1300)); } };
   function act(r, name){
     if(over || K.MJ.dealing || !NAMES.has(name)) return false;

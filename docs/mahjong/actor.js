@@ -11,6 +11,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { model } from "./people_store.js";
 import { dress } from "./actor_skin.js";
 import { ACTS } from "./actor_acts.js";
+import { fingers } from "./fingers.js";
 export { ACTS };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, deg = Math.PI / 180;
@@ -269,7 +270,7 @@ export async function actor(id, o){
   for(const s of ["Left", "Right"]) S[s].cup = chin.clone().add(V(S[s].sg * .20, -.34, -.10));
   /* 不要了：這一份的骨架和材質丟掉。形狀和貼圖是正本的（people_store.js 的 keepOnly 才丟） */
   A.dispose = () => { finish(true); A.acting = ""; root.removeFromParent(); body.traverse(n => { if(n.isSkinnedMesh) n.skeleton.dispose(); }); mats.forEach(m => m.dispose()); };
-  A.mats = mats; A.rebase({}); A.shY = S.Right.ua.X.y; return A;
+  A.mats = mats; A.rebase({}); A.shY = S.Right.ua.X.y; A.fingers = fingers(A);      /* 骨頭沒有分五根的人是 null */ return A;
 }
 /* 臉朝你。臉是一張正面的畫，側過去、低下去看就不像本人：算出他的頭到鏡頭的方向，左右轉到八成五、上下抬到六成五；全轉到底會像在看天花板上的人。
    g＝包著 A.root 的那一層（已經擺好位置、放進場景），cam＝鏡頭。回傳的給 A.rebase */
