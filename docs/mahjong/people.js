@@ -79,7 +79,11 @@ export function table(K){
   K.hear("seats", L => { if(out){ out.late = L; return; } for(const r of [1, 2, 3]){ const ch = L[r] && L[r].ch || ""; if(ch === want[r]) continue; want[r] = ch; tries[r] = 0; come(r); } settle(); });
 
   /* 抓位最後站的地方跟椅子差一點（show_grab.js 有自己的一份位置和大小）：滑過去坐好，不要跳一格 */
-  const ease = L => { L = L.map(o => Object.assign(o, {p1:o.g.position.clone(), k1:o.g.scale.x, y1:o.g.rotation.y})).filter(o => o.p.distanceTo(o.p1) > .01 || Math.abs(o.k - o.k1) > .01); if(!L.length) return; const t0 = performance.now(), key0 = key, off = K.tick(() => { const t = Math.min(1, (performance.now() - t0) / 420), k = key === key0 ? t * t * (3 - 2 * t) : 1; if(key === key0) for(const o of L){ o.g.position.lerpVectors(o.p, o.p1, k); o.g.scale.setScalar(o.k + (o.k1 - o.k) * k); o.g.rotation.y = o.y + Math.atan2(Math.sin(o.y1 - o.y), Math.cos(o.y1 - o.y)) * k; } if(k >= 1) off(); }); };
+  const ease = L => {
+    L = L.map(o => Object.assign(o, {p1:o.g.position.clone(), k1:o.g.scale.x, d:Math.atan2(Math.sin(o.g.rotation.y - o.y), Math.cos(o.g.rotation.y - o.y))})).filter(o => o.p.distanceTo(o.p1) > .01 || Math.abs(o.k - o.k1) > .01); if(!L.length) return;
+    const put = k => { for(const o of L){ o.g.position.lerpVectors(o.p, o.p1, k); o.g.scale.setScalar(o.k + (o.k1 - o.k) * k); o.g.rotation.y = o.y + o.d * k; } }; put(0); /* 先放回起點：不放的話，第一格會閃一下新位子 */
+    const t0 = performance.now(), key0 = key, off = K.tick(() => { const t = key === key0 ? Math.min(1, (performance.now() - t0) / 420) : 1; if(key === key0) put(t * t * (3 - 2 * t)); if(t >= 1) off(); });
+  };
 
   /* ---- 借人 ---- 抓位那一段（show_grab.js）大家要起來走，用的就是已經坐在這裡的三位，不另外載一份。
      借出去的時候這裡照樣載人，但不擺位置、不演、不量頭頂。順序：lend → sit（知道要換去哪了）→ back */
