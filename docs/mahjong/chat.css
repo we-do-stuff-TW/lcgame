@@ -93,10 +93,14 @@ body:has(.res:not([hidden])) .talk{justify-content:flex-start}
   .ch-bar{height:calc(128px + var(--sab))}
 }
 /* 直拿、但沒有全螢幕那麼長（瀏覽器有網址列）：左上角剛好是三家的名牌，字幕搬到右下角、自己名牌的右邊。
-   看長寬比不看高度；橫拿的小手機寬度也不到 760，要排除，不然整條壓在手牌上。寬度照名牌最寬（三分之一）算 */
+   看長寬比不看高度；橫拿的小手機寬度也不到 760，要排除，不然整條壓在手牌上。寬度照名牌最寬（三分之一）算；
+   第二版自己的名牌排在計台牌右邊，會更靠右，show_tai.js 量好寫在 --ta-r。--chat＝聊天鈕占掉右下角多寬，計台牌那一排不准伸進來 */
 @media (max-width:760px) and (min-height:521px) and (min-aspect-ratio:12/25) and (max-aspect-ratio:1/1){
-  .talk{top:auto;bottom:14px;left:auto;right:calc(14px + var(--sar));width:calc((200vw + 28px)/3 - 34px)}
-  body:has(#wait:not([hidden])) .talk .lines{display:none}
+  .talk{top:auto;bottom:14px;left:auto;right:calc(14px + var(--sar));width:calc(100vw - var(--ta-r,33.4vw) - 24px - var(--sar))}
+  body:has(.talk:not([hidden])){--chat:calc(66px + var(--sar))}
+  body:has(#wait:not([hidden]),.ta.open:not(.off)) .talk .lines{display:none}
+  /* 在選吃碰胡：那幾個毛筆字就站在這裡（show_act.js），「過」剛好在聊天鈕上面，選完再出來 */
+  body:has(.ak) .talk{visibility:hidden}
   body:has(.res:not([hidden])) .talk{justify-content:flex-end}
 }
 /* 房主的「開始」黏在規則上面：聊天列本來就有的底往上延伸，按鈕疊在它上面，兩旁不露出半個字 */

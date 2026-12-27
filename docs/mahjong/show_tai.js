@@ -9,8 +9,10 @@ import { now } from "./tai_now.js";
 
 const CSS = `
 body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
-.ta{--h:112px;position:fixed;left:14px;z-index:19;display:flex;align-items:flex-end;gap:8px;transition:opacity .2s var(--e-std)}
-.ta.off,body.typing .ta,body:has(.res:not([hidden])) .ta{opacity:0;pointer-events:none}   /* typing＝手機正在打字：打字框就在它的位置上 */
+.ta{--h:112px;position:fixed;left:14px;z-index:19;display:flex;align-items:flex-end;gap:8px;transition:opacity .2s var(--e-std);pointer-events:none}
+/* 外框直拿時橫跨整個下緣，它自己不准接手指，不然聊天字幕和聊天鈕都按不到（12-27 踩過） */
+body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){pointer-events:auto}
+.ta.off,body.typing .ta,body:has(.res:not([hidden])) .ta{opacity:0}   /* typing＝手機正在打字：打字框就在它的位置上 */
 .ta-l{display:grid;justify-items:center;flex:none}
 .ta-c{position:relative;display:block;width:calc(var(--h)*1.36);height:var(--h);perspective:calc(var(--h)*5);transition:scale .18s var(--e-out)}
 .ta-c:active{scale:.97;transition-duration:.07s}.ta-c:focus-visible{border-radius:calc(var(--h)*.12)}
@@ -48,9 +50,10 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52)}
 .ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
 .ta.up.flip .ta-p{left:auto;right:0;transform-origin:100% 100%}
-.ta[data-m=ph]{left:12px;right:12px;gap:12px;align-items:center}
+/* 右邊讓給誰：--chat＝連線時右下角的聊天鈕（chat.css），--flag＝我自己連莊的旗子 */
+.ta[data-m=ph]{left:12px;right:max(12px,var(--chat,0px),var(--flag,0px));gap:12px;align-items:center}
 .ta[data-m=ph] .ta-l{display:flex;gap:12px;align-items:center}
-.ta[data-m=ph] .ta-b{display:grid;justify-items:start;gap:3px;min-width:0;height:auto;margin:0;padding:0;background:none;box-shadow:none}.ta[data-m=ph] .ta-b.on::before{display:none}
+.ta[data-m=ph] .ta-b{display:grid;justify-items:start;gap:3px;min-width:0;height:auto;margin:0;padding:0;background:none;box-shadow:none}.ta[data-m=ph] .ta-b.on::before{display:none}.ta[data-m=ph] .ta-b b{max-width:84px;overflow:hidden;text-overflow:ellipsis}
 .ta[data-m=ph] .ta-p{flex:1;width:auto;min-width:0;min-height:var(--h);display:flex;flex-direction:column;justify-content:center;gap:7px;padding:8px 14px}
 .ta[data-m=ph].open .ta-b{display:none}
 .ta[data-m=ph] .ta-p ul{display:flex;flex-wrap:wrap;gap:0 16px;margin:0;padding:0;border:0}.ta[data-m=ph] .ta-p li{gap:6px;font-size:15px;line-height:24px}.ta[data-m=ph] .ta-p li b{font-size:16px;line-height:24px}
@@ -60,10 +63,14 @@ body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
 .ta[data-m=ph] .ta-w .t{grid-row:1/4;--w:40px!important}.ta[data-m=ph] .ta-w b{font-size:20px}.ta[data-m=ph] .ta-w b.r{font-size:15px}
 .ta-w s{display:none}.ta[data-m=ph] .ta-w s{display:block;text-decoration:none;font-size:13px;line-height:18px;color:var(--ink-2)}.ta[data-m=ph] .ta-p:has(.ta-w){padding-block:6px}
 .ta[data-m=ph] .ta-p{overflow:auto;scrollbar-width:none}.ta[data-m=ph] .ta-p::-webkit-scrollbar{display:none}
+/* 有聊天鈕的時候窄了 54：牌縮一點，聽兩張還放得下，更多張自己往左滑 */
+body:has(.talk:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-p{padding-inline:11px}body:has(.talk:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w{gap:11px}body:has(.talk:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w div{column-gap:5px}body:has(.talk:not([hidden])) .ta[data-m=ph]:not(.slim) .ta-w .t{--w:33px!important}
+/* 旗子也站在右下角：字幕先收著，不壓在旗面上（沒看的句數鈕上有） */
+body:has(.ta.flag[data-m=ph]:not(.off)) .talk .lines{display:none}
 /* 在選吃碰胡：那一排字要用計台牌右邊的空地 */
 body:has(.ak) .ta[data-m=ph] .ta-p{display:none}
 /* 手牌下面只剩一條縫的矮手機：整排壓成一條 */
-.ta.slim{left:8px;right:8px;gap:8px}.ta.slim .ta-l{gap:10px}.ta.slim .ta-b{display:flex;align-items:baseline;gap:6px}
+.ta.slim{left:8px;right:max(8px,var(--chat,0px),var(--flag,0px));gap:8px}.ta.slim .ta-l{gap:10px}.ta.slim .ta-b{display:flex;align-items:baseline;gap:6px}
 .ta.slim .ta-p{height:var(--h);flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:0 9px;border-radius:9px}.ta.slim .ta-p:has(.ta-w){padding-block:0}
 .ta.slim .ta-p ul{flex:none;flex-wrap:nowrap;gap:0 12px}.ta.slim .ta-w{gap:9px}.ta.slim .ta-w div{display:flex;flex:none;gap:2px}.ta.slim .ta-w .t{--w:19px!important;margin-right:3px}.ta.slim .ta-w b+s{margin-left:4px}.ta.slim .ta-w b{font-size:18px}.ta.slim .ta-w b.r{font-size:14px}
 `;
@@ -134,13 +141,16 @@ export default K => {
     if(m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8); }
   card.onclick = () => { open = !open; K.SND.sfx.tap({}); paint(); };
   const poke = track(K, x => {
-    S = x; box.classList.toggle("off", !x); if(!x){ n = null; open = false; K.MJ.redraw("waits"); return; } if(n === null) K.MJ.redraw("waits");
-    if(x.N.sum !== n) flip(x.N.sum); if(x.gain.length) shine(K, x.gain); paint(); dock(); K.later(500, dock);
+    S = x; box.classList.toggle("off", !x); if(!x){ edge(); n = null; open = false; K.MJ.redraw("waits"); return; } if(n === null) K.MJ.redraw("waits");
+    if(x.N.sum !== n) flip(x.N.sum); if(x.gain.length) shine(K, x.gain); paint(); dock(); edge(); K.later(500, dock);
   });
+  /* 直拿時聊天字幕接在我的名牌右邊：名牌到哪裡，寫給 chat.css 用（名字有長有短，不能用猜的）。只量名牌自己，展開聽牌表的時候字幕本來就收著 */
+  const left = box.querySelector(".ta-l"), edge = () => { const on = box.dataset.m === "ph" && !box.classList.contains("off"), s = document.body.style; if(on) s.setProperty("--ta-r", left.getBoundingClientRect().right.toFixed(0) + "px"); else s.removeProperty("--ta-r"); };
+  const ro = new ResizeObserver(edge); ro.observe(left); K.on(() => { ro.disconnect(); document.body.style.removeProperty("--ta-r"); });
   const own = () => { base.classList.toggle("on", me.classList.contains("on")); for(const q of ["b", "i"]){ const v = me.querySelector(q).textContent, o = base.querySelector(q); if(o.textContent !== v) o.textContent = v; } };
   const ob = new MutationObserver(own); ob.observe(me, {attributes:true, childList:true, subtree:true, characterData:true}); K.on(() => ob.disconnect()); own();
   const fit2 = () => {
-    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); if(K.bag.right && K.bag.right.px) box.style.right = K.bag.right.px + "px"; box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
+    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); const flag = K.bag.right && K.bag.right.px || 0; box.style.setProperty("--flag", flag + "px"); box.classList.toggle("flag", !!flag); box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
     if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; return; }
     dock();
   };
