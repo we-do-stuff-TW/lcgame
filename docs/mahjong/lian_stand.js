@@ -1,52 +1,64 @@
-/* 連莊的旗子立在莊家身邊的哪裡、多大、連幾次開幾幅 */
+/* 連莊的旗子立在莊家身邊的哪裡、多寬、連幾次開幾幅。
+   三家同一套：連一次一面、兩次兩面、三次三面，題字的那一面最靠近他。對面那家立在他右手邊（畫面右邊），不躲在他後面：頭和椅背一擋就少一面。
+   人的頭髮有寬有窄（最寬的多出四成），所以旁邊空多少是當場量他的，不寫死 */
 import { THREE, V, clamp } from "./lian_kit.js";
 
-export const FLOOR = -2.3, OPEN = .27;
+export const FLOOR = -2.3, PLY = 1.93 /* 一幅的寬是半幅（pw）的幾倍 */;
 /* 畫面上一點打到高 y 的水平面／直線上，反過來問世界座標 */
 export const pxY = (K, x, y, z) => (1 - V(x, y, z).project(K.S.camera).y) / 2 * K.S.boxH;
+const pxX = (K, x, y, z) => (V(x, y, z).project(K.S.camera).x + 1) / 2 * K.S.boxW, atX = (K, px, y, z) => (px / K.S.boxW * 2 - 1) / V(1, y, z).project(K.S.camera).x;      /* 鏡頭左右都在正中間，同一個深度上 x 跟畫面成正比 */
 export const topAt = (K, x, z, py) => { let a = -2, b = 9; for(let i = 0; i < 24; i++){ const m = (a + b) / 2; if(pxY(K, x, m, z) > py) a = m; else b = m; } return a; };
 /* 頭頂在哪：人坐好了就量他的；還沒到的（素材拿不到也是）先當他在椅子上那麼高 */
-const crown = (K, who, m) => m ? m.a.peak(K.S.camera) : V(who === 1 ? 6.95 : -6.95, 3.02, .1);
-/* 每一家的旗子立在哪（房間單位）。
-   at＝固定不動的那一邊（題字的兩扇）、sg＝往哪邊打開、yaw＝轉幾度、pw＝一扇多寬、top＝頂端在畫面上多高（點） */
-function place(K, who, m){
-  const h = K.S.boxH, port = K.port, s = h / 900;
-  if(port && who){ const x = [0, 1.76, 1.98, -1.78][who], z = -8.35; return {at:[x, z], sg:who === 1 ? 1 : -1, yaw:0, pw:.605, H:topAt(K, x, z, h < 720 ? 47 : 50) - FLOOR}; }
-  if(who === 2) return {at:[3.62, -8.6], sg:-1, yaw:0, pw:1.36, H:topAt(K, 2, -8.6, Math.max(8, 26 * s)) - FLOOR};
-  const k = who === 1 ? 1 : -1, x = k * 6.10, z = -4.45, hd = crown(K, who, m), head = pxY(K, hd.x, hd.y, hd.z);
-  return {at:[x, z], sg:k, yaw:-k * .50, pw:.72, H:topAt(K, x, z, Math.max(52 * s, h < 520 ? 40 : 0, head - 190 * s)) - FLOOR};
-}
+const crown = (K, who, m) => m ? m.a.peak(K.S.camera) : V(who === 1 ? 6.85 : -6.85, 2.6, .1);
+/* 他的頭（含頭髮）在畫面上從哪到哪。只看頭骨帶著的點：手會伸來伸去，算進去的話位置每次都不一樣 */
+const span = (K, r, m) => {
+  if(!m){ const x = K.port ? [0, 3.45, 0, -3.45][r] : 0, w = K.port ? .95 : 1.3; return [pxX(K, x - w, 1, -7), pxX(K, x + w, 1, -7)]; }
+  let a = 1e9, b = -1e9; m.a.root.updateWorldMatrix(true, true); m.a.root.traverse(o => { if(!o.isSkinnedMesh) return; const g = o.geometry.attributes, h = o.skeleton.bones.indexOf(m.a.B.Head), v = V(); for(let i = 0; i < g.position.count; i += 5) if(g.skinIndex.getX(i) === h && g.skinWeight.getX(i) > .5){ o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).project(K.S.camera); a = Math.min(a, v.x); b = Math.max(b, v.x); } });
+  return [(a + 1) / 2 * K.S.boxW, (b + 1) / 2 * K.S.boxW];
+};
+/* 連線時的聊天鈕（chat.css 的 .talk）：旗子讓開它 */
+export const talk = () => { const b = document.querySelector(".talk button"); if(!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return {x0:r.left, y0:r.top, x1:r.right, y1:r.bottom}; };
 
-/* 開滿的時候最外面那支柱子的頭要在畫面裡（離邊 12 點）。裝得下就照原本的寬，裝不下才縮。reach＝那種旗子最遠伸到全長的幾成 */
-const inside = (K, l, pw, H, reach) => { const out = w => { const L = l.n * w * Math.cos(OPEN) * reach, p = V(l.at[0] + l.sg * L * Math.cos(l.yaw), FLOOR + H, l.at[1] - l.sg * L * Math.sin(l.yaw)).project(K.S.camera); return (1 - l.sg * p.x) / 2 * K.S.boxW - 12; }; if(out(pw) >= 0) return pw; let a = pw * .3, b = pw; for(let i = 0; i < 20; i++){ const m = (a + b) / 2; if(out(m) >= 0) a = m; else b = m; } return a; };
+/* 開滿的時候最外面那支柱子離邊（lim，畫面的點）還有多少；裝得下就照原本的寬，裝不下才縮。reach＝那種旗子最遠伸到全長的幾成 */
+const inside = (K, l, W, H, reach, lim) => { const out = w => { const L = l.n[2] * w * reach; return l.sg * (lim - pxX(K, l.at[0] + l.sg * L * Math.cos(l.yaw), FLOOR + H, l.at[1] - l.sg * L * Math.sin(l.yaw))); }; if(out(W) >= 0) return W; let a = W * .3, b = W; for(let i = 0; i < 20; i++){ const m = (a + b) / 2; if(out(m) >= 0) a = m; else b = m; } return a; };
 
-/* 直拿連線時聊天鈕站在右下角，占掉多寬（chat.css、show_sit.js 的 --corner）。沒有人可以聊、鈕不在那裡＝0 */
-export const corner = K => { const t = K.port && K.net && K.MJ.NET.chatOn() && document.querySelector(".talk"); return t ? parseFloat(getComputedStyle(t).getPropertyValue("--corner")) || 0 : 0; };
-
-/* 旗子立在哪、多大、連幾次開幾扇：原本的金畫和第三輪的三種旗子（lian_flags.js）都從這裡拿，換布不換位置。
-   legs 每一組：at 從哪裡站起、sg 往哪邊打開、yaw 轉幾度、n 最多幾扇、pairs 連一二三各開幾扇。
-   pose＝整組離開房間座標、正對著鏡頭擺（直拿時自己連莊，立在手牌下面那一條）*/
-export function footing(K, who, m, reach = 1){
-  const port = K.port, legs = [];
-  if(who){ const C = place(K, who, m); legs.push(who === 2 ? {at:C.at, sg:C.sg, yaw:C.yaw, n:port ? 6 : 8, pairs:[2, 6, port ? 6 : 8]} : {at:C.at, sg:C.sg, yaw:C.yaw, n:6}); return {legs, pw:port || who === 2 ? C.pw : inside(K, legs[0], C.pw, C.H, reach), H:C.H, ppu:port ? 170 : 120}; }
-  /* 站在鏡頭前面、正對著看的擺法：畫面上 (x, y) 那一點當原點，一點是 per 個單位 */
-  const c = K.S.camera, W = K.S.boxW, H = K.S.boxH, dist = 12, per = 2 * dist * Math.tan(c.fov * Math.PI / 360) / H, front = (x, y) => { const d = V(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(c).sub(c.position).normalize(); return {p:c.position.clone().addScaledVector(d, dist / d.dot(V(0, 0, -1).applyQuaternion(c.quaternion))), q:c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.20, 0, 0)))}; };
-  /* 自己連莊看不到背後：立在右手邊。左邊是計台牌和聽牌表的位置（show_tai.js），不去擠 */
-  if(!port){
-    const z = 3.3, H1 = topAt(K, -6.9, z, H * .668) - FLOOR; legs.push({at:[6.22, z], sg:1, yaw:-.16, n:4, pairs:[2, 4, 4]}); if(inside(K, legs[0], .62, H1, 1) === .62) return {legs, pw:.62, H:H1, ppu:120};
-    /* 畫面不夠寬，外面那兩扇會被畫面邊緣切掉。往裡站又會被桌子擋住字：改成立在桌角前面、正對著看，左右各佔桌沿到畫面邊那一塊，不碰到第一張手牌。那一塊太窄就只立題字的兩扇 */
-    const step = (K.TB.handTop(1).x - K.TB.handTop(0).x) / 4, x = Math.min((V(-5.6, 0, z).project(c).x + 1) / 2 * W, K.TB.handFoot().x - step * .5 - 14), both = x - 12 > 110, w = both ? (x - 12) / 4 : clamp((x - 12) / 2, 26, 45), y1 = H * .868, ph = H * .215, X = W / 2 - 12 - w * (both ? 4 : 2) * Math.cos(OPEN); legs.length = 0;
-    legs.push({at:[X * per, 0], sg:1, yaw:0, base:0, n:both ? 4 : 2, pairs:both ? [2, 4, 4] : [2, 2, 2]});
-    return {legs, pw:w * per, H:ph * per / Math.cos(.2), ppu:120, pose:front(W / 2, y1)};
+/* 旗子立在哪、多大、連幾次開幾幅。回 {legs, W 一幅多寬, H 從地板到柱頭多高}。
+   legs 每一組：at 從哪裡站起、sg 往哪邊打開、yaw 轉幾度、n 連一二三各開幾幅、ids 這一組的每一幅是整套裡的第幾面（0＝題字）。
+   pose＝整組離開房間座標、正對著鏡頭擺（自己連莊、旁邊又沒有地方立的時候）。people＝{座位:{a, …}}，還沒到的沒有 */
+export function footing(K, who, people, reach = 1){
+  const port = K.port, w = K.S.boxW, h = K.S.boxH, s = h / 900, m = people[who], three = (at, sg, yaw) => ({at, sg, yaw, n:[1, 2, 3], ids:[0, 1, 2]});
+  if(who && port){
+    /* 直拿時三家排成一排，頭跟頭中間只站得下兩幅：對面那位左右各站一邊，左右兩位兩幅在裡側、一幅在靠畫面邊。題字都貼著他自己 */
+    const z = -8.77, H = topAt(K, 0, z, h < 720 ? 47 : 50) - FLOOR, X = px => atX(K, px, FLOOR + H * .7, z), [a, b, c] = [3, 2, 1].map(r => span(K, r, people[r])), back = [pxX(K, -1.16, .9, -8.1), pxX(K, 1.16, .9, -8.1)] /* 對面那張椅子的椅背 */, L = [a[1] + 3, Math.min(b[0], back[0]) - 1], R = [Math.max(b[1], back[1]) + 1, c[0] - 3], most = w * .088, least = w * .056;
+    if(who === 2){ const W = clamp(Math.min((R[1] - R[0]) / 2, L[1] - L[0]), least, most); return {legs:[{at:[X(R[0]), z], sg:1, yaw:0, n:[1, 1, 2], ids:[0, 2]}, {at:[X(L[1]), z], sg:-1, yaw:0, n:[0, 1, 1], ids:[1]}], W:X(w / 2 + W), H}; }
+    const g = who === 1 ? R : L, k = who === 1 ? 1 : -1, W = clamp((g[1] - g[0]) / 2, least, most), edge = who === 1 ? Math.min(c[1] - 2, w - 3 - W) : Math.max(a[0] + 2, 3 + W);
+    return {legs:[{at:[X(who === 1 ? g[1] : g[0]), z], sg:-k, yaw:0, n:[1, 2, 2], ids:[0, 1]}, {at:[X(edge), z], sg:k, yaw:0, n:[0, 0, 1], ids:[2]}], W:X(w / 2 + W), H};
   }
-  /* 直拿時兩旁沒有位置：題字的那一幅立在手牌下面那一條的最右邊，正對著看；它左邊是計台牌和聽牌表。
-     最矮的手機那一條只剩一二十點，高度算出來是負的，畫到一半就斷掉：站在手牌右邊的地毯上 */
-  const y0 = K.TB.handBottom().y + 16, room = H - 10 - y0, tight = room < 60, ph = tight ? 104 : Math.min(room, 116), px = tight ? clamp((K.TB.rackLeft().x - 18) / 2, 20, 32) : Math.min(41, (W - 96) / 6), pw = px * per;
-  /* 聊天鈕也在右下角：旗子往左讓開那一顆；最矮的手機左邊是手牌，改往上讓（2026-12-28 查到「連二」的二被壓住） */
-  const talk = corner(K), side = talk ? talk - 10 : 0; legs.push({at:[0, 0], sg:-1, yaw:0, n:2, base:0});
-  return {legs, pw, tight, px, side:tight ? 0 : side, H:ph * per / Math.cos(.2), ppu:ph * per > 2.6 ? 150 : 220, pose:front(W - (tight ? 10 : 20 + side), tight ? H - 10 - (talk ? 54 : 0) : y0 + ph)};
+  if(who === 2){ const z = -9.02, H = topAt(K, 2, z, Math.max(8, 26 * s)) - FLOOR, l = three([atX(K, Math.max(span(K, 2, m)[1], pxX(K, 1.25, .9, -7.55)) + 12 * s, FLOOR + H * .8, z), z], 1, 0); return {legs:[l], W:inside(K, l, 2.06, H, reach, w - 180), H}; }      /* 右上角那三顆鈕佔 170 點 */
+  /* 手機橫拿又有聊天鈕：左邊那位背後那一塊全是聊天，旗子退到鈕和對面名牌中間那個空檔 */
+  if(who === 3 && h < 520 && talk()){
+    const z = -7.6, H = topAt(K, -5, z, 42) - FLOOR, X = px => atX(K, px, FLOOR + H * .8, z), x0 = talk().x1 + 10, p = document.querySelectorAll("#seats .seat")[2], x1 = p ? p.getBoundingClientRect().left - 8 : w * .34, W = clamp((x1 - x0) / 3, 17, 26);
+    return {legs:[three([X(x0 + W * 3), z], -1, 0)], W:X(w / 2 + W), H};
+  }
+  if(who){
+    const k = who === 1 ? 1 : -1, x = k * 6.10, z = -4.45, hd = crown(K, who, m), head = pxY(K, hd.x, hd.y, hd.z), l = three([x, z], k, -k * .50), chat = who === 3 && talk();
+    const H = topAt(K, x, z, Math.max(52 * s, h < 520 ? 40 : 0, head - 190 * s, chat ? chat.y1 + 14 : 0)) - FLOOR; return {legs:[l], W:inside(K, l, .72 * PLY, H, reach, k > 0 ? w - 12 : 12), H};
+  }
+  /* 正對著鏡頭看的擺法：離鏡頭 dist，畫面上 (x, y) 那一點當原點，一點是 per 個單位 */
+  const c = K.S.camera, eye = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), dist = port ? 12 : V(6.4, -.6, 3.4).sub(c.position).dot(eye), per = 2 * dist * Math.tan(c.fov * Math.PI / 360) / h, front = (x, y) => { const d = V(x / w * 2 - 1, 1 - y / h * 2, .5).unproject(c).sub(c.position).normalize(); return {p:c.position.clone().addScaledVector(d, dist / d.dot(eye)), q:c.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.20, 0, 0)))}; };
+  /* 那一塊有 room 點寬：三幅、兩幅、一幅，挑裝得下的最多幅。一幅窄過 min 字就看不清了 */
+  const row = (room, min, max) => { const n = room >= min * 3 ? 3 : room >= min * 2 ? 2 : 1; return {n:[1, Math.min(2, n), n], ids:[0, 1, 2].slice(0, n), W:clamp(room / n, min, max)}; };
+  /* 自己連莊看不到背後：立在右手邊、桌角外面那塊地板上，從桌沿排到畫面邊。左邊是計台牌和聽牌表的位置（show_tai.js），不去擠。
+     腳在手牌後面，布的下緣停在手牌上面一點 */
+  if(!port){
+    const top = h * .625, foot = K.TB.handTop(0).y + 34 * s, x0 = pxX(K, 5.86, 0, 4.1) + 6, r = row(w - 12 - x0, 34, 92 * s + 8);
+    return {legs:[{at:[(w - 12 - r.W * r.n[2] - w / 2) * per, 0], sg:1, yaw:0, base:0, n:r.n, ids:r.ids}], W:r.W * per, H:(foot - top) * per / Math.cos(.2), pose:front(w / 2, foot)};
+  }
+  /* 直拿時兩旁沒有位置：立在手牌下面那一條的最右邊，正對著看；它左邊是計台牌和聽牌表。連線時右下角是聊天鈕：站到它左邊，收窄一點，聽牌表才擺得下。
+     最矮的手機那一條只剩一二十點，高度算出來是負的，畫到一半就斷掉：站在手牌右邊的地毯上，只立題字那一面，有聊天鈕就站到它上面 */
+  const y0 = K.TB.handBottom().y + 16, chat = talk(), tight = h - 10 - y0 < 56, right = !tight && chat ? w - chat.x0 + 8 : tight ? 10 : 20, ph = tight ? 104 : Math.min(h - 10 - y0, 116), r = tight ? row(clamp(K.TB.rackLeft().x - 18, 40, 64), 40, 64) : row(Math.min(108, (w - 96) * .36) * (chat ? .8 : 1), 26, 36);
+  return {legs:[{at:[0, 0], sg:-1, yaw:0, base:0, n:r.n, ids:r.ids}], right:tight ? 0 : right + r.W * r.n[2] + 2, W:r.W * per, H:ph * per / Math.cos(.2), pose:front(w - right, tight ? (chat ? chat.y0 - 6 : h - 10) : y0 + ph)};
 }
-export const need = (l, n) => l.pairs ? l.pairs[clamp(n, 1, 3) - 1] : Math.min(l.n, n * 2);
 
 /* 旗子直立，從上面看會變矮：量一下在畫面上高和寬差幾倍，字先拉高補回來 */
 export function ratio(K, l, H){ if(l.base === 0) return 1; const x = l.at[0], z = l.at[1], a = V(x, FLOOR + H * .6, z), px = (p, q) => { const c = K.S.camera, i = p.clone().project(c), j = q.clone().project(c); return Math.hypot((i.x - j.x) * K.S.boxW, (i.y - j.y) * K.S.boxH); }; return px(a, a.clone().add(V(0, .5, 0))) / px(a, a.clone().add(V(Math.cos(l.yaw) * .5, 0, -Math.sin(l.yaw) * .5))); }

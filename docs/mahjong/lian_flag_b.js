@@ -10,6 +10,7 @@ const spear = (M, r) => { const g = new THREE.Group(); g.add(lathe([[r, 0], [r *
 const pole = (M, r, len) => { const g = new THREE.Group(); g.add(lathe([[r * 1.15, 0], [r, len * .3], [r * .9, len]], M.black)); for(const q of [.30, .55, .985]) g.add(ring(M, r * 1.18, len * q, r * .9)); const s = spear(M, r); s.position.y = len; g.add(s); return g; };
 
 const make = X => {
+  if(!X.text) return {async to(){}, open(){}, breeze(){}};      /* 帥旗和靠旗是一整組，拆不開：直拿時站在他另一邊的那一組空著 */
   const {K, G, M, W, H, sg, max, sy, low, key, up, ppu} = X, R = W * (low ? .020 : .022), d = sg;
   const silk = o => fabric({key, up, lit:[.12, .85, .34], gloss:0xfff2d8, mat:Object.assign({sheen:.25, sheenRoughness:.5, sheenColor:new THREE.Color(0xffe8c0)}, o)}), red = fabric({key, up, lit:[.10, 1.0, .40], gloss:0xff9a80, mat:{color:0xb3141c, roughness:.46}}), gilt = fabric({key, up, lit:[.14, .85, .5], mat:{color:0xe9a92e, roughness:.4, metalness:.35}});
   /* ---- 帥旗 ---- */
@@ -22,7 +23,7 @@ const make = X => {
     const P = board(fw, fh, ppu, ["#ece0c4", "#7a7a7a", orm(.50, 0)]), {W:w, H:h} = P, st = w * .26; for(let y = 0, r = 0; y < h + st; y += st * .60, r++) for(let x = (r % 2) * st * .5; x < w + st; x += st) P.ink(["rgba(250,243,224,.75)", "#868686", orm(.30, 0)], T => cloud(T, x, y, st * .23, r % 2, .13)); P.weave(4, (x, y) => (x + y) % 4 ? 0 : -1, .05);
     /* 靠邊一道朱紅鑲邊，壓一條金線 */
     const b = w * .055, box = (T, i, lw) => { T.lineWidth = lw; T.strokeRect(i, i, w - i * 2, h - i * 2); }; P.ink(["#a3121a", "#8a8a8a", orm(.46, 0)], T => box(T, b * .5, b)); P.ink(GOLD, T => box(T, b * 1.06, b * .22));
-    const RED = {sy, fat:46, fill:["#a8121a", "#d8d8d8", orm(.55, 0)], hi:"rgba(230,90,80,.4)", line:.62}, INK = {sy, fat:56, rimFat:96, rim:GOLD, fill:["#17110f", "#c4c4c4", orm(.62, 0)], hi:"rgba(96,80,70,.22)", line:.62}, /* 自己坐莊時旗桿那一側被桌沿擋掉一條，字往外讓 */ off = X.side ? sg * .05 : X.shift * .7, mx = w * (.5 + off), room = w * (.86 - Math.abs(off) * 1.86);
+    const RED = {sy, fat:46, fill:["#a8121a", "#d8d8d8", orm(.55, 0)], hi:"rgba(230,90,80,.4)", line:.62}, INK = {sy, fat:56, rimFat:96, rim:GOLD, fill:["#17110f", "#c4c4c4", orm(.62, 0)], hi:"rgba(96,80,70,.22)", line:.62}, /* 自己坐莊時旗桿那一側被桌沿擋掉一條，字往外讓 */ off = X.side ? sg * .05 : 0, mx = w * (.5 + off), room = w * (.86 - Math.abs(off) * 1.86);
     /* 旗子窄的時候「連莊」會小到看不清：改成一紅一黑兩個大字，跟萬子牌一樣的配色。
        很矮的手機上自己坐莊，旗子會變得比高還寬，疊著放字只剩一點點：那時改成左右並排 */
     if(X.small || h / w > 1.9){ const s = Math.min(room, (h - b * 4) / 2.06 / sy), y = h * (X.side || low ? .5 : .455), flat = Math.min((w - b * 4) / 2.1, (h - b * 4) / 1.08 / sy);
@@ -38,7 +39,7 @@ const make = X => {
   /* ---- 三角靠旗 ---- */
   /* 每種擺法看得到的地方不一樣大，擠在同一個角度會疊成一把傘。n＝連一二三各幾支、hub＝銅座離起點幾幅、
      tip＝最裡面和最外面那支的槍頭指到哪（幾幅、幾成高）、big＝旗面多寬 */
-  const fan = max < 2 ? {n:[0, 0, 0], hub:1, tip:[1, 1, 1, 1], big:.6} /* 只有一幅的地方：不插靠旗 */ : X.side && low ? {n:[0, 0, 2], hub:1.10, tip:[1.12, .95, 1.50, .74], big:.50} /* 畫面不夠寬、立在桌角前面：外面沒有多的地方，收攏一點 */ : X.side ? {n:[0, 0, 2], hub:1.10, tip:[1.10, .93, 1.66, .70], big:.60} : low ? {n:[0, 2, 4], hub:1.24, tip:[1.40, .93, 2.78, .74], big:.74} : X.who === 2 && !X.port ? {n:[0, 2, 4], hub:1.42, tip:[1.76, .93, 3.78, .62], big:.74} : X.port && X.who === 2 ? {n:[0, 1, 2], hub:2.46, tip:[2.44, 1.04, 3.02, .90], big:.66} : X.port ? {n:[0, 1, 2], hub:2.12, tip:[2.10, 1.02, 2.44, .86], big:.62} : {n:[0, 2, 3], hub:1.42, tip:[1.62, .95, 2.66, .72], big:.70};
+  const fan = max < 2 ? {n:[0, 0, 0], hub:1, tip:[1, 1, 1, 1], big:.6} /* 只有一幅的地方：不插靠旗 */ : X.side && low ? {n:[0, 0, 2], hub:1.10, tip:[1.12, .95, 1.50, .74], big:.50} /* 畫面不夠寬、立在桌角前面：外面沒有多的地方，收攏一點 */ : X.side ? {n:[0, 0, 2], hub:1.10, tip:[1.10, .93, 1.66, .70], big:.60} : low ? {n:[0, 2, 4], hub:1.24, tip:[1.40, .93, 2.78, .74], big:.74} : X.port ? {n:[0, 1, 2], hub:1.30, tip:[1.34, 1.02, 1.80, .86], big:.62} : {n:[0, 2, 3], hub:1.42, tip:[1.62, .95, 2.66, .72], big:.70};
   const wing = [], piv = V(d * W * fan.hub, H * .16, -R * 4), hub = new THREE.Group(); hub.visible = false; hub.position.copy(piv); hub.add(lathe([[0, -piv.y], [R * 6, -piv.y], [R * 6, -piv.y + R * 1.2], [R * 2, -piv.y + R * 4], [R * 1.6, -R * 3], [R * 3.4, -R * 1.4], [R * 3.4, R * 1.4], [R * 2, R * 2.6], [0, R * 2.6]], M.brass, 28)); G.add(hub);
   const tri = (k, tone) => {
     const s = {a:0, len:H * .7, lag:0, sway:0, ph:0}, fl = Math.min(H * .42, W * fan.big), g = new THREE.Group(), P = board(1, 1, 256, tone ? ["#0b4632", "#7a7a7a", orm(.50, 0)] : ["#94101a", "#7a7a7a", orm(.50, 0)]); { const w = P.W; P.weave(4, (x, y) => (x + y) % 4 ? 0 : 1, .05); const inset = (T, q, lw) => { T.lineWidth = lw * w; T.beginPath(); T.moveTo(q * w, q * w); T.lineTo((1 - q * 2.41) * w, q * w); T.lineTo(q * w, (1 - q * 2.41) * w); T.closePath(); T.stroke(); }; P.ink(["#f0dcae", "#9a9a9a", orm(.5, 0)], T => inset(T, .02, .04)); P.ink(GOLD, T => inset(T, .052, .016)); P.ink(GOLD, T => { cloud(T, w * .30, w * .27, w * .115, 0, .20); cloud(T, w * .20, w * .52, w * .07, 0, .24); cloud(T, w * .56, w * .17, w * .055, 0, .26); }); }
