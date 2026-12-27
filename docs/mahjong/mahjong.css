@@ -177,9 +177,12 @@ body:has(.res:not([hidden])) :is(.seats,.bar){opacity:0;pointer-events:none}
 .fail p{margin:0;max-width:30em;font-size:16px;color:var(--ink-2);text-wrap:balance}
 .fail h2{margin:0;font:700 26px/1.3 var(--serif)}
 
+@media (max-width:359px){#nowStreak{display:none}}
 @media (max-width:760px){
   .bar{padding:calc(6px + var(--sat)) 6px 0 4px;gap:0}
   .now{gap:9px}.now b{font-size:17px}
+  /* 窄的手機放不下全部：連不上的時候先說這件事；再窄就不寫連幾，桌上的旗子有講。放不下會把「計分」折成兩行 */
+  .now:has(.off:not([hidden])) :is(.left,#nowStreak){display:none}
   .btn{padding:0 10px}
   .seat{height:28px;padding:0 11px;gap:7px}.seat b,.seat i{font-size:12.5px}
   /* 三家並排：名字、分數疊成兩行，一塊最寬三分之一，長名字截掉 */
