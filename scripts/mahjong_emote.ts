@@ -103,7 +103,7 @@ const reduced = async () => {
   try {
     await start(p); await ready(p);
     for (const n of ["slam", "finger", "rain"]) { const r = await p.eval<Any>(`(async()=>{const e=${E};e.act(0,'${n}');const m=e.me,A=m.a,t0=A.now(),at=()=>JSON.stringify([m.g.position.toArray(),A.hand('Left').toArray(),A.hand('Right').toArray()].flat().map(x=>+x.toFixed(2))),to=ms=>new Promise(r=>{const f=()=>A.now()-t0>=ms?r():requestAnimationFrame(f);f()});await to(120);const a=at(),up=e.up;await to(1100);return{a,b:at(),up,act:A.acting}})()`); if (OUT) await p.shot(`${OUT}/emote-reduced-${n}.png`); await p.until(`${E}.up===0&&!${E}.props`, "走掉", 9000); ok(r.up === 1 && r.a === r.b, `${n}：一格到位、停著不動、走掉${r.a === r.b ? "" : `（${r.up} ${r.act} ${r.a} → ${r.b}）`}`); await sleep(1000); }
-    await p.eval(`${E}.act(2,'finger')`); await sleep(400); ok(await p.eval(`${E}.props`), "桌邊的人也是擺出來停一下"); await p.until(`!${E}.props`, "收掉", 4000); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
+    const A2 = "MJ.SHOW.kit('sit').P[2].a"; await p.eval(`${E}.act(2,'finger')`); await p.until(`${A2}.acting==='still'`, "桌邊的人擺出來", 5000); ok(await p.eval(`${E}.props||!${A2}.fingers.rest`), "桌邊的人也是擺出來停一下（泡棉手或自己的手指）"); await p.until(`!${E}.props&&${A2}.acting!=='still'`, "收掉", 5000); await sleep(900); ok(await p.eval(`!${A2}.fingers||${A2}.fingers.rest`), "手指收回來，沒有一直比著"); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   quiet(p.logs); await p.close();
 };

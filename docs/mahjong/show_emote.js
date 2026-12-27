@@ -55,9 +55,11 @@ export default K => {
   const freeze = (r, A, name) => {
     const F = A.fx, n = ACTS[name](A, {}).still; F.mute = true; A.go(name, {}); for(let t = 0; t < n; t += 20){ A.tick(20); X.step(20); } F.mute = false; if(F.last) F.sound(...F.last);
     const c = Object.assign({}, A.cur), still = {q:1, T:1500, b:{}, L:{}, R:{}}; for(const k in c){ const h = /^[lr][xyzopwrctkhf]$/.test(k) ? k[0] === "l" ? still.L : still.R : null; (h || still.b)[h ? k[1] : k] = [1, 1500].map(t => [t, h ? c[k] : c[k] - A.base[k]]); } A.set(c);
-    return A.play("still", still).then(cut => { X.drop(); if(!cut) A.set(A.base); return cut; });
+    return A.play("still", still).then(cut => { X.drop(); loose(A); if(!cut) A.set(A.base); return cut; });
   };
-  const play = (r, A, name, low) => { A.fx = kit(r, A, low); if(reduced) return freeze(r, A, name); return A.go(name, {}).then(cut => { X.clear(r, cut); if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, 160); A.fingers.swell(s, 1, 160); } return cut; }); };
+  /* 手指和手的大小還給原本的動作：做完、被打斷、減少動態的定格，都要走這裡 */
+  const loose = A => { const ms = reduced ? 0 : 160; if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, ms); A.fingers.swell(s, 1, ms); } };
+  const play = (r, A, name, low) => { A.fx = kit(r, A, low); return reduced ? freeze(r, A, name) : A.go(name, {}).then(cut => { X.clear(r, cut); loose(A); return cut; }); };
   const others = r => { for(const t of [1, 2, 3]){ const A = who(t), B = who(r); if(t === r || !A || !B || Math.random() > .9) continue; K.later(160 + Math.random() * 320, () => A.eye(A.root.worldToLocal(B.root.localToWorld(V(0, B.headTop() - .8, 0))), .6, 1300)); } };
   function act(r, name){
     if(over || K.MJ.dealing || !NAMES.has(name)) return false;
