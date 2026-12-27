@@ -505,7 +505,7 @@ function stageUp(){
 }
 (async () => {
   SND.setOn(!!pref.sound); TB.setSfx(SND.sfx); $("seats").hidden = true;
-  CHAT = createChat({NET, where:() => !ON ? "" : at === "room" || at === "table" ? at : "", myTurn:() => !!mine});
+  CHAT = createChat({NET, where:() => !ON ? "" : at === "room" || at === "table" ? at : "", myTurn:() => !!mine, onTyping:() => redraw("acts")});
   const url = fromUrl(), solo = AUTO || Q.get("seed"), last = NET.last(); let had = false; try{ had = Object.keys(localStorage).some(k => /^sb-.+-auth-token/.test(k)); }catch(e){ /* 無痕模式 */ }
   /* 有地方要回去（朋友的連結、剛才那一桌）就先不秀大廳，免得閃一下 */
   had = had || Q.has("code");                          /* 剛從 Google 轉回來：鑰匙正在換 */

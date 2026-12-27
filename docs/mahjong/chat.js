@@ -27,8 +27,9 @@ const badge = n => n ? n > 99 ? "99+" : String(n) : "";
    只看 isComposing 的話注音打到一半就送出去 */
 const composing = e => e.isComposing || e.keyCode === 229;
 
-/* where()＝"room" 開房頁開著／"table" 牌桌上／"" 都不是；myTurn()＝現在是不是輪到我做決定 */
-export function createChat({NET, where, myTurn}){
+/* where()＝"room" 開房頁開著／"table" 牌桌上／"" 都不是；myTurn()＝現在是不是輪到我做決定；
+   onTyping()＝手機打字的樣子（body.typing）剛換：吃碰列要搬到卡片上面、或放回去 */
+export function createChat({NET, where, myTurn, onTyping}){
   const SMALL = matchMedia("(max-width:760px),(max-height:520px)"), NARROW = matchMedia("(max-width:760px)"), CALM = matchMedia("(prefers-reduced-motion:reduce)");
   let code = null, was = false, open = false, kb = false, big = false, wide = 0, stick = false, draft = "", lastAt = "", timer = 0, turnKey = "";
 
@@ -198,10 +199,15 @@ export function createChat({NET, where, myTurn}){
   }
   function closePad(quiet){
     if(!open) return; open = kb = false; clearInterval(timer); layer.hidden = true; if(document.activeElement === pad.input) pad.input.blur();
-    document.body.classList.remove("typing"); document.documentElement.style.removeProperty("--actb");
+    typing(null);
     /* 有的 iOS 收鍵盤後整頁停在被推上去的位置。這一頁本來就不捲，直接歸位 */
     if(scrollY) scrollTo(0, 0);
     if(quiet !== true) paint();
+  }
+  /* up＝吃碰列離底多高；null＝不必搬 */
+  function typing(up){
+    const on = up !== null, b = document.body.classList, s = document.documentElement.style, was = b.contains("typing"); b.toggle("typing", on);
+    if(on) s.setProperty("--actb", Math.round(up) + "px"); else s.removeProperty("--actb"); if(was !== on && onTyping) onTyping();
   }
   const act = () => { const a = $("act"); return a && !a.hidden ? a.offsetHeight : 0; };
   /* 別人打的牌我能吃碰時，吃碰列自己就在旁邊，不必再講一次；膠囊只管「要回手牌挑一張打」 */
@@ -235,8 +241,7 @@ export function createChat({NET, where, myTurn}){
       if(table) up = fold - top - H + t + (on ? TURN + GAP : 0);
     }
     card.classList.toggle("flat", flat);
-    document.body.classList.toggle("typing", up !== null);
-    if(up !== null) document.documentElement.style.setProperty("--actb", Math.round(up) + "px"); else document.documentElement.style.removeProperty("--actb");
+    typing(up);
     if(end) pad.list.scrollTop = pad.list.scrollHeight; jump(pad);
   }
 
