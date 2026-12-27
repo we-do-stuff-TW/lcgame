@@ -124,14 +124,18 @@ export async function actor(id, o){
     spin(top, p.lean, p.turn, p.side);
   };
   /* 手腕要到 T，身體得傾多少、轉多少。搆得到就不動；搆不到先傾先轉，再不夠屁股往前坐。回傳的是「比平常多多少」 */
+  /* 往前搆的時候，頭會湊到自己的牌後面。鏡頭從上面看，往前就是往下，下巴像擱在牌上、整個人趴著（對面那位坐得低，最明顯）。
+     跟真人一樣順勢把屁股抬起來：下巴離牌越近，要比牌高越多（LOOK）。回傳還差多少；平常坐著就差的不算 */
+  const LOOK = 1, jaw = V(), duck = p => { if(neck){ spin(neck.D, p.lean * .4 + A.base.nod * .4, p.turn, 0); locate(neck); } spin(head.D, A.base.nod + 15 * ramp(6, 24, p.lean - A.base.lean) /* 搆牌的時候眼睛跟著手，會再低頭十幾度 */, p.turn + A.base.look, 0); locate(head); jaw.copy(chin).applyQuaternion(head.D).add(head.X); return A.wall.top + LOOK * ramp(A.wall.d - 1.2, A.wall.d - .1, A.wall.n.dot(jaw)) - jaw.y; };
   const need = {}; A.body = (s, T, k) => {
     const o = S[s], b = A.base, R = (o.a + o.b) * (k || .97); Object.assign(need, {lean:b.lean, side:b.side, turn:b.turn, rise:0, push:0});
+    let sit = 0; if(A.wall){ trunk(need); sit = Math.max(0, duck(need)); }
     for(let i = 0; i < 7; i++){
-      trunk(need); o.sh.D.copy(top); locate(o.sh); locate(o.ua); t1.subVectors(T, o.ua.X); const E = t1.length() - R; if(E < .01) break; const h = Math.hypot(t1.x, t1.z) || 1, fx = t1.x / h, fz = t1.z / h, u = E / 1.5 / deg * .7;
+      trunk(need); if(A.wall){ need.rise = clamp(need.rise + duck(need) - sit, 0, .75); trunk(need); } o.sh.D.copy(top); locate(o.sh); locate(o.ua); t1.subVectors(T, o.ua.X); const E = t1.length() - R; if(E < .01) break; const h = Math.hypot(t1.x, t1.z) || 1, fx = t1.x / h, fz = t1.z / h, u = E / 1.5 / deg * .7;
       need.lean = Math.min(33, need.lean + u * Math.max(0, fz)); need.side = clamp(need.side - u * fx * .8, -17, 17); need.turn = clamp(need.turn - o.sg * u * fz * .35 + u * fx * .3, b.turn - 20, b.turn + 20); need.push = clamp((need.lean - 15) / 18, 0, 1) * .3;
     }
     trunk(need); o.sh.D.copy(top); locate(o.sh); locate(o.ua);
-    return {lean:need.lean - b.lean, side:need.side - b.side, turn:need.turn - b.turn, push:need.push, miss:Math.max(0, T.distanceTo(o.ua.X) - (o.a + o.b) * 1.08), sh:o.ua.X.clone()};
+    return {lean:need.lean - b.lean, side:need.side - b.side, turn:need.turn - b.turn, push:need.push, rise:need.rise, miss:Math.max(0, T.distanceTo(o.ua.X) - (o.a + o.b) * 1.08), sh:o.ua.X.clone()};
   };
 
   /* 身體擺成這樣（比平常多幾度）的話，頭頂會在哪（root 座標） */
@@ -199,7 +203,7 @@ export async function actor(id, o){
   A.hand = (s, out) => (out || V()).copy(S[s].ha.X);                 /* root 座標 */
   A.palm = s => S[s].H; A.speed = s => S[s].v; A.at = n => J[n] && J[n].X;
   A.reach = () => (S.Right.a + S.Right.b);
-  A.headTop = () => head.X.y + skull;
+  A.headTop = () => head.X.y + skull; A.jaw = () => chin.clone().applyQuaternion(head.D).add(head.X);      /* 下巴現在在哪（root 座標） */
   /* 從這個鏡頭看過去，他身上畫面最高的那一點（世界座標）。頭會仰、會前傾，用算的一定差一截，直接問模型。量的是平常坐著的樣子，不含呼吸 */
   A.settle = settle;
   A.peak = cam => { const keepNow = {...cur}; if(!A.acting){ Object.assign(cur, A.base); } pose(); settle(); cam.updateMatrixWorld(); const v = V(), best = V(); let top = -9; for(let i = 0; i < mesh.geometry.attributes.position.count; i += 7){ mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld); const y = t1.copy(v).project(cam).y; if(y > top){ top = y; best.copy(v); } } Object.assign(cur, keepNow); pose(); settle(); return best; };

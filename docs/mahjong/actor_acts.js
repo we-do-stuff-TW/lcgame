@@ -17,7 +17,7 @@ const over = (A, s, p, c) => rack(A).top + Math.max(A.thick[s] + .03, A.drop(s, 
 const back = (A, c, p, t0, t1) => { const h = home(A, c); return [[t0 + (t1 - t0) * .52, [p[0] + (h[0] - p[0]) * .55, Math.max(h[1] + .24, A.wall ? A.wall.top + .16 : 0), h[2] + (p[2] - h[2]) * .22], {p:14, f:0}], [t1, h, Object.assign(calm(A, c), {f:0})]]; };
 /* 伸手：先抬到牌頂上面、往前伸，到了正上方才往下落（最後那一下才准碰牌）。直直伸過去，手指會從自己那排牌的背面穿出來 */
 const over_ = (A, c, p, t, x) => { const h = home(A, c), y = Math.max(p[1] + .10, A.wall ? A.wall.top + .34 : 0); return [[t * .46, [h[0] + (p[0] - h[0]) * .5, y, Math.min(h[2], p[2]) - .02], {p:12, c:.06, f:0}], [t * .80, up(p, 0, .15, -.03), {p:x && x.p ? x.p - 10 : 26, f:0}]]; };
-const soft = b => ({lean:b.lean * .65, side:b.side, turn:b.turn, push:b.push});
+const soft = b => ({lean:b.lean * .65, side:b.side, turn:b.turn, push:b.push, rise:(b.rise || 0) * .65});
 const eye = (p, k, ms) => A => A.eye(A.v(p), k, ms), mine = (A, x) => [x || 0, rack(A).top - .2, zAt(A, x || 0)];
 
 export const ACTS = {

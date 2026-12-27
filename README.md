@@ -94,6 +94,8 @@ deno run -A          scripts/mahjong_stress.ts          # 壓力測試：很多�
 deno run -A          scripts/mahjong_net_play.ts        # 四個真瀏覽器從開桌打到打完；FAULTS=1 中間重新整理、斷網、離開
 node                 scripts/mahjong_tai_test.mjs       # 計台牌的「現在確定幾台」跟引擎最後算的對得上
 deno run -A          scripts/mahjong_show.ts            # 演出的接頭：掛得上、拆得乾淨、一題壞了牌局照打
+deno run -A          scripts/mahjong_smooth.ts          # 順不順的根：毛筆字先算好、顯示卡斷線回來不變暗、畫質掉了回得來
+MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_emote.ts  # 做動作：做完收乾淨、不擋出牌、連線看得到、減少動態（ONLY=solo,reduced…）
 deno run -A          scripts/mahjong_cues.ts            # 桌上的毛筆字、計台牌：按得到、沒蓋到手牌（有沒有給 MJ_PEOPLE 是兩種鏡頭，都要跑）
 MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_people.ts # 桌邊的人：坐對人、沒有牌留在半空、載不到照樣打（ONLY=fps 量流暢度）
 MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_room.ts   # 桌邊的房間：選角色、聊天、規則、換掉電腦、退回原本那一頁、打字的時候輪到我吃碰
