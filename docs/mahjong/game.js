@@ -293,7 +293,7 @@ async function opening(g){
   finally{ if(me === run){ grabbing = null; paintSeats(); } }
 }
 function deal(){ const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
-function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : castTable(keep.get("mj.ch"), Math.random); try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); guard(hand(null, run)); }
+function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); guard(hand(null, run)); }
 /* 整桌重擺好了、現況也換成新的了：這時候才跟演出說，早一步它看到的是舊的牌局 */
 let laid = false;
 function relaid(){ ting = false; if(G.phase !== "over" && G.p[0].hand.length % 3 === 1) ting = waitsAfter(null).length > 0; if(laid){ laid = false; SHOW.emit("restore", G); } }
@@ -485,7 +485,7 @@ function fromUrl(){
   return {room:/^[A-Z0-9]{4}$/.test(room) ? room : "", open, wipe(){ for(const k of ["room", "open", "code", "state", "error", "error_code", "error_description"]) u.searchParams.delete(k); history.replaceState(null, "", u.pathname + u.search); }};
 }
 /* 牌桌搬好了，演出才有地方掛 */
-const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; }, set bench(L){ bench = L && L.slice(); }, setPref(k, v){ pref[k] = v; savePref(); },
+const MJ = {E, TB, SND, NET, ONLINE, L, get CHAT(){ return CHAT; }, PPL, pref, get SHOW(){ return SHOW; }, get at(){ return at; }, get on(){ return ON; }, get M(){ return M; }, get G(){ return G; }, get mine(){ return mine; }, get cast(){ return cast; }, bots:BOTS, set bench(L){ bench = L && L.slice(); }, setPref(k, v){ pref[k] = v; savePref(); },
   get dealing(){ return dealing; }, get acts(){ return acts; }, get pick(){ return hov !== null ? hov : sel; }, get tips(){ return ON ? !!(NET.room && NET.room.cfg.tips) : !!pref.tips; },
   /* 我想坐哪一位：單機、開房都用這個。下一次坐下才算 */ get wish(){ return keep.get("mj.ch") || ""; }, set wish(ch){ NET.wish(ch); },
   seat, press:k => { const x = acts.find(a => a.g === k || a.word === k || a === k); if(x) press(x); return !!x; }, toss, openPref, openRules, openScore, resume, redraw,
