@@ -38,7 +38,8 @@ export function stage(K, go){
     step(ms){ for(const o of [...live]){ o.t += ms; if(o.end){ o.k = clamp(1 - (o.t - o.end) / o.out, 0, 1); if(!o.k){ drop(o); continue; } } if(o.step(ms / 1000, o.t) === false) drop(o); } return live.size > 0; },
     /* 掛在手上臉上的收掉；飛出去的讓它飛完，被打斷的話就快一點 */
     clear(r, cut){ for(const o of live) if(o.r === r && !o.end && (o.held || cut)){ o.end = o.t || 1; o.out = cut ? 130 : 200; } },
-    drop:() => { for(const o of [...live]) drop(o); },
+    /* r 那一家的馬上全部不見 */
+    drop:r => { for(const o of [...live]) if(o.r === r) drop(o); },
     /* 每一樣先做一份、把著色器編好（照 glow.js 的 warm，要對著後處理那張圖編）、馬上丟掉：不然第一次比中指會卡一下 */
     warm(){ const A = {root:new THREE.Group()}, no = () => {}, o = V(0, 0, 0); S.scene.add(A.root); X.finger(9, A, no, 1); X.incense(9, A, no, 1); X.bubble(9, A, no, no); X.wad(9, A, no, 1); X.tears(9, no, 0, 0, 1); X.heart(9, o, o, 1, 1, 0); X.dust(9, [o]); X.cash(9, 1, no, 1, no); for(const t of own) if(t.isTexture) S.r.initTexture(t); const c = K.TB.fps().comp; S.r.setRenderTarget(c ? c.renderTarget1 : null); S.r.compile(S.scene, S.camera); S.r.setRenderTarget(null); for(const o of [...live]) if(o.r === 9) drop(o); A.root.removeFromParent(); },
 

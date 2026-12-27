@@ -51,13 +51,15 @@ export default K => {
   };
 
   /* ---- 做 ---- */
-  /* 系統開了減少動態：直接擺出最看得懂的那一格，停一下就收。只留一聲 */
+  /* 手指還給平常的樣子、脹大的縮回來 */
+  const loose = (A, ms) => { if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, ms); A.fingers.swell(s, 1, ms); } };
+  /* 系統開了減少動態：直接擺出最看得懂的那一格，停一下就收。只留一聲。上一個還沒收就做下一個的話，上一個由這裡收，它自己醒來時不准動到新的 */
   const freeze = (r, A, name) => {
-    const F = A.fx, n = ACTS[name](A, {}).still; F.mute = true; A.go(name, {}); for(let t = 0; t < n; t += 20){ A.tick(20); X.step(20); } F.mute = false; if(F.last) F.sound(...F.last);
+    X.drop(r); loose(A, 1); const F = A.fx, n = ACTS[name](A, {}).still; F.mute = true; A.go(name, {}); for(let t = 0; t < n; t += 20){ A.tick(20); X.step(20); } F.mute = false; if(F.last) F.sound(...F.last);
     const c = Object.assign({}, A.cur), still = {q:1, T:1500, b:{}, L:{}, R:{}}; for(const k in c){ const h = /^[lr][xyzopwrctkhf]$/.test(k) ? k[0] === "l" ? still.L : still.R : null; (h || still.b)[h ? k[1] : k] = [1, 1500].map(t => [t, h ? c[k] : c[k] - A.base[k]]); } A.set(c);
-    return A.play("still", still).then(cut => { X.drop(); if(!cut) A.set(A.base); return cut; });
+    return A.play("still", still).then(cut => { if(A.fx === F){ X.drop(r); loose(A, 1); } if(!cut) A.set(A.base); return cut; });
   };
-  const play = (r, A, name, low) => { A.fx = kit(r, A, low); if(reduced) return freeze(r, A, name); return A.go(name, {}).then(cut => { X.clear(r, cut); if(A.fingers) for(const s of ["Left", "Right"]){ A.fingers.to(s, null, 0, 160); A.fingers.swell(s, 1, 160); } return cut; }); };
+  const play = (r, A, name, low) => { A.fx = kit(r, A, low); if(reduced) return freeze(r, A, name); return A.go(name, {}).then(cut => { X.clear(r, cut); loose(A, 160); return cut; }); };
   const others = r => { for(const t of [1, 2, 3]){ const A = who(t), B = who(r); if(t === r || !A || !B || Math.random() > .9) continue; K.later(160 + Math.random() * 320, () => A.eye(A.root.worldToLocal(B.root.localToWorld(V(0, B.headTop() - .8, 0))), .6, 1300)); } };
   function act(r, name){
     if(over || K.MJ.dealing || !NAMES.has(name)) return false;
@@ -131,7 +133,7 @@ export default K => {
   const ui = bar(K, {list:EMOTES, cool:COOL, go:name => act(0, name)});
   const set = on_ => { over = !on_; ui.set(on_ && !!me); if(over){ sink(true); } };
   K.hear("seats", () => { const ch = K.seat(0).ch || ""; if(ch === want) return; want = ch; come(ch); });
-  K.hear("restore", () => set(K.G && K.G.phase !== "over")); K.hear("turn", () => { if(over && K.G.phase !== "over") set(true); }); K.hear("deal over settle final", () => set(false));
+  K.hear("restore", () => set(K.G && K.G.phase !== "over")); K.hear("turn", () => { if(over && K.G.phase !== "over") set(true); }); K.hear("deal take sort over settle final", () => set(false));      /* take sort：發牌發到一半才掛上來（重新整理）會先收到 restore，那時手牌還在排 */
   /* 直接換到別的牌面、視窗變了：站的地方不對了，先下去 */
   K.hear("size restore", () => sink(true));
   /* 吃碰的字出來、自己攤牌：站的地方會擋到就讓開 */

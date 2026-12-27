@@ -103,7 +103,7 @@ Object.assign(ACTS, {
     if(!F.low) while(D.nod < 84 && G.rim.every(v => { const p = on(A, {...D, nod:D.nod + 3}, v); return p.y > (W && W.n.dot(p) > W.d - .32 ? W.top : p.z > A.edge0 - .1 ? A.desk : 0) + .02; })) D.nod += 3;
     return {q:1, T, still:1300, b:body([[320, {lean:3, nod:9, tilt:6, shrug:-.5}], [700, {lean:6, nod:15, tilt:9, shrug:-.2}], [900, {lean:4, nod:8, tilt:7, shrug:-.3}], [1240, {lean:8, nod:18, tilt:11, shrug:-.1}], [1460, {lean:5, nod:10, tilt:8, shrug:-.4, look:0}], [1590, {lean:3, nod:6, tilt:8, shrug:-.5}], [hit - 130, {...D, tilt:4, shrug:-.8}], [hit + 120, {...D, tilt:4}], [hit + 330, {...D, tilt:3}], [hit + 520, {lean:-9, nod:-7, rise:F.low ? .34 : .14, push:-.06, tilt:0, look:0, shrug:1.4}], [hit + 700, {lean:-6, nod:-3, look:-15, rise:0, push:0, shrug:.8}], [hit + 890, {lean:-3, nod:-3, look:15, shrug:.4}], [T - 40, {}]]),
       ...both((s, c) => [[400, home(A, c), rest(A, c)], [hit + 330, home(A, c)], [hit + 500, up(home(A, c), s * .20, .46, .04), {p:-40, c:-.15, t:-.2, f:1}], [hit + 760, up(home(A, c), s * .16, .40, .02), {p:-34}], [T - 20, home(A, c), rest(A, c)]]),
-      e:[[380, () => { F.bubble(hit - 380); F.sound("snore", .9); }], [1180, () => F.sound("snore", 1)], [hit - 5, () => { F.put(true); F.sound("bonk", 1); F.sound("pop", .7); F.jolt(.65); }], [hit + 430, () => F.sound("gasp", .9)]]};
+      e:[[380, () => { F.bubble(hit - 380); F.sound("snore", .9); }], [1180, () => F.sound("snore", 1)], [F.low ? hit - 190 : hit - 5, () => { F.put(true); F.sound("pop", .7); }], [hit - 5, () => { F.sound("bonk", 1); F.jolt(.65); }], [hit + 430, () => F.sound("gasp", .9)]]};
   },
 
   /* 飛吻：手按在嘴上啾一下，往前一送，愛心一家一顆 */

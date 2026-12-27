@@ -15,16 +15,19 @@ const ok = (c: unknown, m: string) => { console.log((c ? "  ✓ " : "  ✗ ") + 
 type Any = any;
 const quiet = (l: string[], who = "") => { const e = [...new Set(l)].filter((x) => /^(例外|error|載不到)/.test(x) && !/ERR_ABORTED/.test(x)); ok(!e.length, who + "主控台零錯誤" + (e.length ? "：" + e.join(" | ").slice(0, 500) : "")); };
 const E = "MJ.SHOW.kit('emote').emote", GO = "MJ.mine&&(MJ.mine.answer(MJ.E.think(MJ.G,0)),1)", NAMES = "[...document.querySelectorAll('.em-row button')].map(b=>b.dataset.k)";
-const start = async (p: Page, q = "?ppl=/__ppl/&audit") => { await p.go("/mahjong/" + q); await p.until("window.MJ&&!document.getElementById('lobby').hidden", "大廳", 40000); await p.eval("localStorage.removeItem('mj.save');document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); await p.until("MJ.G&&MJ.mine", "輪到我", 120000); };
+const start = async (p: Page, q = "?ppl=/__ppl/&audit", watch = "") => { await p.go("/mahjong/" + q); await p.until("window.MJ&&!document.getElementById('lobby').hidden", "大廳", 40000); await p.eval("localStorage.removeItem('mj.save');document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); if (watch) await p.eval(watch); await p.until("MJ.G&&MJ.mine", "輪到我", 120000); };
 const ready = (p: Page | Player) => p.until(`MJ.SHOW.kit('emote')&&${E}&&${E}.me&&!document.querySelector('.em-go').hidden`, "自己載好、入口出來", 40000);
-/** 桌面靜下來再對帳（等牌的時候他們會自己理牌，等到一個大家都沒拿著的空檔）：牌畫的位置跟牌桌記的一樣、跟引擎一樣 */
-const calm = async (p: Page | Player, what: string) => { let n = 9; for (let i = 0; i < 240 && n; i++) { n = await p.eval("(()=>{const S=MJ.TB.debug().S,b=MJ.SHOW.kit('sit').body,m=S.im.instanceMatrix.array;return b.ov.size+S.tiles.filter(t=>!t.busy&&t.goal&&!b.ov.has(t.id)&&Math.hypot(m[t.id*16+12]-t.p.x,m[t.id*16+14]-t.p.z)>.05).length})()"); await sleep(60); } ok(!n, `${what}：沒有牌留在半空`); };
+/** 桌面靜下來再對帳（等牌的時候他們會自己理牌，等到一個大家都沒拿著的空檔）：牌畫的位置跟牌桌記的一樣、跟引擎一樣。正在問吃碰的時候亮起來的那幾張是抬著的，位置連抬起來的一起算 */
+const calm = async (p: Page | Player, what: string) => { let n = 9; for (let i = 0; i < 240 && n; i++) { n = await p.eval("(()=>{const S=MJ.TB.debug().S,b=MJ.SHOW.kit('sit').body,m=S.im.instanceMatrix.array,K=MJ.SHOW.kit('emote'),at=t=>K.tilePos(t.id);return b.ov.size+S.tiles.filter(t=>!t.busy&&t.goal&&!b.ov.has(t.id)&&at(t).distanceTo({x:m[t.id*16+12],y:m[t.id*16+13],z:m[t.id*16+14]})>.05).length})()"); await sleep(60); } ok(!n, `${what}：沒有牌留在半空`); };
 const mid = (p: Page | Player, sel: string) => p.eval<{ x: number; y: number }>(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+
+/** 發牌發到一半才掛上來（檔案晚到、重新整理）會先補聽到一次 restore：照樣叫一次，後面幾次拿牌的時候入口不准在 */
+const LATE = "(()=>{window.__late=[];(function f(){const K=MJ.SHOW.kit('emote');if(!K||!K.emote)return requestAnimationFrame(f);let n=0;K.hear('take',()=>{if(++n===2){K.ears.restore.forEach(f=>f(MJ.G));__late.push('補聽之後入口'+(document.querySelector('.em-go').hidden?'不在':'在'))}else if(n>2&&!document.querySelector('.em-go').hidden)__late.push('第'+n+'次拿牌入口還在')})})()})()";
 
 const solo = async () => {
   const p = await Page.start();
   try {
-    await start(p); await ready(p); const names = await p.eval<string[]>(NAMES); ok(names.length === 8, `表上有八個：${names}`); const base = await p.eval<Any>("({n:MJ.TB.debug().S.scene.children.length})");
+    await start(p, undefined, LATE); await ready(p); const late = await p.eval<string[]>("__late"); ok(late.length === 1 && late[0] === "補聽之後入口在", `發牌發到一半：入口不在（${late}）`); const names = await p.eval<string[]>(NAMES); ok(names.length === 8, `表上有八個：${names}`); const base = await p.eval<Any>("({n:MJ.TB.debug().S.scene.children.length})");
     for (const n of names) {
       const a = await mid(p, ".em-go"); await p.click(a.x, a.y); await p.until("!document.querySelector('.em-row').hidden", "點開"); await sleep(260); const b = await mid(p, `.em-row [data-k=${n}]`); await p.click(b.x, b.y);
       const up = await p.eval<Any>(`(async()=>{const t0=performance.now();let top=0,did="",slab=0;while(performance.now()-t0<900){top=Math.max(top,${E}.up);MJ.TB.debug().S.scene.traverse(o=>{if(o.isSprite&&!o.isLine2)slab++});did=did||${E}.me.a.acting;await new Promise(r=>requestAnimationFrame(r))}return{top,did,slab,open:!document.querySelector('.em-row').hidden}})()`);
@@ -60,7 +63,7 @@ const sizes = async () => {
         return{small:Math.min(...[g,...b].flatMap(q=>[q.width,q.height])),out:all.filter(q=>q.left<0||q.top<0||q.right>innerWidth||q.bottom>innerHeight).length,names:all.filter(q=>names.some(n=>hit(q,n))).length,tiles:all.filter(q=>mine.some(n=>hit(q,n))).length,cross:getComputedStyle(go).visibility!=='hidden'&&b.some(q=>hit(q,g)),n:b.length}})()`);
       ok(r.n === 8 && r.small >= 44 && !r.out && !r.names && !r.tiles && !r.cross, `${w}×${h}：最小 ${r.small.toFixed(0)}、出畫面 ${r.out}、壓名牌計台牌 ${r.names}、壓手牌 ${r.tiles}、互壓 ${r.cross}`);
       if (OUT) await p.shot(`${OUT}/emote-${w}x${h}.png`); await sleep(1300); await p.eval("document.querySelector('.em-row [data-k=wail]').click()"); await p.until(`${E}.up>.95`, "升上來", 3000).catch(() => {});
-      const s = await p.eval<Any>(`(()=>{const m=${E}.me,A=m.a,c=MJ.TB.debug().S.camera,v=A.root.position.constructor,h=A.at('Head'),P=['LeftHand','RightHand','LeftLowerArm','RightLowerArm'].map(n=>A.at(n)).concat([[-.8,.7],[.8,.7],[0,A.headTop()-h.y]].map(([x,y])=>new v(h.x+x,h.y+y,h.z+.2)),[new v(0,m.low,.2)]).map(q=>{A.root.localToWorld(q).project(c);return[(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight]}),X=P.map(q=>q[0]),Y=P.map(q=>q[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y),b=Math.max(...Y);return{up:${E}.up,l,r,top:t,hit:[...document.querySelectorAll('.seat,.ta-l')].map(n=>n.getBoundingClientRect()).filter(n=>n.width&&n.left<r&&n.right>l&&n.top<b&&n.bottom>t).length}})()`);
+      const s = await p.eval<Any>(`(()=>{const m=${E}.me,A=m.a,c=MJ.TB.debug().S.camera,v=A.root.position.constructor,h=A.at('Head'),arm=s=>[0,.25,.5,.75,1].map(k=>A.at(s+'LowerArm').lerp(A.at(s+'Hand'),k)),P=arm('Left').concat(arm('Right'),[-.8,-.4,0,.4,.8].flatMap(x=>[0,.35,.7].map(y=>new v(h.x+x,h.y+y,h.z+.2))),[new v(h.x,A.headTop(),h.z+.2),new v(0,m.low,.2)]).map(q=>{A.root.localToWorld(q).project(c);return[(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight]}),X=P.map(q=>q[0]),Y=P.map(q=>q[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y);return{up:${E}.up,l,r,top:t,hit:[...document.querySelectorAll('.seat,.ta-l')].map(n=>n.getBoundingClientRect()).filter(n=>n.width&&P.some(([x,y])=>x>n.left&&x<n.right&&y>n.top&&y<n.bottom)).length}})()`);
       ok(s.up > .9 && s.top > 0 && s.l > 0 && s.r < w && !s.hit, `${w}×${h}：自己站得出來（${s.up.toFixed(2)}，${s.l | 0}～${s.r | 0}）、不蓋到名牌計台牌（${s.hit}）`); if (OUT) await p.shot(`${OUT}/emote-${w}x${h}-me.png`); await p.until(`${E}.up===0`, "走掉", 6000);
     }
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
@@ -103,7 +106,14 @@ const reduced = async () => {
   try {
     await start(p); await ready(p);
     for (const n of ["slam", "finger", "rain"]) { const r = await p.eval<Any>(`(async()=>{const e=${E};e.act(0,'${n}');const m=e.me,A=m.a,t0=A.now(),at=()=>JSON.stringify([m.g.position.toArray(),A.hand('Left').toArray(),A.hand('Right').toArray()].flat().map(x=>+x.toFixed(2))),to=ms=>new Promise(r=>{const f=()=>A.now()-t0>=ms?r():requestAnimationFrame(f);f()});await to(120);const a=at(),up=e.up;await to(1100);return{a,b:at(),up,act:A.acting}})()`); if (OUT) await p.shot(`${OUT}/emote-reduced-${n}.png`); await p.until(`${E}.up===0&&!${E}.props`, "走掉", 9000); ok(r.up === 1 && r.a === r.b, `${n}：一格到位、停著不動、走掉${r.a === r.b ? "" : `（${r.up} ${r.act} ${r.a} → ${r.b}）`}`); await sleep(1000); }
-    await p.eval(`${E}.act(2,'finger')`); await sleep(400); ok(await p.eval(`${E}.props`), "桌邊的人也是擺出來停一下"); await p.until(`!${E}.props`, "收掉", 4000); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
+    await p.eval(`${E}.act(2,'finger')`); await sleep(400); ok(await p.eval(`${E}.props`), "桌邊的人也是擺出來停一下"); await p.until(`!${E}.props`, "收掉", 4000);
+    const rig = "MJ.SHOW.kit('sit').body.rigs", big = `JSON.stringify([1,2,3].map(r=>['Left','Right'].map(s=>+${rig}[r].A.B[s+'Hand'].scale.x.toFixed(2))))`; 
+    // 手指有分開的人（fingers.js）比中指手會脹大：換三位這樣的人來坐，做完要縮回來
+    const three = await p.eval<string[]>(`(async()=>{const{CAST}=await import('/mahjong/cast.js'),{actor}=await import('/mahjong/actor.js'),L=[];for(const c of CAST){if(L.length>3)break;const a=await actor(c);if(a&&a.fingers)L.push(c);if(a)a.dispose()}return L})()`);
+    if (three.length > 3) { await p.eval(`MJ.resume({v:1,M:MJ.M,G:MJ.G,cast:${JSON.stringify(three)}})`); await p.until(`[1,2,3].every(r=>${rig}[r]&&${rig}[r].A.fingers)`, "換這三位來坐", 40000); await sleep(1200); }
+    const plain = await p.eval(big); for (const r of [1, 2, 3]) await p.eval(`${E}.act(${r},'finger')`); await sleep(500); const grown = await p.eval(big); await p.until(`!${E}.props&&[1,2,3].every(r=>${rig}[r].A.acting!=='still')`, "都收掉", 6000); await sleep(200); ok((three.length < 4 || grown !== plain) && await p.eval(big) === plain, `比完中指，手縮回原本的大小${three.length < 4 ? "（這批素材手指都沒分開，量不到）" : ""}`);
+    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(2,'pray')`); await sleep(950); ok(await p.eval(`${E}.props&&${rig}[2].A.acting==='still'`), "一家收掉的時候，另一家手上的東西還在"); await p.until(`!${E}.props`, "收掉", 4000);
+    await p.eval(`${E}.act(1,'pray')`); await sleep(800); await p.eval(`${E}.act(1,'pray')`); await sleep(400); ok(await p.eval(`${E}.props`), "同一家接著做第二個：東西沒有被上一個收走"); await p.until(`!${E}.props`, "收掉", 4000); await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "照樣打", 60000);
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   quiet(p.logs); await p.close();
 };
@@ -126,6 +136,12 @@ const net = async () => {
     for (const [p, o, r, n] of [[a, b, ra, "finger"], [b, a, rb, "slam"]] as [Player, Player, number, string][]) {
       await p.press("動作"); await sleep(300); const m = await mid(p, `.em-row [data-k=${n}]`), t0 = Date.now(); await p.hit(m.x, m.y); await o.until(`MJ.SHOW.kit('sit').body.rigs[${r}].A.acting==='${n}'`, `看到${p.name}做`, 6000); ok(true, `${p.name}點「${n}」，${o.name}那邊 ${Date.now() - t0} 毫秒後看到座位 ${r} 在做`);
       const other = await o.eval<string[]>(`[1,2,3].filter(x=>x!==${r}).map(x=>MJ.SHOW.kit('sit').body.rigs[x].A.acting)`); ok(!other.includes(n), "別的位子沒有跟著做"); if (OUT) { await sleep(700); await o.shot(`${OUT}/emote-net-${n}.png`); } ok(await p.eval(`${E}.up>0`), `${p.name}自己也看得到自己`); await sleep(3600);
+    }
+    // 直拿：聊天鈕跟這顆站在同一角，會來會走，不准疊；讓給它們的寬要算到這顆
+    for (const [w, h] of [[390, 664], [393, 852], [360, 740]]) {
+      const at = () => b.eval<Any>(`(()=>{const q=s=>{const n=document.querySelector(s);return n&&n.getClientRects().length?n.getBoundingClientRect():null},g=q('.em-go'),t=q('.talk button'),a=q('.ta'),hit=(x,y)=>!!x&&!!y&&x.left<y.right&&x.right>y.left&&x.top<y.bottom&&x.bottom>y.top;return{talk:!!t,x:hit(g,t)||hit(g,a)||hit(t,a),foot:g.top-MJ.TB.handBottom().y}})()`);
+      await b.page.size(w, h, 2, true); await sleep(1400); const s1 = await at(); await b.eval("document.querySelector('.talk button').click()"); await sleep(1600); const s2 = await at(); await b.eval("document.querySelector('.ch-x').click()"); await sleep(400); const s3 = await at();
+      ok(s1.talk && !s1.x && !s2.talk && s3.talk && !s3.x && Math.min(s1.foot, s3.foot) > -4, `${w}×${h} 直拿：動作鈕、聊天鈕、計台牌互不相疊，打開聊天再收起來也一樣（離手牌 ${s3.foot | 0}）`);
     }
     // 亂塞的
     const pid = await a.eval<string>("MJ.NET.pid"), me = await b.eval<string>("MJ.NET.pid"), bot = await a.eval<string | null>("(MJ.NET.room.seats.find(s=>s.kind!=='human')||{}).pid||null"); await b.eval("__got.length=0");
