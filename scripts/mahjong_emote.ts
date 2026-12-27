@@ -54,7 +54,9 @@ const solo = async () => {
 const sizes = async () => {
   const p = await Page.start();
   try {
-    await start(p); await ready(p); await p.until("MJ.mine", "輪到我");
+    await start(p); await ready(p);
+    // 要停在輪到我打牌。停在問吃碰的話，橫拿那麼矮沒地方站，自己本來就不出來
+    for (let i = 0; i < 60 && !await p.eval("MJ.mine&&MJ.mine.own"); i++) { await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "輪到我", 60000); }
     for (const [w, h] of [[1440, 900], [1024, 700], [393, 852], [390, 664], [360, 740], [844, 390]]) {
       await p.size(w, h, 1); await sleep(1300); await p.eval("document.querySelector('.em-go').click()"); await sleep(320);
       const r = await p.eval<Any>(`(()=>{const T=MJ.TB,R=s=>[...document.querySelectorAll(s)].map(n=>n.getBoundingClientRect()).filter(q=>q.width&&q.height),go=document.querySelector('.em-go'),g=R('.em-go')[0],b=R('.em-row button'),S=T.debug().S,hit=(a,c)=>a.left<c.right-1&&a.right>c.left+1&&a.top<c.bottom-1&&a.bottom>c.top+1;
@@ -64,7 +66,8 @@ const sizes = async () => {
       ok(r.n === 8 && r.small >= 44 && !r.out && !r.names && !r.tiles && !r.cross, `${w}×${h}：最小 ${r.small.toFixed(0)}、出畫面 ${r.out}、壓名牌計台牌 ${r.names}、壓手牌 ${r.tiles}、互壓 ${r.cross}`);
       if (OUT) await p.shot(`${OUT}/emote-${w}x${h}.png`); await sleep(1300); await p.eval("document.querySelector('.em-row [data-k=wail]').click()"); await p.until(`${E}.up>.95`, "升上來", 3000).catch(() => {});
       const s = await p.eval<Any>(`(()=>{const m=${E}.me,A=m.a,c=MJ.TB.debug().S.camera,v=A.root.position.constructor,h=A.at('Head'),arm=s=>[0,.25,.5,.75,1].map(k=>A.at(s+'LowerArm').lerp(A.at(s+'Hand'),k)),P=arm('Left').concat(arm('Right'),[-.8,-.4,0,.4,.8].flatMap(x=>[0,.35,.7].map(y=>new v(h.x+x,h.y+y,h.z+.2))),[new v(h.x,A.headTop(),h.z+.2),new v(0,m.low,.2)]).map(q=>{A.root.localToWorld(q).project(c);return[(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight]}),X=P.map(q=>q[0]),Y=P.map(q=>q[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y);return{up:${E}.up,l,r,top:t,hit:[...document.querySelectorAll('.seat,.ta-l')].map(n=>n.getBoundingClientRect()).filter(n=>n.width&&P.some(([x,y])=>x>n.left&&x<n.right&&y>n.top&&y<n.bottom)).length}})()`);
-      ok(s.up > .9 && s.top > 0 && s.l > 0 && s.r < w && !s.hit, `${w}×${h}：自己站得出來（${s.up.toFixed(2)}，${s.l | 0}～${s.r | 0}）、不蓋到名牌計台牌（${s.hit}）`); if (OUT) await p.shot(`${OUT}/emote-${w}x${h}-me.png`); await p.until(`${E}.up===0`, "走掉", 6000);
+      ok(s.up > .9 && s.top > 0 && s.l > 0 && s.r < w && !s.hit, `${w}×${h}：自己站得出來（${s.up.toFixed(2)}，${s.l | 0}～${s.r | 0}）、不蓋到名牌計台牌（${s.hit}）`); if (OUT) await p.shot(`${OUT}/emote-${w}x${h}-me.png`); 
+      const cut = await p.eval<number>(`(async()=>{const e=${E},m=e.me,v=new m.lip.constructor;let n=0;while(e.up>0){const h=m.a.B.Head.getWorldPosition(v);if(h.y<m.lip.y)n++;await new Promise(r=>requestAnimationFrame(r))}return n})()`); if (h > w) ok(!cut, `${w}×${h}：走掉的時候頭沒有沉進桌面、牌牆裡（${cut} 格）`);
       const low = await p.eval<string[]>(`Promise.all([import('/mahjong/emote_acts.js'),import('/mahjong/actor_acts.js')]).then(([{shape},{ACTS}])=>{const A=${E}.me.a,rim=shape(A).rim,F=A.fx,U=MJ.SHOW.kit('emote').THREE.Euler,g=Math.PI/180,bad=[];A.fx=new Proxy(F,{get:(o,k)=>['low','side','show','over'].includes(k)?o[k]:()=>{}});for(const n of Object.keys(ACTS).filter(n=>${NAMES}.includes(n))){A.relax();A.set(A.base);A.go(n,{});let hit=0;for(let t=0;t<3100;t+=40){A.tick(40);const c=A.cur,h=A.at('Head'),q=new U(c.nod*g,(c.turn+c.look)*g,c.tilt*g,'YXZ');for(const v of rim){const x=v.clone().applyEuler(q).add(h);if(F.over({y:x.y+.15,z:x.z}))hit++}}if(hit)bad.push(n)}A.relax();A.set(A.base);A.fx=F;return bad})`);
       ok(!low.length, `${w}×${h}：八個動作從頭到尾，臉沒有蓋到手牌的牌面${low.length ? "：" + low : ""}`);
     }

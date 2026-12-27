@@ -80,9 +80,10 @@ export default K => {
       g.position.copy(V(0, low, FRONT).multiplyScalar(-k).applyQuaternion(g.quaternion)).add(V(x, L.y - .05 * Math.tan(th), L.z - .05)); g.updateMatrixWorld(true);
       a.rebase(Object.assign({}, H, {ly:low + .16, ry:low + .16}, i ? facing(g, a, S.camera) : {})); const c = on(a, {}, a.chin); low = Math.min(.66, c.y - s * (c.z - FRONT) - .04);
     }
-    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.tan = s; { const h = .84 * S.hs * U / k, v = V(0, h * Math.sin(S.al), h * Math.cos(S.al)).applyQuaternion(q1.copy(g.quaternion).invert()); me.brim = v.y - s * v.z; }      /* brim＝牌頂那一條綠邊有多寬 */ me.at = g.position.clone(); me.drop = V(0, -(a.headTop() - low + .5) * k, -.12); me.x = x;
-    /* 牌口：背面那一邊開在看得到的地方，靠我這邊藏在牌後面。寬只比腰寬一點：再寬兩旁就露出一塊黑的方塊 */
-    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .03) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = (z1 - z0) / U; me.hole.scale.x = 1.2 * k / U;
+    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.tan = s; { const h = .84 * S.hs * U / k, v = V(0, h * Math.sin(S.al), h * Math.cos(S.al)).applyQuaternion(q1.copy(g.quaternion).invert()); me.brim = v.y - s * v.z; }      /* brim＝牌頂那一條綠邊有多寬 */ me.at = g.position.clone(); me.lip = V(x, L.y - .05 * Math.tan(th), L.z - .05); me.k = k; me.x = x;
+    me.least = K.port ? .02 : .5; me.drop = K.port ? 0 : (a.headTop() - low + .5) * k;
+    /* 牌口（直拿不沉下去，不用）：背面那一邊開在看得到的地方，靠我這邊藏在牌後面。寬只比腰寬一點：再寬兩旁就露出一塊黑的方塊 */
+    const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .03) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = K.port ? 0 : (z1 - z0) / U; me.hole.scale.x = 1.2 * k / U;
   }
   /* 挑一個不擋東西的地方：不准蓋到吃碰的字和名牌；自己攤出來的牌、打出去的牌能避就避 */
   const rects = () => [...document.querySelectorAll(".ak button,.ak-t,.pk .t,.seat,.ta-l,.talk button,.em-go")].map(n => n.getBoundingClientRect()).filter(q => q.width);
@@ -94,10 +95,12 @@ export default K => {
     for(const [t, arm] of wide ? [[1, 1], [.74, 1], [1, 0]] : [[1, 0], [.74, 0]]){ tight = t; let best = null, most = 1e9; (K.port ? [-1.7, 1.7, -1, 1, 0, -2.3, 2.3] : [-2.6, 2.6, -2.1, 2.1, -3.1, 3.1, -1.6, 1.6, 0, -3.4, 3.4]).forEach((x, i) => { const c = i * .4 + near(own, x, .95) * 1.5 + near(riv, x, .8) * .6; if(c < most && !covers(x, x > 0 ? -arm : arm)){ most = c; best = x; } }); if(best !== null) return best; } return null;
   };
 
-  /* ---- 自己的進出 ---- */
+  /* ---- 自己的進出 ---- 腰定在牌的上緣，人從那裡長出來、縮回去。電腦、橫拿的鏡頭斜斜看：邊縮邊沉到牌後面，縮一半是因為整個人沉下去會從桌子下緣露出來。
+     直拿的鏡頭幾乎從正上方看，往上升本來就只是變大；手牌跟牌牆中間又只有一條縫，整顆頭沉下去會被桌面、牌牆切成一塊一塊，所以只縮不沉 */
+  const rise = () => { const {g} = me, s = me.least + (1 - me.least) * up, k = me.k * s; g.scale.setScalar(k); g.position.set(0, -me.low, -FRONT).multiplyScalar(k).applyQuaternion(g.quaternion).add(me.lip); if(me.drop){ g.position.y -= me.drop * s * (1 - up); g.position.z -= .12 * (1 - up); } };
   function mine(name){
     const t = performance.now(); if(!me || t - last < COOL) return false; last = t; if(K.net) K.MJ.NET.emote(name); K.SND.unlock();
-    const turn = ++run; if(!high && up < .02){ spot = place(name === "finger"); if(spot === null){ others(0); return true; } stand(spot); } high = true; me.g.position.copy(me.at).addScaledVector(me.drop, 1 - up); me.g.visible = me.hole.visible = true; go(); others(0);
+    const turn = ++run; if(!high && up < .02){ spot = place(name === "finger"); if(spot === null){ others(0); return true; } stand(spot); } high = true; rise(); me.g.visible = me.hole.visible = true; go(); others(0);
     play(0, me.a, name, me.low).then(() => { if(turn === run) sink(); }); return true;
   }
   const sink = fast => { if(!high) return; run++; high = false; if(me.a.acting) me.a.relax(); if(fast) vel = Math.min(vel, -3); go(); };
@@ -106,7 +109,7 @@ export default K => {
     const d = dt * 1000; let busy = false;
     if(me && (high || up > .001 || me.g.visible)){
       busy = true; if(reduced){ up = high ? 1 : -1; vel = 0; } const om = high ? 15 : 19, to = high ? 1 : -.04, h = d / 1000, E = Math.exp(-om * h), z = up - to, k = vel + om * z; up = to + (z + k * h) * E; vel = (vel - om * k * h) * E; if(!high && up < 0){ up = 0; vel = 0; me.g.visible = me.hole.visible = false; me.a.set(me.a.base); }
-      me.g.position.copy(me.at).addScaledVector(me.drop, 1 - up); me.hole.scale.y = Math.max(.001, me.hole.userData.d * Math.min(1, up * 3.2)); me.a.tick(d);
+      rise(); me.hole.scale.y = Math.max(.001, me.hole.userData.d * Math.min(1, up * 3.2)); me.a.tick(d);
     }
     if(X.any()){ busy = true; if(!reduced) X.step(d); }      /* 人先動、道具再跟：倒過來會慢一格，手跟泡棉手分開 */
     if(!busy){ off(); off = null; return false; }
