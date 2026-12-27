@@ -33,6 +33,8 @@ export default K => {
     /* 只用一隻手的動作：左右兩家朝著牌桌坐、臉轉過來看你，用離你遠的那隻往桌子上面伸：靠你這隻會擋在自己臉前面；直拿的左右兩家用靠畫面中間那隻，伸到外面會壓到名牌、跑出畫面；自己也是。對家橫的時候名牌在畫面左邊，用右邊那隻 */
     const l = A.base.look, side = !r ? me.x > 0 ? -1 : 1 : K.port && r !== 2 ? r - 2 : r === 2 && !K.port ? 1 : Math.abs(l) > 14 ? -Math.sign(l) : -A.me.side;
     const F = {low, side, mute:false, last:null,
+      /* 自己：臉上那一點有沒有蓋到自己的牌面。牌頂那一條綠邊可以碰到；在牌後面的（沒有比胸口前面）被牌擋住，不算 */
+      over:p => p.z > FRONT && p.y - low - me.tan * (p.z - FRONT) < me.brim - .08,
       /* 手放在 a 的時候，要怎麼轉手背才正對著看的人（給 hand 的 p、w、r）。鏡頭在每一家的方向都不一樣，電腦、直拿、自己冒出來的那一位也不一樣，寫死一個角度只有一家看得懂 */
       show(h, a){ const c = A.root.worldToLocal(S.camera.position.clone()).sub(V(...a)), sg = h === "L" ? 1 : -1; return {p:-90 - Math.atan2(c.y, Math.hypot(c.x, c.z)) / deg, w:sg * (A.yaw(h === "L" ? "Left" : "Right", a[0], a[2]) - Math.atan2(c.x, c.z)) / deg, r:180}; },
       sound(k, g){ if(F.mute){ F.last = [k, g]; return; } const f = K.SND.sfx[k]; if(f) f({pan:PAN[r], far:FAR[r], gain:g}); },
@@ -78,7 +80,7 @@ export default K => {
       g.position.copy(V(0, low, FRONT).multiplyScalar(-k).applyQuaternion(g.quaternion)).add(V(x, L.y - .05 * Math.tan(th), L.z - .05)); g.updateMatrixWorld(true);
       a.rebase(Object.assign({}, H, {ly:low + .16, ry:low + .16}, i ? facing(g, a, S.camera) : {})); const c = on(a, {}, a.chin); low = Math.min(.66, c.y - s * (c.z - FRONT) - .04);
     }
-    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.at = g.position.clone(); me.drop = V(0, -(a.headTop() - low + .5) * k, -.12); me.x = x;
+    a.desk = low + .04; a.edge0 = .75; a.size = k; me.low = low; me.tan = s; { const h = .84 * S.hs * U / k, v = V(0, h * Math.sin(S.al), h * Math.cos(S.al)).applyQuaternion(q1.copy(g.quaternion).invert()); me.brim = v.y - s * v.z; }      /* brim＝牌頂那一條綠邊有多寬 */ me.at = g.position.clone(); me.drop = V(0, -(a.headTop() - low + .5) * k, -.12); me.x = x;
     /* 牌口：背面那一邊開在看得到的地方，靠我這邊藏在牌後面。寬只比腰寬一點：再寬兩旁就露出一塊黑的方塊 */
     const z1 = L.z - .02, z0 = Math.max(L.z - 1.30 * k, 3.60); me.hole.position.set((x + Math.sign(x) * .03) / U, .012, (z0 + z1) / 2 / U); me.hole.userData.d = (z1 - z0) / U; me.hole.scale.x = 1.2 * k / U;
   }

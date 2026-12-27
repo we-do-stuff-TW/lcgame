@@ -1,6 +1,6 @@
 // 表情動作：MJ_PEOPLE=<素材資料夾> deno run -A scripts/mahjong_emote.ts [存圖的資料夾]
 //   solo    八個都從畫面上點：自己升上來、做完走掉、不留東西；做的時候照樣打牌；快速鍵不相撞；桌邊三家也各做一輪
-//   sizes   六種畫面大小：入口與那一排不壓到手牌、名牌、計台牌，手指點得到（44）；自己站的地方不蓋到名牌
+//   sizes   六種畫面大小：入口與那一排不壓到手牌、名牌、計台牌，手指點得到（44）；自己站的地方不蓋到名牌，臉低下去不蓋到手牌的字
 //   match   一個人打三分鐘以內能打幾局算幾局，四家不停亂點：每一步都對帳
 //   cut     做到一半換成別的，手和頭不准跳過去
 //   reduced 減少動態：一格到位、停一下就走
@@ -65,6 +65,8 @@ const sizes = async () => {
       if (OUT) await p.shot(`${OUT}/emote-${w}x${h}.png`); await sleep(1300); await p.eval("document.querySelector('.em-row [data-k=wail]').click()"); await p.until(`${E}.up>.95`, "升上來", 3000).catch(() => {});
       const s = await p.eval<Any>(`(()=>{const m=${E}.me,A=m.a,c=MJ.TB.debug().S.camera,v=A.root.position.constructor,h=A.at('Head'),arm=s=>[0,.25,.5,.75,1].map(k=>A.at(s+'LowerArm').lerp(A.at(s+'Hand'),k)),P=arm('Left').concat(arm('Right'),[-.8,-.4,0,.4,.8].flatMap(x=>[0,.35,.7].map(y=>new v(h.x+x,h.y+y,h.z+.2))),[new v(h.x,A.headTop(),h.z+.2),new v(0,m.low,.2)]).map(q=>{A.root.localToWorld(q).project(c);return[(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight]}),X=P.map(q=>q[0]),Y=P.map(q=>q[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Y);return{up:${E}.up,l,r,top:t,hit:[...document.querySelectorAll('.seat,.ta-l')].map(n=>n.getBoundingClientRect()).filter(n=>n.width&&P.some(([x,y])=>x>n.left&&x<n.right&&y>n.top&&y<n.bottom)).length}})()`);
       ok(s.up > .9 && s.top > 0 && s.l > 0 && s.r < w && !s.hit, `${w}×${h}：自己站得出來（${s.up.toFixed(2)}，${s.l | 0}～${s.r | 0}）、不蓋到名牌計台牌（${s.hit}）`); if (OUT) await p.shot(`${OUT}/emote-${w}x${h}-me.png`); await p.until(`${E}.up===0`, "走掉", 6000);
+      const low = await p.eval<string[]>(`Promise.all([import('/mahjong/emote_acts.js'),import('/mahjong/actor_acts.js')]).then(([{shape},{ACTS}])=>{const A=${E}.me.a,rim=shape(A).rim,F=A.fx,U=MJ.SHOW.kit('emote').THREE.Euler,g=Math.PI/180,bad=[];A.fx=new Proxy(F,{get:(o,k)=>['low','side','show','over'].includes(k)?o[k]:()=>{}});for(const n of Object.keys(ACTS).filter(n=>${NAMES}.includes(n))){A.relax();A.set(A.base);A.go(n,{});let hit=0;for(let t=0;t<3100;t+=40){A.tick(40);const c=A.cur,h=A.at('Head'),q=new U(c.nod*g,(c.turn+c.look)*g,c.tilt*g,'YXZ');for(const v of rim){const x=v.clone().applyEuler(q).add(h);if(F.over({y:x.y+.15,z:x.z}))hit++}}if(hit)bad.push(n)}A.relax();A.set(A.base);A.fx=F;return bad})`);
+      ok(!low.length, `${w}×${h}：八個動作從頭到尾，臉沒有蓋到手牌的牌面${low.length ? "：" + low : ""}`);
     }
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   quiet(p.logs); await p.close();
