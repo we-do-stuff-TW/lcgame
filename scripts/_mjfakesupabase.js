@@ -6,6 +6,7 @@
    · 開著的頻道不能再 .on()，會丟例外。
    · 連線斷了每一條頻道都給 CHANNEL_ERROR，1、2、5、10 秒重接，接上了同一個 callback 再響一次 SUBSCRIBED。
    · SUBSCRIBED 不代表推播真的開始流了（2.116.0 的型別檔自己寫的）：預設會有一小段聽不到，頻道開 postgres_changes_options.wait 才會等。
+   · 廣播（broadcast）：同一條頻道上別的人收得到，送的人自己收不到。還沒接上就送，真的那支會改走 REST 並在主控台抱怨；這裡直接丟錯，不准這樣用。
    · onAuthStateChange 一註冊就會收到 INITIAL_SESSION；callback 裡拿著鎖，在裡面等 getSession 會互等。
    做得比真的寬鬆的話，這裡綠、線上紅。沒做的寫法一律丟錯，不安靜地回空。
 
@@ -86,6 +87,7 @@
     w.onclose = () => { if(ws === w) dead(); };
     w.onmessage = e => {
       const m = JSON.parse(e.data), c = [...chans].find(x => x.ref === m.ref); if(!c || F.offline || F.deaf) return;
+      if(m.t === "cast"){ setTimeout(() => { if(chans.has(c) && !F.offline && !F.deaf) for(const b of c.casts) if(b.f.event === "*" || b.f.event === m.event) b.fn({type:"broadcast", event:m.event, payload:m.payload}); }, F.delay); return; }
       if(m.t === "ok"){ clearTimeout(c.tm); c.st = "joined"; c.cb && c.cb("SUBSCRIBED"); return; }
       const give = () => { if(!chans.has(c) || F.offline || F.deaf) return; ctl.pushed++; const p = m.p; for(const b of c.binds) if((b.f.event === "*" || b.f.event === p.eventType) && b.f.table === p.table && m.hit.includes(b.i)) b.fn(p); };
       /* 慢歸慢，先來的還是先到 */
@@ -98,14 +100,19 @@
     if(up) ws.send(JSON.stringify({t:"join", ref:c.ref, name:c.topic, wait:c.wait, binds:c.binds.map(b => b.f)}));
   }
   class Channel{
-    constructor(topic, o){ this.topic = topic; this.wait = !!(o && o.config && o.config.postgres_changes_options && o.config.postgres_changes_options.wait); this.binds = []; this.st = "closed"; this.cb = null; this.ref = 0; this.tm = null; }
+    constructor(topic, o){ this.topic = topic; this.wait = !!(o && o.config && o.config.postgres_changes_options && o.config.postgres_changes_options.wait); this.binds = []; this.casts = []; this.st = "closed"; this.cb = null; this.ref = 0; this.tm = null; }
     get state(){ return this.st; }
     on(type, f, fn){
       if(this.st === "joined" || this.st === "joining") throw new Error("cannot add `" + type + "` callbacks for " + this.topic + " after `subscribe()`.");
-      if(type !== "postgres_changes") throw new Error("假 supabase：頻道只做了 postgres_changes，沒做 " + type);
+      if(type === "broadcast"){ this.casts.push({f, fn}); return this; }
+      if(type !== "postgres_changes") throw new Error("假 supabase：頻道只做了 postgres_changes 和 broadcast，沒做 " + type);
       this.binds.push({f, fn, i:this.binds.length}); return this;
     }
     subscribe(cb){ if(this.st !== "closed") return this; this.cb = cb || null; chans.add(this); this.st = "joining"; if(up) join(this); else{ const c = this; c.tm = setTimeout(() => { if(c.st === "joining"){ c.st = "errored"; c.cb && c.cb("TIMED_OUT"); } }, JOIN_MS); if(!ws) connect(); } return this; }
+    send(m){
+      if(!m || m.type !== "broadcast" || !m.event) throw new Error("假 supabase：send 只做了 broadcast"); if(this.st !== "joined" || !up) throw new Error("假 supabase：" + this.topic + " 還沒接上就送廣播");
+      ws.send(JSON.stringify({t:"cast", ref:this.ref, event:m.event, payload:m.payload})); return Promise.resolve("ok");
+    }
     unsubscribe(){ return drop(this); }
   }
   const drop = c => { if(!chans.delete(c)) return Promise.resolve("ok"); clearTimeout(c.tm); if(up) ws.send(JSON.stringify({t:"leave", ref:c.ref})); c.st = "closed"; c.cb && c.cb("CLOSED"); return Promise.resolve("ok"); };

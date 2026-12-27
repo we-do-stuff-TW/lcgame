@@ -60,7 +60,7 @@ export type NetOpts = {
   /** 把伺服器弄壞一處，看測試會不會紅 */ tamper?: [string, string][];
 };
 type Bind = { event: string; schema: string; table: string; filter?: string };
-type Ear = { sock: WebSocket; uid: string; chans: Map<number, { binds: Bind[]; from: number }>; at: number };
+type Ear = { sock: WebSocket; uid: string; chans: Map<number, { name: string; binds: Bind[]; from: number }>; at: number };
 type Chg = { id: number; t: string; op: string; new: Any; old: Any };
 
 export type Net = Awaited<ReturnType<typeof startNet>>;
@@ -88,6 +88,8 @@ export async function startNet(o: NetOpts = {}) {
   const as = <T>(uid: string, f: (tx: Any) => Promise<T>): Promise<T> => PG.db!.transaction(async (tx: Any) => { await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]); await tx.exec(`set local role ${uid ? "authenticated" : "anon"}`); return await f(tx); }) as Promise<T>;
 
   /* ---- 推播 ---- */
+  /** 廣播：原封不動轉給同名頻道上的其他人，不看內容（真的那台也不看，所以收的人要自己防） */
+  const cast = (from: Ear, m: { ref: number; event: string; payload: unknown }) => { const name = from.chans.get(m.ref)?.name; if (!name) return; for (const e of ears) if (e !== from) for (const [ref, c] of e.chans) if (c.name === name) setTimeout(() => { if (e.sock.readyState === 1) e.sock.send(JSON.stringify({ t: "cast", ref, event: m.event, payload: m.payload })); }, rand(lat)); };
   const ears = new Set<Ear>(); let last = 0, busy: Promise<void> = Promise.resolve();
   const wants = (b: Bind, c: Chg) => b.table === c.t && b.schema === "public" && (b.event === "*" || b.event === c.op) && (c.op === "DELETE" || !b.filter || (() => { const m = /^(\w+)=eq\.(.*)$/.exec(b.filter!); if (!m) throw new Error("推播的 filter 只做了 eq：" + b.filter); return String(c.new[m[1]]) === m[2]; })());
   const drain = () => busy = busy.then(async () => {
@@ -145,7 +147,7 @@ export async function startNet(o: NetOpts = {}) {
       if (path === "/__rt") {
         const uid = u.searchParams.get("uid") ?? ""; await enrol(uid); const { socket, response } = Deno.upgradeWebSocket(req), e: Ear = { sock: socket, uid, chans: new Map(), at: 0 };
         socket.onopen = () => ears.add(e); socket.onclose = () => ears.delete(e);
-        socket.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.t === "leave") e.chans.delete(m.ref); if (m.t === "join") setTimeout(() => { e.chans.set(m.ref, { binds: m.binds, from: Date.now() + warm }); setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ t: "ok", ref: m.ref })); }, m.wait ? warm : 0); }, rand(lat)); };
+        socket.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.t === "leave") e.chans.delete(m.ref); if (m.t === "cast") cast(e, m); if (m.t === "join") setTimeout(() => { e.chans.set(m.ref, { name: m.name, binds: m.binds, from: Date.now() + warm }); setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ t: "ok", ref: m.ref })); }, m.wait ? warm : 0); }, rand(lat)); };
         return response;
       }
       if (path === "/__fn/" + name) {
