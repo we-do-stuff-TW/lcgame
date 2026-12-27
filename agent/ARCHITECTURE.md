@@ -38,6 +38,10 @@
 | `docs/mahjong/table.js`、`online.js`、`net.js` | 立體牌桌；照伺服器說的一件一件演；請求與推播 | `play(ev)`／`restore(G)`；`createOnline`；`createNet` |
 | `docs/mahjong/show.js`、`show_kit.js`、`show_*.js` | 牌桌上的演出，一題一個檔。加東西、聽事件、蓋掉某一塊都經過工具箱 K，離開那一頁由它整個拆掉 | `SHOWS`；`K.hear`／`K.over`／`K.gate` |
 | `docs/mahjong/actor*.js`、`people.js`、`people_store.js` | 桌邊立體的人；誰坐哪張椅子與鏡頭；名字、頭像、模型去哪拿 | `actor(id)`；`table(K)`；`BASE` |
+| `docs/mahjong/fingers.js` | 每一根手指單獨控制（比中指、握拳、攤平）；手的模型沒有分五根的人是 `null` | `A.fingers.to(手, 手勢, 幾成, 毫秒)` |
+| `docs/mahjong/show_emote.js`、`emote_*.js` | 做動作：自己冒出來演、桌邊三位演、道具與聲音、畫面上那顆鈕 | `K.bag.emote.act(r, 名字)`；`emote_acts.js` 的 `EMOTES` |
+| `docs/mahjong/lian_*.js` | 連莊的旗子：三款布、站哪裡、連四以後掛什麼 | `show_lian.js` 的 `WAY`；`lian_more.js` 的 `MORE` |
+| `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g)` |
 | `docs/mahjong/lobby.js`、`room_*.js` | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
@@ -65,6 +69,8 @@
   `mj-people/v1/`，執行時才拿，拿不到就退回原本的名牌、頭像與房間頁。
 - 打牌中別人的手牌、牌牆、暗槓**不會**送到網頁（`veil.js` 的 `cloakGame`／`cloakEvent`，寫成 -1）；打完了四家才一起攤開。
   網頁上別家的牌是假編號，翻開那一刻 `table.js` 換成真的，並發 `swap` 事件：把編號記在手上的演出要跟著換。
+- 麻將的做動作（`show_emote.js`）**不經過**伺服器、不存：直接在這桌的聊天頻道丟一則廣播（`net.js` 的 `N.emote`），收到的人自己演。它不參與牌局，掉了就掉了。
+- 麻將桌邊的椅子位置與倍率**只有一張表**：`people.js` 的 `CHAIR`。牌桌、開房與開場、抓位、旗子都讀它；三家的臉一樣大是照這張表量出來的。
 - 麻將選角色**沒有**自己的資料表欄位：在 `mj_rooms` 的 jsonb（`seats[].ch`）。
 - 麻將的 `stage11.js`、`room11.css` **不是**手寫的：由 `scripts/mahjong_pull.py` 從 11 抄來。
 
@@ -75,6 +81,8 @@
 | 麻將：關掉某一種演出 | `docs/mahjong/show.js` 拿掉那一行 |
 | 麻將：關掉抓位 | `docs/mahjong/show_grab.js` 拿掉 `export const grab = true`（單機、連線一起關） |
 | 麻將：連莊的旗換一款 | `docs/mahjong/show_lian.js` 的 `WAY` |
+| 麻將：連四以上掛什麼 | `docs/mahjong/lian_more.js` 的 `MORE`（燈籠 `lamp`、令旗 `ling`、繡球 `ball`） |
+| 麻將：比中指用自己的手還是泡棉大手 | `docs/mahjong/emote_acts.js` 的 `FINGER` |
 | 麻將：人物素材的網址（換一批） | `docs/mahjong/people_store.js` 的 `BASE` |
 | 麻將：台數、規則 | `docs/mahjong/engine.js`（改完跑 `scripts/mahjong_sync.py`，函式要重新部署） |
 
