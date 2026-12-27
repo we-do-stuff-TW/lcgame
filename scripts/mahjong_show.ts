@@ -64,7 +64,8 @@ const stuck = async () => {
 const people = async () => {
   const no = await Page.start();
   try {
-    await solo(no); await no.eval("MJ.TB.setRate(20);document.getElementById('go').click()"); await no.until("MJ.G&&MJ.mine", "素材拿不到照樣開局", 40000);
+    await solo(no); await no.eval("MJ.TB.setRate(20);document.getElementById('go').click()"); await no.until("document.querySelector('.gr-skip')", "素材拿不到照樣抓位", 20000);
+    await no.eval("document.querySelector('.gr-skip').click()"); await no.until("MJ.G&&MJ.mine", "素材拿不到照樣開局", 40000);      // 抓位會等人自己抓，沒人按要等半分鐘；這支不看抓位
     ok(await no.eval("[...document.querySelectorAll('#seats .seat b')].map(b=>b.textContent).join()==='你,淑芬,阿財,志明'"), "拿不到名字：用原本的"); const r = await no.eval<Any>("(async()=>[await MJ.PPL.face('p01'),await MJ.PPL.model('p01'),await MJ.PPL.model('xx'),MJ.PPL.nameOf('p01')])()"); ok(r[0] === null && r[1] === null && r[2] === null && r[3] === "", "拿不到圖和模型：回空的，不丟錯");
     const e = errs(no, /ERR_ABORTED/); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 400) : ""));
   } catch (e) { ok(false, String(e)); }
