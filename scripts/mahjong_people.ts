@@ -1,6 +1,7 @@
 // 桌邊坐著的人、結算列四家：MJ_PEOPLE=<素材資料夾> deno run -A scripts/mahjong_people.ts [存圖的資料夾]
 //   solo    一個人打：三家坐對人；邊打邊轉手機、整桌重擺、換局；沒有一張牌留在半空；離開之後一個不剩
 //   miss    三位裡有一位載不到、三位都載不到：照樣打，鏡頭照有沒有人決定
+//   cut     喊吃碰槓胡：人切進來的時候離開椅子，那道漆退掉時要已經坐回去（不准看到空椅子）
 //   net     連線（本機假伺服器，兩個真人兩個電腦）：座位是誰就是誰、伺服器給的假編號翻開時手上的牌不跳
 //   match   電腦代打整整一圈，三個人從頭坐到尾，每一步對帳
 //   fps     流暢度：同一局、同一個速度，沒人坐跟有人坐各量二十秒（ONLY=fps 才跑）
@@ -95,6 +96,20 @@ const match = async () => {
     const r = await p.eval<Any>("({kind:document.getElementById('res').dataset.kind,n:MJ.M.log.length,sum:MJ.M.scores.reduce((a,b)=>a+b,0),fail:!!document.querySelector('.fail')})"); ok(r.kind === "final" && r.n >= 4 && !r.fail && r.sum === 0, `有人坐著，打完一圈 ${r.n} 局，每一步對帳都過、四家加起來是零`); ok(left === 0, "發牌的時候沒有牌還抓在手上"); const t1 = await p.eval<number>(tex); ok(t1 <= t0 + 4, `打完一圈貼圖沒有越積越多（${t0}→${t1}）`); if (OUT) await p.shot(`${OUT}/match-final.png`); const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); } await p.close();
 };
-const PARTS: Record<string, () => Promise<void>> = { solo, miss, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "net", "match"];
+/* 有人喊吃碰槓胡：他離開椅子、跟著那道漆切進來，漆退掉的時候要已經坐回去。橫的三家、直的對家，加一次整桌寬的胡 */
+const cut = async () => {
+  const p = await Page.start();
+  try {
+    await start(p, "&show=sit,call"); await p.until("MJ.G", "開局", 40000); await p.until(three, "三個人", 30000); await p.until("MJ.mine", "輪到我", 60000);
+    const once = (r: number, w: string, big: boolean) => p.eval<Any>(`(async()=>{const P=MJ.SHOW.kit("sit").bag.people[${r}].g,o={went:0,gap:0,worst:0,back:false};if(!MJ.SHOW.ask("call",${r},"${w}",${big}))return null;const $=()=>document.querySelector(".cut .mv");let home=null,was=performance.now(),seen=false;
+      for(const t0=was;performance.now()-t0<9000;){await new Promise(requestAnimationFrame);const n=performance.now(),dt=n-was,m=$();was=n;if(!m){if(seen)break;continue;}seen=true;const a=m.getAnimations()[0],T=a.effect.getComputedTiming().duration,c=getComputedStyle(m),x=new DOMMatrix(c.transform),late=a.currentTime>T/2;if(!late)home=null;
+        if(!P.visible)o.went+=dt;if(a.currentTime>T*.4&&!home)home=[x.e,x.f];if(late&&home&&!P.visible&&(+c.opacity<.8||Math.hypot(x.e-home[0],x.f-home[1])>25))o.gap+=dt;}
+      o.back=P.visible;return o})()`);
+    const see = async (r: number, w: string, big: boolean, how: string) => { const o = await once(r, w, big); ok(o && o.went > 200 && o.back && o.gap === 0, `${how}：${o ? `人離開椅子 ${o.went | 0} 毫秒，漆退掉時椅子空著 ${o.gap | 0} 毫秒` : "沒有切進來"}`); await sleep(200); };
+    for (const r of [1, 2, 3]) await see(r, "碰", false, `橫的，座位 ${r}`); await see(2, "胡", true, "橫的，整桌寬的胡"); await p.size(393, 852, 1); await sleep(1500); await see(2, "碰", false, "直拿，對家"); await see(1, "碰", false, "直拿，下家");
+  } catch (e) { ok(false, String(e) + " " + p.logs.slice(-6).join(" | ").slice(0, 800)); }
+  await p.close();
+};
+const PARTS: Record<string, () => Promise<void>> = { solo, miss, cut, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "cut", "net", "match"];
 for (const k in PARTS) if (only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);
