@@ -895,9 +895,15 @@ export function audit(G){
 export const kit = {tileGeo, atlas, tileMat, COLS};
 export function debug(){ return {S, D, clk, X}; }
 
+/* 畫質「高」多一道牆角陰影，它用自己的材質把每個東西再畫一次，不認透明：一團灰塵、一片光在它眼裡是一塊實心方板，板子上就壓出黑塊。
+   透明又不寫深度的一律不給它看。藏的時候改圖層、不改 visible：visible 會連掛在底下的實心東西一起藏掉。
+   userData.shade＝是透明的，但還是要它的影子（room_board.js 的紙板人，那一步自己換成人的輪廓去畫） */
+const solidOnly = M => { if(!M) return M; const hid = [], mask = []; let n = 0; const look = o => { const m = o.material; if(m && m.transparent && !m.depthWrite && !o.userData.shade && o.layers.mask){ hid[n] = o; mask[n++] = o.layers.mask; o.layers.mask = 0; } };
+  class Solid extends M.GTAOPass { _overrideVisibility(){ super._overrideVisibility(); n = 0; this.scene.traverse(look); } _restoreVisibility(){ super._restoreVisibility(); while(n){ hid[--n].layers.mask = mask[n]; hid[n] = null; } } }
+  return Object.assign({}, M, {GTAOPass:Solid}); };
 export async function boot(canvas){
   try{ await Promise.all(['700 40px "Bodoni Moda"', '600 20px "Archivo"'].map(f => document.fonts.load(f))); }catch(e){ /* 字型載不到就用後面那幾個 */ }
-  build(canvas); S.canvas = canvas; X.FX.mods = await X.fxLoad(); X.fxBuild(); fit();
+  build(canvas); S.canvas = canvas; X.FX.mods = solidOnly(await X.fxLoad()); X.fxBuild(); fit();
   new ResizeObserver(fit).observe(canvas.parentNode);
   S.r.setAnimationLoop(frame);
 }

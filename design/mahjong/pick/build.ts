@@ -15,7 +15,8 @@ const VAR: Var[] = [
 ];
 /* 示範用的接線：不存檔、不連線、人物從旁邊的 ppl/ 拿、換案時人不用重載。接不上就停，不要默默變成別的樣子 */
 const PATCH: Record<string, [string, string][]> = {
-  "game.js": [["const Q = new URLSearchParams(location.search)", 'const Q = new URLSearchParams("seed=9")'], ["const save = () => { if(!AUTO)", "const save = () => { if(false)"], ["toss, openPref, openRules, openScore, resume, redraw,", "toss, openPref, openRules, openScore, resume, redraw, begin,"]],
+  "game.js": [["const Q = new URLSearchParams(location.search)", 'const Q = new URLSearchParams("seed=9")'], ["const save = () => { if(!AUTO)", "const save = () => { if(false)"], ["toss, openPref, openRules, openScore, resume, redraw,", "toss, openPref, openRules, openScore, resume, redraw, begin, paint,"]],
+  "emote_acts.js": [['(FINGER === "hand" && A.fingers ? flip : foam)', '((globalThis.PICK || {}).flip !== "b" && A.fingers ? flip : foam)']],
   "people_store.js": [["export const base = other ? other.replace(/\\/*$/, \"/\") : BASE;", 'export const base = "ppl/";']],
   "people.js": [["PPL.keepOnly([]);", ""]],
 };

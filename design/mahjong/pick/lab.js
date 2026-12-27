@@ -22,6 +22,10 @@ const trio = i => { const L = CAST.slice(), a = i * 3; return ["", ...[0, 1, 2].
 let me = "", bots = trio(0);
 const table = () => { const L = bots.slice(); L[0] = me || CAST.find(c => !bots.includes(c)); return L; };
 
+/* 一位一個動作輪著做，做完停一下再換人。換題就停（一直輪，叫的人不要等它） */
+const ACTS = ["slam", "laugh", "wail", "pray", "kiss", "rain", "sleep", "finger"];
+const tour = async (MJ, my, seats, acts) => { await nap(1500); if(my !== turn) return; const k = MJ.SHOW.kit("emote"); for(let i = 0; my === turn && k && !k.dead; i++){ if(k.emote) k.emote.act(seats[i % seats.length], acts[i % acts.length]); await nap(4300); } };
+
 /* 自己也交給電腦打，慢慢來 */
 let auto = 0; const hands = (MJ, my, pick) => { clearInterval(auto); let since = 0, seen = null; auto = setInterval(() => { if(my !== turn) return clearInterval(auto); const m = MJ.mine; if(!m || !MJ.G){ seen = null; return; } if(m !== seen){ seen = m; since = performance.now(); return; } if(performance.now() - since > 900) m.answer(pick ? pick(MJ.G) || E.think(MJ.G, 0) : E.think(MJ.G, 0)); }, 100); };
 
@@ -35,13 +39,14 @@ const Q = {
   face(MJ, v, s){ bots = trio((+s || 1) - 1); MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); bots = trio(0); },
   async more(MJ, v, s, my){
     const mine = /^me/.test(s), n = +s.replace("me", "") || 3, who = mine ? 0 : 2, st = find(12, mineNow, false, {dealer:who, streak:0}); if(st.G.dealer !== who) throw new Error("莊家不對"); st.M.streak = st.G.streak = n - 1;
-    MJ.resume(Object.assign(st, {cast:table()})); await nap(2600); if(my !== turn) return; MJ.M.streak = MJ.G.streak = n; MJ.SHOW.emit("dealt", MJ.G);
+    MJ.resume(Object.assign(st, {cast:table()})); await nap(2600); if(my !== turn) return; MJ.M.streak = MJ.G.streak = n; MJ.paint(); MJ.SHOW.emit("dealt", MJ.G);
   },
   bar(MJ){ MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); },
   async emote(MJ, v, s, my){
-    MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); if(s !== "bots") return; await nap(1500); const b = MJ.SHOW.bag; let i = 0;
-    while(my === turn && b === MJ.SHOW.bag){ if(b.emote) b.emote(1 + i % 3, i); i++; await nap(3600); }
-  }
+    MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); if(s === "bots") tour(MJ, my, [2, 1, 3], ACTS);
+  },
+  /* 只看中指：四家輪著比，自己也冒出來比一次 */
+  async flip(MJ, v, s, my){ MJ.resume(Object.assign(find(12, mineNow), {cast:table()})); tour(MJ, my, s === "me" ? [0] : [2, 1, 3], ["finger"]); }
 };
 
 let turn = 0, tier = "", at = "";

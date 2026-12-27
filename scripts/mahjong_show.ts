@@ -1,7 +1,7 @@
 // 演出的接頭（show_kit.js）與人物素材（people_store.js）：deno run -A scripts/mahjong_show.ts [存圖的資料夾]
 //   把 show.js 換成 _mjshow_test.js 那幾個小模組，真的開瀏覽器打一局。查：每一種掛法有沒有用、壞掉的只拆它自己、
 //   換頁拆得一點不剩、抓位抽到的跟坐下來的對得起來、人物素材拿得到和拿不到兩種都能打。
-//   ONLY=hooks,online 只跑那幾段（hooks stuck people online）
+//   ONLY=hooks,online 只跑那幾段（hooks stuck people thin online）
 //   MJ_PEOPLE=<素材資料夾> 才會查「拿得到」那半，沒給就只查「拿不到」。
 // 抓不到的：每一題真正的演出好不好看（那是各題自己的事）、真手機。
 import { Player, startNet } from "./_mjnet.ts";
@@ -105,6 +105,21 @@ const online = async () => {
   } catch (e) { ok(false, String(e) + " " + P.map((p) => p.news().slice(-4).join(" | ")).join(" ‖ ").slice(0, 900)); }
   await Promise.all(P.map((p) => p.close())); await net.stop();
 };
-const PARTS: Record<string, () => Promise<void>> = { hooks, stuck, people, online }, only = Deno.env.get("ONLY")?.split(",");
+/* 完全透明的東西放進場景，畫面一點都不准變。畫質「高」多一道牆角陰影，它用自己的材質重畫每個東西、不認透明：灰塵、光暈會變成一塊塊黑方板 */
+const thin = async () => {
+  const p = await Page.start();
+  try {
+    await p.go("/mahjong/?seed=9&fx=high&show=none"); await p.until("window.MJ&&MJ.mine", "輪到我", 60000); await sleep(800);
+    const r = await p.eval<Any>(`(async()=>{const T=await import("three"),{S,X}=MJ.TB.debug(),gl=S.r.getContext(),c=X.FX.comp,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+      const look=()=>{const k=c.renderToScreen,a=new Uint8Array(w*h*4);c.renderToScreen=true;c.render();gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);c.renderToScreen=k;return a},far=(a,b)=>{let n=0;for(let i=0;i<a.length;i++)if(Math.abs(a[i]-b[i])>3)n++;return n};
+      const mat=o=>Object.assign({transparent:true,opacity:0},o),board=(o,at)=>{const m=new T.Mesh(new T.PlaneGeometry(1.6,1.6),new T.MeshBasicMaterial(mat(o)));m.position.set(...at);const kid=new T.Mesh(new T.BoxGeometry(.5,.5,.5),new T.MeshBasicMaterial({color:0xff0000}));kid.position.y=1.2;m.add(kid);return [m,kid]},puff=new T.Sprite(new T.SpriteMaterial(mat({depthWrite:false})));puff.position.set(1.2,1,1);puff.scale.setScalar(1.4);
+      const a=look(),again=far(a,look());S.scene.add(puff);const dust=far(a,look());puff.removeFromParent();
+      const [b,kid]=board({depthWrite:false},[-1.4,.9,1]);kid.visible=false;S.scene.add(b);const glow=far(a,look());kid.visible=true;look();const mask=b.layers.mask===1&&kid.layers.mask===1&&b.visible,seen=far(a,look());b.removeFromParent();return {tier:X.FX.tier,ao:!!X.FX.gtao,lit:a.some(x=>x>60),again,dust,glow,mask,seen,left:far(a,look())}})()`);
+    ok(r.tier === "high" && r.ao && r.lit, "高畫質、那一道陰影有開，畫面不是黑的"); ok(r.again === 0 && r.left === 0, `同一個畫面畫兩次一模一樣（${r.again}、${r.left}）`);
+    ok(r.dust === 0, `透明的一團灰塵：變了 ${r.dust} 個值`); ok(r.glow === 0, `透明的一片光：變了 ${r.glow} 個值`); ok(r.mask && r.seen > 1000, `掛在它底下的實心東西照樣看得到（${r.seen}），藏過的都還回來`);
+  } catch (e) { ok(false, String(e) + " " + p.logs.slice(-6).join(" | ").slice(0, 800)); }
+  await p.close();
+};
+const PARTS: Record<string, () => Promise<void>> = { hooks, stuck, people, thin, online }, only = Deno.env.get("ONLY")?.split(",");
 for (const k in PARTS) if (!only || only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);

@@ -26,7 +26,7 @@ export function board(h, o){
     ${o.fade ? "px.a *= smoothstep(.02, .26, vMapUv.y);" : o.bare ? "px.a *= step(0., vMapUv.y);" : "px.a *= 1. - smoothstep(.12, .8, leg + max(0., abs(vMapUv.x - .5) - .2) * 3.4 * step(vMapUv.y, 0.) + max(0., abs(vMapUv.x - .5) - .3) * 1.6 * smoothstep(.1, 0., vMapUv.y));"}
     ${o.side ? `px.a *= mix(1., smoothstep(.03, .62, vRoom.y), 1. - smoothstep(${RIM} - .3, ${RIM}, abs(vRoom.x)));` : ""}
     diffuseColor *= px;`); };
-  const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.renderOrder = 1; m.visible = false; let all = 6;
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.renderOrder = 1; m.visible = false; m.userData.shade = true; let all = 6;
   m.onBeforeRender = (r, s, c, geo, used) => { if(used !== m.material) geo.setDrawRange(6, all - 6); }; m.onAfterRender = (r, s, c, geo) => geo.setDrawRange(0, 6);
   /* 換臉：同一塊板子可以換人。parameters 給別題讀板子大小用，跟 PlaneGeometry 同名 */
   m.wear = map => {
