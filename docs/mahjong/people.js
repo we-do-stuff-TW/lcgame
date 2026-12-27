@@ -20,6 +20,8 @@ const CHAIR = {
   wide:{top:{1:5.14, 2:4.87, 3:5.14}, 1:{p:[6.85, -.88, .1], face:-Math.PI / 2, to:.30, k:.9}, 2:{p:[0, -1.66, -6.75], face:0, to:0, k:1.13}, 3:{p:[-6.85, -.88, .1], face:Math.PI / 2, to:-.30, k:.9}},
   port:{top:{1:5.7, 2:5.7, 3:5.7}, 1:{p:[3.45, -.75, -7.1], face:0, to:-.12, k:.86}, 2:{p:[0, -.75, -7.1], face:0, to:0, k:.86}, 3:{p:[-3.45, -.75, -7.1], face:0, to:.12, k:.86}}
 };
+/* 他的頭（含頭髮）在房間的哪裡，一串點。剛坐好、還沒開始動的時候記下來：旗子要站在他頭旁邊，當場量的話，他正好歪著頭就會站歪，等他坐正又蓋到字 */
+const skull = a => { const L = [], v = new THREE.Vector3(); a.root.updateWorldMatrix(true, true); a.root.traverse(o => { if(!o.isSkinnedMesh) return; const g = o.geometry.attributes, h = o.skeleton.bones.indexOf(a.B.Head); for(let i = 0; i < g.position.count; i += 5) if(g.skinIndex.getX(i) === h && g.skinWeight.getX(i) > .5) L.push(...o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)); }); return L; };
 /* 放到 r 那張椅子上。g＝包著 a.root 的那一層 */
 export function chair(g, a, r, port){
   const c = CHAIR[port ? "port" : "wide"][r]; g.position.set(...c.p); g.rotation.y = c.face + c.to; g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = null;
@@ -29,13 +31,13 @@ export function chair(g, a, r, port){
 
 export function table(K){
   const S = K.S, P = {}, live = {}, want = {}, no = {1:0, 2:0, 3:0}, tries = {1:0, 2:0, 3:0}, v = new THREE.Vector3(); let key = "", out = null /* 抓位借走了，見最下面 */;
-  K.bag.people = P;      /* 喊牌、連莊的旗子要知道人在哪：{座位:{g, a, ch}}，還沒到的沒有 */
+  K.bag.people = P;      /* 喊牌、連莊的旗子要知道人在哪：{座位:{g, a, ch, skull}}，還沒到的沒有 */
   K.on(() => { for(const r of [1, 2, 3]){ no[r]++; drop(r); } PPL.keepOnly([]); });      /* 離開牌桌：模型和貼圖都還給系統 */
   const port = () => S.rows === 2, cast = () => [1, 2, 3].filter(r => want[r]);
 
   /* ---- 坐好 ---- 鏡頭這時候要在原本的取景：臉朝著它 */
   const seat = r => {
-    const x = P[r], {g, a} = x; chair(g, a, r, port()); a.rebase({}); a.rebase(Object.assign(port() ? {lean:2} : {}, facing(g, a, S.camera))); g.visible = true; x.at = key;
+    const x = P[r], {g, a} = x; chair(g, a, r, port()); a.rebase({}); a.rebase(Object.assign(port() ? {lean:2} : {}, facing(g, a, S.camera))); g.visible = true; x.at = key; x.skull = skull(a);
   };
   /* ---- 鏡頭 ---- 原本的取景會把對面那位的頭切掉。寬的退一成、壓低一點（桌子的遠端跟著往下，讓出對面那位的上半身；手機橫拿最矮，壓多一點）；直拿不動。
      然後最高的那個頭頂要在標題列下面，自己的牌架留在原來的高度，兩頭都釘住再退鏡頭 */
