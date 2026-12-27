@@ -34,6 +34,7 @@
 
 | 日期 | Ship 了什麼 |
 |---|---|
+| 2026-12-27 | 排七(plan 0013，已推 b5b3aa2):`docs/sevens/` 單機 3～6 人＋開房連線;`net.js`／`lobby.js` 加參數兩個遊戲共用，伺服器房間骨架抽到 `supabase/functions/_shared/room.ts`(麻將還沒換過去);函式 `sevens`＋0011;新測試 sevens_test、sevens_veil_test、sevens_server_test、sevens_play、sevens_keys、sevens_net_play、sevens_sync --check |
 | 2026-12-27 | 網址搬到 `/lcgame/`:新 repo、目錄當首頁、登入頁共用;舊網址四頁轉址(線上實點過，`?room=` 有帶到);麻將「看某一局結算時手機放下、大家回房間了」會被帶回房間 |
 | 2026-12-27 | 台灣麻將連線(plan 0011):`docs/mahjong/` 多 net.js(收送)、online.js(演)、veil.js(遮牌)、lobby／chat;函式 `mahjong`＋0010;新測試 mahjong_server_test 九段、mahjong_veil_test、mahjong_stress(幾百局亂出狀況)、mahjong_net_play(四個真 Chrome)、mahjong_sync --check |
 | 2026-11-01 | 聊天撐高整頁(plan 0008 上線後的修正,已推 6c36d68):`contain:size` 從 `.ledger-scroll` 搬到整個 `.ledger`;電腦那兩份聊天清單加 ResizeObserver(剛露出來捲到最新、框變了在底的留底);chat_test 十七段 51→57 |
