@@ -88,7 +88,7 @@ export function watch(K, live){
       /* 往椅背靠最多能靠多少度：鏡頭在高處，人往後倒頭頂反而往畫面上緣跑，對面那位尤其頂著邊 */
       back(m){ const cam = K.S.camera, top = 1 - 8 / innerHeight; for(let l = m; l > 2; l -= 1.5){ const p = {lean:-l, nod:-5, push:l * .006}; if(A.root.localToWorld(A.crown(p)).project(cam).y < top) return l; } return 2; },
       /* 搆得到就原地；搆不到就沿著肩膀的方向收回來。b＝身體要跟著傾多少 */
-      reach(side, W){ const v = V(...W), x = A.body(side, v), m = x.miss; if(m > 0){ c.subVectors(x.sh, v).normalize(); v.addScaledVector(c, m); if(A.wall && v.y < A.wall.top + .1 && A.wall.n.dot(v) > A.wall.d - .5) v.y = A.wall.top + .1; } return {w:arr(v), b:{lean:x.lean, side:x.side, turn:x.turn, push:x.push}, miss:m}; },
+      reach(side, W){ const v = V(...W), x = A.body(side, v), m = x.miss; if(m > 0){ c.subVectors(x.sh, v).normalize(); v.addScaledVector(c, m); if(A.wall && v.y < A.wall.top + .1 && A.wall.n.dot(v) > A.wall.d - .5) v.y = A.wall.top + .1; } return {w:arr(v), b:{lean:x.lean, side:x.side, turn:x.turn, push:x.push, rise:x.rise}, miss:m}; },
       /* 剛打的那張還在他手上就被別人碰走：牌已經是別人在拿，他手上剩下的動作不准再碰它 */
       mine:id => { const o = ov.get(id); return !o || !o.own || o.own === rig; },
       take(id, side, k){ if(!T.mine(id)) return; const o = hold(id); o.mode = "hand"; o.rig = rig; o.side = side; o.ms = k.ms || 60; o.delay = k.delay || 0; o.arc = k.arc || 0; },
