@@ -47,7 +47,7 @@ export function watch(K, live){
     const h = io(Math.min(1, k * 1.2)); o.q.slerpQuaternions(o.q0, o.tq, h); o.s = o.s0 + (o.ts - o.s0) * io(k);
     if(k >= 1){ if(o.end){ const x = o.end; o.end = null; x(); } if(o.goal && (!t.busy || t.p.distanceToSquared(o.tp) < 1e-4)) free(o.id); }
   };
-  /* 牌桌一格裡先走牌、馬上畫，之後才輪到我們的 K.tick。等到那時才接手，牌桌自己的「抽起來」會先被看到一格（牌往上跳、旁邊一道黑縫），下一格又被蓋回去。所以畫之前先認一次 */
+  /* 牌桌一格的順序：牌走完 → K.tick → 畫。拿在手上的牌，牌桌走的時候寫了它自己以為的位置，畫之前最後一刻蓋成手上的；剛好這一格才開始拿的也在這裡認，晚一格會看到牌往上跳、旁邊一道黑縫 */
   K.draw(() => { sync(); if(!ov.size) return;
     /* 剛打出去那張的銅框：牌桌以為牌已經落地，其實還在飛，框先不要亮 */
     if(ov.has(K.D.last)){ S.ring.visible = false; S.ringOn = 0; }

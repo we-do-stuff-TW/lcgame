@@ -259,11 +259,16 @@ function glyphTex(ch, size, pad){
   const t = new THREE.CanvasTexture(cv); t.anisotropy = S ? S.maxAniso : 8; return t;
 }
 
+/* 房間裡有八盞燈，畫面上每一點原本要替每一盞各算一次反光；壁燈和蠟燭照不到桌子，加進去的是零，算還是照算。照不到就跳過：畫面不變，畫一次桌子省掉將近一半 */
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll("RE_Direct( directLight,", "if ( directLight.visible ) RE_Direct( directLight,");
+
 function build(canvas){
   const r = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance"});
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.shadowMap.enabled = true;
   X.FX.tier = X.fxTier(); const low = X.FX.tier === "low";
-  r.shadowMap.type = low ? THREE.PCFShadowMap : THREE.VSMShadowMap;
+  r.shadowMap.type = low ? THREE.PCFShadowMap : THREE.VSMShadowMap; r.shadowMap.autoUpdate = false;      /* 影子哪一格要重算：shadeOnce */
+  /* 近的先畫：被桌子、椅子、人擋住的牆和地板就不用上色。照原本的（同一種材質排一起）常常先畫好整面牆再蓋掉 */
+  r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
   /* 11 用 AgX（撲克牌是紙，壓一點飽和度比較像燈下的紙）。麻將牌是白樹脂填漆，AgX 會把白壓成灰、紅洗成粉——
      換成 Khronos 的 Neutral：亮部才收，漆的顏色原樣出來 */
   r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = EXPO;
@@ -271,7 +276,7 @@ function build(canvas){
   const camera = new THREE.PerspectiveCamera(36, 1, .1, 80);
   const maxAniso = r.capabilities.getMaxAnisotropy();
   S = {r, scene, camera, maxAniso, boxW:0, boxH:0, dirty:6, moved:new Set(), xs:1, last:0};
-  X.bind(S);
+  X.bind(S); scene.onBeforeRender = shadeOnce;
 
   const deck = new THREE.Group(); deck.scale.setScalar(U); scene.add(deck); S.deck = deck;
   /* 桌布 */
@@ -296,7 +301,7 @@ function build(canvas){
   S.room = X.buildRoom(r, scene);
   /* 吊燈是圓桌那個鏡位的東西；方桌的鏡頭比較高，燈罩會切掉畫面上緣 */
   S.room.g.children.forEach(o => { if(o.children.some(c => c.geometry && c.geometry.type === "ConeGeometry" && c.position.y > 6)) o.visible = false; });
-  for(let i = 0; i < 4; i++){ const c = S.room.chair(), a = i * Q; c.position.set(Math.sin(a) * 7.55, -X.TABLE_H, Math.cos(a) * 7.55); c.rotation.y = a + Math.PI; scene.add(c); if(!i) c.visible = false; }
+  for(let i = 0; i < 4; i++){ const c = S.room.chair(), a = i * Q; c.position.set(Math.sin(a) * 7.55, -X.TABLE_H, Math.cos(a) * 7.55); c.rotation.y = a + Math.PI; scene.add(c); fuse(c); if(!i) c.visible = false; }
   scene.add(new THREE.HemisphereLight(0x3a2a1c, 0x0e0906, .30));
   const lamp = new THREE.SpotLight(0xfff0dc, 128, 30, 1.06, .9, 2); lamp.position.set(-.5, 7.4, .4); lamp.target.position.set(0, 0, .2); lamp.castShadow = true;
   lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.camera.near = 2; lamp.shadow.camera.far = 16; lamp.shadow.bias = low ? -.0005 : 0; lamp.shadow.normalBias = low ? .012 : .02; lamp.shadow.radius = low ? 3 : 4; lamp.shadow.blurSamples = low ? 8 : 12;
@@ -317,6 +322,25 @@ function build(canvas){
 export function setLook(felt, back){
   const [L, C, h] = FELT[felt] || FELT.green; S.feltMat.color.copy(oklch(L, C, h)); S.feltMat.sheenColor.copy(oklch(L + .16, C * 1.1, h));
   S.im.material.userData.u.uBack.value.setHex(BACK[back] || BACK.green); wake();
+}
+
+/* 一張椅子是三十二塊拼起來的，每一塊要叫顯示卡畫一次；三張椅子連影子快兩百次，占整桌一半。椅子只會整張搬，不會拆開動：同一種材質併成一塊，一張剩四塊 */
+function fuse(top){
+  top.updateMatrixWorld(true); const inv = top.matrixWorld.clone().invert(), L = new Map(); top.traverse(o => { if(o.isMesh) L.set(o.material, (L.get(o.material) || []).concat(o)); }); top.clear();
+  for(const [m, list] of L){
+    const g = new THREE.BufferGeometry(), A = {position:[], normal:[], uv:[]}, I = [];
+    for(const o of list){ const q = o.geometry.clone().applyMatrix4(mtx.multiplyMatrices(inv, o.matrixWorld)), n = A.position.length / 3, i = q.index; for(let k = 0, e = (i || q.attributes.position).count; k < e; k++) I.push(n + (i ? i.getX(k) : k)); for(const k in A) for(const v of q.attributes[k].array) A[k].push(v); }
+    for(const k in A) g.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === "uv" ? 2 : 3)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; top.add(o);
+  }
+}
+
+/* 影子只在真的不一樣了才重算。照原本的，每畫一次場景就重算一次：電腦上一格要畫兩次（一次上色、一次量凹凸），等於同一張影子算兩遍；
+   只有人在呼吸、火在跳、靜下來疊細的那幾格，影子根本沒變也照算。會投影的東西全部跟上次比一遍（位置、形狀、多了、少了），比一遍比重算便宜幾百倍 */
+const cast = [];
+function shadeOnce(r, scene){
+  if(scene.overrideMaterial) return; let n = 0, fresh = !S.lamp.shadow.map; const put = v => { if(cast[n] !== v){ cast[n] = v; fresh = true; } n++; };
+  scene.traverseVisible(o => { if(!o.castShadow) return; put(o.id); for(const v of o.matrixWorld.elements) put(v); if(o.isSkinnedMesh) fresh = true; const g = o.geometry; if(g){ put(g.id); put(g.attributes.position.version); if(o.isInstancedMesh){ put(o.count); put(o.instanceMatrix.version); } } });
+  if(cast.length !== n){ cast.length = n; fresh = true; } if(fresh) r.shadowMap.needsUpdate = true;
 }
 
 /* 中央：黑玻璃座、銅框、玻璃罩裡三顆骰子；四邊是四家的風，輪到誰那一邊亮。
@@ -366,10 +390,10 @@ function buildRing(deck){
   const o = box(TW / 2 + .05, TH / 2 + .05, .17); o.holes.push(box(TW / 2 - .045, TH / 2 - .045, .10));
   S.ring = new THREE.Mesh(new THREE.ShapeGeometry(o, 8), new THREE.MeshBasicMaterial({color:0xffc04a, transparent:true, opacity:0, depthWrite:false})); S.ring.visible = false; S.ring.renderOrder = 2; deck.add(S.ring); S.ringOn = 0;
 }
-function ringStep(){
+function ringStep(n){
   const id = D ? D.last : null, t = id === null || id === undefined ? null : T(id), want = t && !t.busy ? 1 : 0; if(!want && !S.ring.visible) return false;
   if(!want){ S.ringOn = 0; S.ring.visible = false; return true; }
-  const was = S.ringOn; S.ringOn = Math.min(1, was + .14); S.ring.visible = true; S.ring.material.opacity = S.ringOn;
+  const was = S.ringOn; S.ringOn = Math.min(1, was + .14 * n); S.ring.visible = true; S.ring.material.opacity = S.ringOn;
   S.ring.position.set(0, 0, (TD / 2 + .012) * t.s).applyQuaternion(t.q).add(t.p); S.ring.quaternion.copy(t.q); S.ring.scale.setScalar(t.s); return was !== S.ringOn;
 }
 /* 牌尺：我這邊的牌斜靠在一條胡桃木上 */
@@ -773,24 +797,47 @@ const BR = new THREE.Color(0xffc766), DIMC = new THREE.Color(0xb3a684), BLK = ne
 let onFrame = null; export const setOnFrame = f => { onFrame = f; };
 /* 牌都走到這一格的位置了、還沒畫：要改這一格長相的（牌跟著手走）掛這裡。只有真的要重畫的那一格會叫 */
 let onDraw = null; export const setOnDraw = f => { onDraw = f; };
+/* 每一格都叫（牌桌睡著也叫）：牌走完這一步、還沒決定要不要畫。演出全部的 K.tick 掛這裡（show_kit.js），改了什麼這一格就看得到 */
+let onTick = null; export const setOnTick = f => { onTick = f; };
+/* 後處理有兩張圖輪流倒來倒去，只有一張要畫場景（要抗鋸齒，一個點存四份）；另一張只拿來貼整張的圖，存四份是白存白搬。
+   每貼一道就換手一次，三道的話下一格兩張會對調，所以每一格都先擺回來 */
+let comp = null;
+/* 靜下來會連畫二十四格疊細，疊之前要多倒兩次手。在動的那一格反正不疊（go），直接畫到螢幕上；鏡頭照疊細的第一格偏那一點點，停下來才不會跳一下 */
+function paint(go){
+  const c = X.FX.comp; if(c){ if(c !== comp){ comp = c; c.renderTarget1.dispose(); c.renderTarget1.samples = 0; } c.writeBuffer = c.renderTarget1; c.readBuffer = c.renderTarget2; }
+  if(c && go && X.fxRefine()){ S.camera.setViewOffset(S.boxW, S.boxH, 0, -1 / 6, S.boxW, S.boxH); c.renderToScreen = true; c.render(); c.renderToScreen = false; S.camera.clearViewOffset(); } else X.fxRender();
+  /* 這一格編了新的著色器：慢是慢在編譯，不是這台顯示卡跟不上。照換管線的規矩，接下來一秒半不列入「要不要降檔」 */
+  const n = S.r.info.programs.length; if(n !== S.progs){ S.progs = n; X.FX.builtT = performance.now(); }
+}
+/* 掉到中檔，再慢下去就是低檔。低檔直接畫到螢幕上，全部的著色器要換一套，等掉下去那一刻才編，整個畫面會停住。先在背後編，一格只花三毫秒；編好的先叫醒一次（第一次用也要等）。叫醒一支會停幾十毫秒，所以只在桌子沒東西在動的時候做 */
+let ahead = null, baked = [];
+function brew(){
+  if(X.FX.tier !== "mid" || X.FX.forced){ ahead = null; baked = []; return; } if(S.dirty > 0) return;
+  if(!ahead){ const seen = new Set(); ahead = []; S.scene.traverse(o => { if(o.material && !seen.has(o.material)){ seen.add(o.material); ahead.push(o); } }); }
+  const t0 = performance.now(); while(ahead.length && performance.now() - t0 < 3){ const o = ahead.pop(); if(!o.parent) continue; S.r.setRenderTarget(null); S.r.compile(o, S.camera, S.scene); for(const m of [].concat(o.material)) baked.push(S.r.properties.get(m).currentProgram); }
+  const i = baked.findIndex(p => p && p.isReady()); if(i >= 0) baked.splice(i, 1)[0].getUniforms();
+}
+let pace = 16;      /* 最近平均一格隔多久 */
 function frame(t){
-  if(!S || S.doze){ lastT = 0; return; }
+  if(!S) return; if(S.doze){ lastT = 0; if(onTick) onTick(t); return; }
   const prev = X.FX.rafT; X.FX.rafT = t; X.fxPoll(t);
-  const dt = Math.min(500, lastT ? t - lastT : 16); lastT = t; clk += dt * rate;
+  /* 忽然卡一下（電腦在忙別的）：從停住的地方接著走，不要一口氣補上，牌會憑空跳一段。一直都慢的機器照實走，不然會變慢動作 */
+  const gap = lastT ? t - lastT : 16, dt = Math.min(500, gap, Math.max(50, pace * 2)), n = dt * .06 /* 這一段是六十分之一秒的幾倍 */; lastT = t; pace += (gap - pace) * .2; clk += dt * rate;
   let live = false;
   if(later.length){ later.sort((a, b) => a.t - b.t); while(later.length && later[0].t <= clk){ later.shift().fn(); live = true; } }
   for(let i = 0; i < anims.length; i++){ const a = anims[i]; if(clk < a.t0) continue; const k = Math.min(1, (clk - a.t0) / a.dur); a.fn(a.ease(k)); live = true; if(k >= 1){ anims.splice(i--, 1); a.r(); } }
   let moved = false;
   for(const x of S.tiles) if(x.step(dt) || S.moved.has(x)){ writeTile(x); moved = true; }
   if(moved){ S.im.instanceMatrix.needsUpdate = true; S.fxA.needsUpdate = true; S.moved.clear(); live = true; }
-  if(ringStep()) live = true;
-  for(const x of S.side){ if(x.on !== x.want){ x.on += (x.want - x.on) * .16; if(Math.abs(x.on - x.want) < .01) x.on = x.want; live = true; } x.w.material.color.lerpColors(DIMC, cc.copy(BR).multiplyScalar(1.5), x.on); x.b.material.color.lerpColors(BLK, cc.copy(BR).multiplyScalar(1.8), x.on); }
-  let fire = false; if(!REDUCED && t - S.room.last > (S.boxW > 900 ? 90 : 150)){ S.room.last = t; S.room.tick(t); fire = true; }
-  if(live) S.dirty = 3;
+  if(ringStep(n)) live = true;
+  for(const x of S.side){ if(x.on !== x.want){ x.on += (x.want - x.on) * (1 - Math.pow(.84, n)); if(Math.abs(x.on - x.want) < .01) x.on = x.want; live = true; } x.w.material.color.lerpColors(DIMC, cc.copy(BR).multiplyScalar(1.5), x.on); x.b.material.color.lerpColors(BLK, cc.copy(BR).multiplyScalar(1.8), x.on); }
+  if(live) S.dirty = 3; if(onTick) onTick(t);
+  /* 桌子本來就要畫的時候火每一格都跳；沒別的事在動才照慢的拍子，不為了火一直畫 */
+  let fire = false; if(!REDUCED && (S.dirty > 0 || t - S.room.last > (S.boxW > 900 ? 90 : 150))){ S.room.last = t; S.room.tick(t); fire = true; }
   let drew = false;
-  if(S.dirty > 0){ S.dirty--; X.fxReset(); if(onFrame) onFrame(); if(onDraw) onDraw(t); X.fxRender(); X.fxMark(t, prev); drew = true; }
-  else if(X.fxPending() && !(S.air > t) || (fire && !X.fxRefine())){ X.fxRender(); drew = true; }
-  X.fxFps(t, drew);
+  if(S.dirty > 0){ S.dirty--; X.fxReset(); if(onFrame) onFrame(); if(onDraw) onDraw(t); paint(true); X.fxMark(t, prev); drew = true; }
+  else if(X.fxPending() && !(S.air > t) || (fire && !X.fxRefine())){ paint(); drew = true; }
+  brew(); X.fxFps(t, drew);
 }
 
 /* ================= 鏡頭 =================

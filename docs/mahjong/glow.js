@@ -2,9 +2,9 @@
 import { THREE } from "./show_kit.js";
 export const clamp = (x, a, b) => Math.min(b === undefined ? 1 : b, Math.max(a || 0, x)), mix = (a, b, k) => a + (b - a) * k;
 export const ease = {out:t => 1 - Math.pow(1 - t, 3), out5:t => 1 - Math.pow(1 - t, 5), io:t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, in2:t => t * t, lin:t => t, sine:t => .5 - .5 * Math.cos(Math.PI * t)};
-/* 有東西在動才掛著的迴圈。f(這格幾秒, 現在幾秒) 回 true＝畫面有變、要重畫；回 false＝這格沒變；回 "stop"＝收工，下次再叫 go() 才轉。fps 給了就降到那個格數 */
-export function loop(K, f, fps){
-  let off = null, last = 0; const g = (s, t) => { if(!last){ last = t; return false; } if(fps && t - last < 900 / fps) return false; const dt = Math.min(.1, (t - last) / 1000); last = t; const r = f(dt, t / 1000); if(r === "stop"){ off(); off = null; } return !!r; };
+/* 有東西在動才掛著的迴圈。f(這格幾秒, 現在幾秒) 回 true＝畫面有變、要重畫；回 false＝這格沒變；回 "stop"＝收工，下次再叫 go() 才轉 */
+export function loop(K, f){
+  let off = null, last = 0; const g = (s, t) => { if(!last){ last = t; return false; } const dt = Math.min(.1, (t - last) / 1000); last = t; const r = f(dt, t / 1000); if(r === "stop"){ off(); off = null; } return !!r; };
   return () => { if(!off){ last = 0; off = K.tick(g); } };
 }
 /* 一個會自己走到目標的數字。at(現在) 回目前的值；still＝已經到了 */

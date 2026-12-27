@@ -49,7 +49,7 @@ export default K => {
     run = mover(K, dt => {
       if(me !== frame) return false; let live = false; ink.clear(); 
       for(const x of X){ const p = x.p, wr = p.it.main ? 420 : 300; if(x.t < wr + 260){ x.t = reduced ? 9e3 : x.t + dt * 1000; live = true; }
-        const h0 = x.hot; x.hot += (x.want - x.hot) * Math.min(1, dt * 16); if(Math.abs(x.want - x.hot) < .01) x.hot = x.want; if(h0 !== x.hot) live = true; x.sc += (x.wsc - x.sc) * Math.min(1, dt * 26); if(Math.abs(x.wsc - x.sc) > .002) live = true; else x.sc = x.wsc;
+        const h0 = x.hot; x.hot += (x.want - x.hot) * (1 - Math.exp(-dt * 19)); if(Math.abs(x.want - x.hot) < .01) x.hot = x.want; if(h0 !== x.hot) live = true; x.sc += (x.wsc - x.sc) * (1 - Math.exp(-dt * 34)); if(Math.abs(x.wsc - x.sc) > .002) live = true; else x.sc = x.wsc;
         if(x.run >= 0){ x.run += dt / .42; if(x.run > 1.3) x.run = -1; live = true; }
         if(gone){ if(!x.done || reduced || performance.now() - gone > 420) x.e = Math.min(1, x.e + dt / (x.done ? .30 : .16));   /* 按的那個字留一下：它就是喊出來的字 */
           live = x.e < 1 || live; }
