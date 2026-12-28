@@ -77,6 +77,19 @@ const sizes = async () => {
   quiet(p.logs); await p.close();
 };
 
+/** 選吃碰胡的時候：手機（直拿、橫拿）沒有空地給自己站，那顆先不見；電腦還在。選完要回來。不自己猜毫秒，等字真的在桌上才量 */
+const asking = async () => {
+  const p = await Page.start();
+  try {
+    await start(p); await ready(p); const on = "!!document.querySelector('.ak-kb.on')", see = "(g=>g.getClientRects().length>0&&getComputedStyle(g).visibility!=='hidden')(document.querySelector('.em-go'))"; let got = 0;
+    for (let i = 0; i < 90 && !got; i++) { await p.until("MJ.mine||MJ.G.phase==='over'", "輪到我", 60000); if (await p.eval(on)) got = 1; else { await p.eval(GO); await sleep(60); } }
+    ok(!!got, "遇到一次要選吃碰");
+    for (const [w, h, want] of [[844, 390, false], [667, 375, false], [393, 852, false], [1440, 900, true]] as [number, number, boolean][]) { await p.size(w, h, 1); await sleep(900); ok(await p.eval(on) && await p.eval(see) === want, `${w}×${h}：正在選吃碰，動作那顆${want ? "還在" : "先不見"}`); }
+    await p.size(844, 390, 1); await p.eval(GO); await p.until(`!${on}&&${see}`, "選完回來", 9000); ok(true, "選完，那顆回來了");
+  } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
+  quiet(p.logs); await p.close();
+};
+
 /** 做到一半換成別的（被牌局打斷、做完回去、再點一個）：手和頭在換的那一格不准跳過去。時間自己一步一步推，不靠這台電腦順不順：
     三家 × 八個動作 × 每 350 毫秒打斷一次 × 換成別的表情、伸手摸牌、放鬆。換的那一步比前後兩步都快一大截就是跳 */
 const cut = async () => {
@@ -165,6 +178,6 @@ const net = async () => {
   for (const p of P) await p.close(); await N.stop();
 };
 
-const ALL: Record<string, () => Promise<void>> = { solo, sizes, cut, match, reduced, none, net }, only = Deno.env.get("ONLY")?.split(",") ?? Object.keys(ALL);
+const ALL: Record<string, () => Promise<void>> = { solo, sizes, asking, cut, match, reduced, none, net }, only = Deno.env.get("ONLY")?.split(",") ?? Object.keys(ALL);
 for (const k of only) { const t = Date.now(); console.log(k); await ALL[k](); console.log(`  （${((Date.now() - t) / 1000).toFixed(0)} 秒）`); }
 console.log(bad ? `${bad} 項沒過` : "全過"); Deno.exit(bad ? 1 : 0);

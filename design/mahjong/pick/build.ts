@@ -1,15 +1,15 @@
-// 第四輪示範頁：deno run -A design/mahjong/pick/build.ts <輸出資料夾> [放人物素材的資料夾]
+// 第四輪示範頁：deno run -A design/mahjong/pick/build.ts <輸出資料夾> [放人物素材的資料夾] [放臉的資料夾]
 // 出 index.html（外殼：選題、選案、記答案）、table.html（docs/mahjong 的真遊戲＋lab.js 帶路）、ppl/（人物）。
 // 示範的就是要上線的那套程式。同一個檔要比好幾案時，照 VAR 把那個常數換掉各併一份，畫面上切換是換掛哪一份。
-// ⚠️ 人物素材不在 repo 裡，也不准放進來；這裡只抄到輸出的資料夾
+// ⚠️ 人物素材不在 repo 裡，也不准放進來；這裡只抄到輸出的資料夾。放臉的資料夾＝faces.py 出的（list.json：代號、名字、有哪幾張；名字也只在那裡）
 import * as esbuild from "npm:esbuild@0.25.12";
-const here = new URL("./", import.meta.url), docs = new URL("../../../docs/mahjong/", here), [out, ppl] = Deno.args; if (!out) throw new Error("要給輸出的資料夾");
+const here = new URL("./", import.meta.url), docs = new URL("../../../docs/mahjong/", here), [out, ppl, faces] = Deno.args; if (!out) throw new Error("要給輸出的資料夾");
 const path = (u: URL) => decodeURIComponent(u.pathname), read = (u: URL | string) => Deno.readTextFile(u);
 const once = (s: string, a: string, b: string, w: string) => { if (s.split(a).length !== 2) throw new Error(`${w}：找不到或不只一處「${a.slice(0, 60)}」`); return s.replace(a, () => b); };
 /* 哪一題、換哪個檔的哪個常數、每一案換成什麼。kids＝要跟著一起換一份的檔。old＝整個檔換成那一版（「現況」） */
 type Var = { q: string; file: string; at: string; from: string; to: Record<string, string>; kids?: RegExp; old?: string };
 const VAR: Var[] = [
-  { q: "bar", file: "show_turn.js", at: "show_turn.js", from: 'LEVEL = "中"', to: { a: 'LEVEL = "暗"', b: 'LEVEL = "中"', c: 'LEVEL = "亮"' }, old: "1c2f431", kids: /^glow\.js$/ },
+  { q: "bar", file: "show_turn.js", at: "show_turn.js", from: 'LEVEL = "亮"', to: { a: 'LEVEL = "暗"', b: 'LEVEL = "中"', c: 'LEVEL = "亮"' }, old: "1c2f431", kids: /^glow\.js$/ },
   { q: "more", file: "show_lian.js", at: "lian_more.js", from: 'MORE = "lamp"', to: { a: 'MORE = "lamp"', b: 'MORE = "ling"', c: 'MORE = "ball"' }, kids: /^lian_(flag_[abc]|more)\.js$/ },
   { q: "emote", file: "show_emote.js", at: "emote_bar.js", from: 'LOOK = "b"', to: { a: 'LOOK = "b"', b: 'LOOK = "a"' }, kids: /^emote_bar\.js$/ },
 ];
@@ -49,5 +49,8 @@ h = once(h, '<script type="module" src="game.js"></script>', `<script type="modu
 h = once(h, "<title>台灣麻將</title>", "<title>麻將示範・牌桌</title>", "index.html");
 await Deno.mkdir(out + "/ppl", { recursive: true }); await Deno.writeTextFile(out + "/table.html", h);
 if (ppl) for await (const f of Deno.readDir(ppl)) if (/^(cast\.json|p\d\d(_[cf])?\.(glb|webp))$/.test(f.name)) await Deno.copyFile(`${ppl}/${f.name}`, `${out}/ppl/${f.name}`);
-await Deno.writeTextFile(out + "/index.html", once(await read(new URL("shell.html", here)), "/*TOPICS*/[]", JSON.stringify(JSON.parse(await read(new URL("topics.json", here)))).replaceAll("<", "\\u003c"), "shell.html"));
+/* 人物那一題：沒給臉就整題拿掉，名單從臉的資料夾來 */
+let topics = JSON.parse(await read(new URL("topics.json", here)));
+if (faces) { await Deno.mkdir(out + "/faces", { recursive: true }); const l = JSON.parse(await Deno.readTextFile(faces + "/list.json")); for (const x of l) for (const k of ["p", "t", ...x.c]) await Deno.copyFile(`${faces}/${x.id}_${k}.webp`, `${out}/faces/${x.id}_${k}.webp`); topics.find((t: { k: string }) => t.k === "ppl").people = l; } else topics = topics.filter((t: { k: string }) => t.k !== "ppl");
+await Deno.writeTextFile(out + "/index.html", once(await read(new URL("shell.html", here)), "/*TOPICS*/[]", JSON.stringify(topics).replaceAll("<", "\\u003c"), "shell.html"));
 console.log(out, (h.length / 1024 | 0) + " KB");

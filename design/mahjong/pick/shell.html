@@ -76,11 +76,44 @@ body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
  #ctl button{height:44px}#cT{height:44px!important;line-height:1.15}#cS:not(.hid){display:block;background:#ddd4c1!important;box-shadow:none!important}
  #ctl #cI,#ctl.odd #cK{grid-column:auto;padding:0 2px}#ctl.odd #cK{font-size:14px}
 }
+/* 人物那一題：整頁攤開比臉，不開牌桌。照片固定在最左，平面排在旁邊、同樣大、眼睛同高 */
+#ppl{position:fixed;inset:0;display:none;grid-template-rows:auto 1fr auto auto;background:var(--bg);z-index:7;padding:calc(18px + env(safe-area-inset-top,0px)) clamp(16px,3vw,44px) calc(14px + var(--sb))}
+.pp #ppl{display:grid}.pp #ctl,.pp #stage{display:none}.pp,.pp body{background:var(--bg)}
+#ppl .hd{display:flex;align-items:center;gap:18px}#ppl h1{font:900 clamp(30px,3.4vw,46px)/1.15 var(--serif)}
+#ppl .no{font:600 18px var(--num);color:var(--mut)}#ppl .hd button{margin-left:auto;height:44px;padding:0 16px;color:var(--mut);font-weight:500}
+#ppl .fs{--n:2;--s:min(calc((100vw - 2*clamp(16px,3vw,44px) - (var(--n) - 1)*18px)/var(--n)),calc(100dvh - 330px - var(--sb)));display:flex;gap:18px;justify-content:center;align-items:center;min-height:0}
+#ppl .fs>*{display:block;width:var(--s);flex:none;text-align:center}
+#ppl img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--line);-webkit-user-drag:none}
+#ppl .fs span{display:block;margin-top:8px;font-weight:500;font-size:16px;color:var(--mut)}
+#ppl .fs button img{outline:0 solid var(--red);outline-offset:0;transition:outline-width .12s}
+#ppl .fs button[aria-pressed=true] img{outline-width:5px}#ppl .fs button[aria-pressed=true] span{color:var(--red);font-weight:700}
+@media (hover:hover){#ppl .fs button:hover img{outline-width:2px}#ppl .fs button[aria-pressed=true]:hover img{outline-width:5px}}
+#ppl .an{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:6px}
+#ppl .an button{height:48px;padding:0 22px;border-radius:5px;background:var(--paper);font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgb(40 28 10/.22)}
+#ppl .an .no-one[aria-pressed=true]{background:var(--ink);color:var(--paper)}#ppl .an .ok[aria-pressed=true]{background:var(--red);color:#fff}
+#ppl #saved{margin:0}
+#ppl .an input{height:48px;flex:0 1 460px;min-width:0;padding:0 16px;border:1px solid #a4957c;border-radius:5px;background:#fff;font:inherit;color:inherit}
+#ppl .an [data-p]{width:48px;padding:0;font-size:24px;line-height:1}
+#ppl .st{display:flex;gap:6px;overflow-x:auto;margin:12px calc(-1*clamp(16px,3vw,44px)) 0;padding:3px clamp(16px,3vw,44px) 2px;scrollbar-width:none}#ppl .st::before,#ppl .st::after{content:"";margin:auto}
+#ppl .st button{flex:none;width:62px;opacity:.55;transition:opacity .12s}#ppl .st button[aria-current=true],#ppl .st button.got{opacity:1}
+#ppl .st img{border-radius:4px}#ppl .st button[aria-current=true] img{outline:3px solid var(--ink)}
+#ppl .st b{display:block;height:20px;font-size:13px;line-height:20px;font-weight:700;color:var(--red);white-space:nowrap}#ppl .st .bad b{color:var(--ink)}
+@media (max-width:1100px) and (min-width:521px){#ppl .st button{width:52px}}
+@media (max-width:520px){
+ #ppl{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+ /* 直拿：照片一排、平面一排，臉才夠大。--s 是兩排合起來塞得下的邊長 */
+ #ppl .fs{--s:min(calc(100vw - 32px),calc((100dvh - 372px - var(--sb))/2));flex-wrap:wrap;gap:8px 10px;align-content:center}
+ #ppl .fs.two>*{--s:min(calc(50vw - 21px),calc((100dvh - 372px - var(--sb))/2))}#ppl .fs.two>:first-child{--s:calc((100dvh - 372px - var(--sb))/2);margin:0 20vw}
+ #ppl .fs span{margin-top:2px;font-size:15px}#ppl .an{flex-wrap:wrap}#ppl .an input{order:9;flex:1 0 100%;font-size:16px}#ppl .an :is(.ok,.no-one){flex:1;padding:0 8px}
+ #ppl .st button{width:52px}
+}
+@media (max-height:520px) and (min-width:521px){#ppl{grid-template-rows:auto 1fr auto;padding-top:6px;padding-bottom:8px}#ppl .st{display:none}#ppl .fs{--s:min(calc((100vw - 32px - (var(--n) - 1)*18px)/var(--n)),calc(100dvh - 148px))}#ppl .fs span{margin-top:2px;font-size:14px}#ppl h1{font-size:24px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div id="stage"><iframe id="fr" title="牌桌" allow="autoplay" src="table.html"></iframe></div>
+<div id="stage"><iframe id="fr" title="牌桌" allow="autoplay"></iframe></div>
+<main id="ppl"></main>
 <nav id="ctl"><button id="cT" type="button"></button><button id="cS" type="button" class="hid"></button><div id="vs" class="m"></div><button id="cK" type="button" class="m"></button><div class="row m"><button id="cR" type="button">重播</button><button id="cP" type="button">手機</button></div><button id="cI" type="button" class="m">說明</button><div class="row"><button id="cB" type="button" aria-label="上一題">‹</button><button id="cN" type="button" aria-label="下一題">›</button></div></nav>
 <section id="sheet" class="hid" aria-label="說明"></section>
 <script>
@@ -124,8 +157,9 @@ addEventListener("message", e => { const m = e.data; if(e.source !== $("#fr").co
 addEventListener("error", e => oops("外殼", e.message)); addEventListener("unhandledrejection", e => oops("外殼", String(e.reason)));
 const show = (el, y) => { el.classList.toggle("hid", !y); el.inert = !y; };
 /* want＝指定哪一案、哪一種情況（網址帶的）。在送出去之前就換好，只送一次 */
-function go(n, keep, want){ i = (n + TOPICS.length) % TOPICS.length; const o = T().o || []; if(!keep){ const a = ans[A(T())]; v = a && o.some(x => x.v === a.v) ? a.v : (o.find(x => x.v !== "0") || {v:"a"}).v; st = T().s ? T().s[0][0] : ""; } if(want && o.some(x => x.v === want[0])){ v = want[0]; if(T().s && T().s.some(x => x[0] === want[1])) st = want[1]; } show($("#sheet"), false); paint(); send(); try{ history.replaceState(null, "", "#" + T().k); }catch(e){ /* 不給改網址 */ } }
+function go(n, keep, want){ i = (n + TOPICS.length) % TOPICS.length; const pp = !!T().people; document.documentElement.classList.toggle("pp", pp); if(pp){ show($("#sheet"), false); if(want && want[0]){ const w = T().people.findIndex(x => x.id === want[0]); if(w >= 0) who = w; } face(); return; } if(!$("#fr").src) $("#fr").src = "table.html"; const o = T().o || []; if(!keep){ const a = ans[A(T())]; v = a && o.some(x => x.v === a.v) ? a.v : (o.find(x => x.v !== "0") || {v:"a"}).v; st = T().s ? T().s[0][0] : ""; } if(want && o.some(x => x.v === want[0])){ v = want[0]; if(T().s && T().s.some(x => x[0] === want[1])) st = want[1]; } show($("#sheet"), false); paint(); send(); try{ history.replaceState(null, "", "#" + T().k); }catch(e){ /* 不給改網址 */ } }
 function paint(){
+  if(T().people) return face(true);
   const t = T(), a = ans[A(t)] || {}; $("#cT").innerHTML = `<small>${i + 1}／${TOPICS.length}<i> ${esc(t.n)}</i></small><b>${esc(t.n)}</b><b class="w">寫意見</b>`;
   $("#vs").innerHTML = (t.o.length > 1 ? t.o.map(o => `<button type="button" data-v="${o.v}" aria-pressed="${o.v === v}" class="${a.v === o.v ? "got" : ""}">${L(t, o.v)}</button>`).join("") : "") + (t.s ? `<div class="ss${t.s.length > 4 ? " two" : ""}" style="--r:${Math.ceil(t.s.length / 2)}">${t.s.map(([k, n, short]) => `<button type="button" data-s="${k}" aria-pressed="${k === st}">${esc(t.s.length > 4 && short || n)}</button>`).join("")}</div>` : ""); $("#ctl").classList.toggle("odd", t.o.length > 1 && t.o.length % 2 > 0);
   const one = (t.s || []).find(x => x[0] === st); $("#cS").classList.toggle("hid", !one || t.s.length < 2); $("#cS").innerHTML = one ? `<small>${t.s.indexOf(one) + 1}／${t.s.length}</small>${esc(one[1])}` : "";
@@ -133,16 +167,35 @@ function paint(){
 }
 /* 挑一案（再按一次收回）。右下角那顆和說明裡那一排都走這裡 */
 function choose(w){ const k = A(T()); ans[k] = Object.assign({note:""}, ans[k], {v:(ans[k] || {}).v === w ? "" : w}); save(k); return ans[k].v; }
+/* 人物：一位一頁。答案一位存一筆 picks/like4_代號：{v:選了哪一張或 x, note} */
+let who = 0;
+const LK = p => "like" + T().r + "_" + p.id, near = [];
+function face(soft){
+  const el = $("#ppl"), L_ = T().people, p = L_[who], a = ans[LK(p)] || {v:"", note:""}, c = p.c, box = el.querySelector("input"), same = soft && box && el.dataset.at === p.id;
+  /* 同一位只補選了哪張，不重畫：圖不閃，正在打的字也不會斷 */
+  if(same){ if(document.activeElement !== box) box.value = a.note || ""; }
+  else{
+    el.dataset.at = p.id;
+    el.innerHTML = `<div class="hd"><h1>${esc(p.n)}</h1><span class="no">${who + 1}／${L_.length}</span><span id="saved" role="status"></span><button type="button" data-tb>牌桌的題目</button></div><div class="fs${c.length > 1 ? " two" : ""}" style="--n:${c.length + 1}"><div><img src="faces/${p.id}_p.webp" alt="${esc(p.n)} 的照片"><span>照片</span></div>${c.map((k, n) => `<button type="button" data-c="${k}"><img src="faces/${p.id}_${k}.webp" alt="${esc(p.n)} 的平面${c.length > 1 ? "甲乙丙"[n] : ""}"><span></span></button>`).join("")}</div><div class="an"><button type="button" data-p="-1" aria-label="上一位">‹</button>${c.map((k, n) => `<button type="button" class="ok" data-c="${k}">${c.length > 1 ? "甲乙丙"[n] : ""}像</button>`).join("")}<button type="button" class="no-one" data-c="x">${c.length > 1 ? "都不像" : "不像"}</button><input aria-label="${esc(p.n)} 哪裡不像" placeholder="哪裡不像" value="${esc(a.note)}"><button type="button" data-p="1" aria-label="下一位">›</button></div><div class="st">${L_.map((x, n) => `<button type="button" data-w="${n}" aria-label="${esc(x.n)}" aria-current="${n === who}"><img src="faces/${x.id}_t.webp" alt=""><b></b></button>`).join("")}</div>`;
+    let tm = 0; el.querySelector("input").oninput = e => { clearTimeout(tm); const k = LK(p), x = e.target.value; ans[k] = Object.assign({v:"", note:""}, ans[k], {note:x}); ls.set("mj2", ans); tm = setTimeout(() => save(k), 600); };
+    const on = el.querySelector(".st [aria-current=true]"), st = el.querySelector(".st"); st.scrollLeft = on.offsetLeft - st.clientWidth / 2 + on.offsetWidth / 2;
+    for(const d of [1, -1]){ const x = L_[(who + d + L_.length) % L_.length]; for(const k of ["p", ...x.c]){ const m = new Image(); m.src = `faces/${x.id}_${k}.webp`; near.push(m); } } near.splice(0, near.length - 8);
+    try{ history.replaceState(null, "", "#" + T().k + "-" + p.id); }catch(e){ /* 不給改網址 */ }
+  }
+  for(const b of el.querySelectorAll("[data-c]")){ const on = a.v === b.dataset.c; b.setAttribute("aria-pressed", on); const s = b.querySelector("span"); if(s) s.textContent = c.length > 1 ? "甲乙丙"[c.indexOf(b.dataset.c)] : "平面"; }
+  L_.forEach((x, n) => { const y = ans[LK(x)] || {}, b = el.querySelector(`.st [data-w="${n}"]`); b.className = y.v ? y.v === "x" ? "got bad" : "got" : ""; b.querySelector("b").textContent = y.v === "x" ? "不像" : y.v ? "像" : ""; });
+}
+$("#ppl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const d = b.dataset, L_ = T().people; if(d.tb !== undefined) return toc(); if(d.w || d.p){ who = d.w ? +d.w : (who + +d.p + L_.length) % L_.length; return face(); } if(d.c){ const k = LK(L_[who]); ans[k] = Object.assign({note:""}, ans[k], {v:(ans[k] || {}).v === d.c ? "" : d.c}); save(k); } };
 /* 說明與寫字 */
 function info(){
   const t = T(), a = ans[A(t)] || {v:"", note:""}, el = $("#sheet");
   el.innerHTML = `<div class="top"><h2>${esc(t.n)}</h2><button type="button" class="x" data-x>收起</button></div><div class="nav"><button type="button" data-go="${(i + TOPICS.length - 1) % TOPICS.length}">上一題</button><button type="button" data-go="${(i + 1) % TOPICS.length}">下一題</button><button type="button" data-toc>題目</button><button type="button" data-re>重播</button>${(t.s || []).map(([k, n]) => `<button type="button" data-st="${k}" aria-pressed="${k === st}">${esc(n)}</button>`).join("")}</div>` + (`<div class="opts">${t.o.map(o => `<button type="button" data-pick="${o.v}" aria-pressed="${a.v === o.v}"><b>${t.o.length > 1 ? L(t, o.v) + "　" : ""}${esc(o.n)}</b><span>${esc(o.cost)}</span>${o.rec ? `<span class="rec">我會選這個：${esc(o.rec)}</span>` : ""}</button>`).join("")}<button type="button" data-pick="x" aria-pressed="${a.v === "x"}"><b>都不要</b></button></div>`) + `<textarea id="note" aria-label="想說的話" placeholder="要改什麼，或混搭哪幾案">${esc(a.note)}</textarea><div id="saved"></div>${t.by ? `<p class="by">${t.by}</p>` : ""}`;
   show(el, true); let tm = 0; $("#note").oninput = e => { clearTimeout(tm); const x = e.target.value, k = A(t); ans[k] = Object.assign({v:"", note:""}, ans[k], {note:x}); ls.set("mj2", ans); tm = setTimeout(() => save(k), 700); };
 }
-function toc(){ const el = $("#sheet"); el.innerHTML = `<div class="top"><h2>題目</h2><button type="button" class="x" data-x>收起</button></div><div id="toc">${TOPICS.map((t, n) => { const a = ans[A(t)], got = a && a.v ? a.v !== "x" && t.o.length < 2 ? "可以" : L(t, a.v) : ""; return `<button type="button" data-go="${n}" aria-current="${n === i}"><i>${n + 1}</i><span>${esc(t.n)}</span><em>${got}</em></button>`; }).join("")}</div>`; show(el, true); }
+function toc(){ const el = $("#sheet"); el.innerHTML = `<div class="top"><h2>題目</h2><button type="button" class="x" data-x>收起</button></div><div id="toc">${TOPICS.map((t, n) => { const a = ans[A(t)], got = t.people ? t.people.filter(p => (ans["like" + t.r + "_" + p.id] || {}).v).length + "／" + t.people.length : a && a.v ? a.v !== "x" && t.o.length < 2 ? "可以" : L(t, a.v) : ""; return `<button type="button" data-go="${n}" aria-current="${n === i}"><i>${n + 1}</i><span>${esc(t.n)}</span><em>${got}</em></button>`; }).join("")}</div>`; show(el, true); }
 $("#sheet").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.x !== undefined) show($("#sheet"), false); else if(b.dataset.go) go(+b.dataset.go); else if(b.dataset.toc !== undefined) toc(); else if(b.dataset.re !== undefined){ show($("#sheet"), false); send(); } else if(b.dataset.st !== undefined){ st = b.dataset.st; show($("#sheet"), false); paint(); send(); } else if(b.dataset.pick !== undefined){ const k = A(T()); choose(b.dataset.pick); $("#sheet").querySelectorAll("[data-pick]").forEach(x => x.setAttribute("aria-pressed", x.dataset.pick === ans[k].v)); if(v !== b.dataset.pick && T().o.some(o => o.v === ans[k].v)){ v = ans[k].v; paint(); send(); } } };
 $("#ctl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const sheet = !$("#sheet").classList.contains("hid"); if(b.dataset.v !== undefined){ v = b.dataset.v; paint(); send(); } else if(b.dataset.s !== undefined){ st = b.dataset.s; paint(); send(); } else if(b.id === "cS"){ const l = T().s; st = l[(l.findIndex(x => x[0] === st) + 1) % l.length][0]; paint(); send(); } else if(b.id === "cK") choose(v); else if(b.id === "cR") send(); else if(b.id === "cP"){ const p = document.body.classList.toggle("ph"); b.setAttribute("aria-pressed", p); setTimeout(send, 120); } else if(b.id === "cI") sheet ? show($("#sheet"), false) : info(); else if(b.id === "cT") phone.matches ? info() : toc(); else if(b.id === "cB") go(i - 1); else if(b.id === "cN") go(i + 1); };
-addEventListener("keydown", e => { if(e.target.closest("textarea,input")) return; if(e.key === "ArrowRight") go(i + 1); else if(e.key === "ArrowLeft") go(i - 1); else if(e.key === "Escape") show($("#sheet"), false); else if(e.key === "r" || e.key === "R") send(); else if(/^[0-4]$/.test(e.key)){ const l = T().o.filter(o => o.v !== "0"), w = e.key === "0" ? "0" : (l[e.key - 1] || {}).v; if(T().o.some(o => o.v === w)){ v = w; paint(); send(); } } });
+addEventListener("keydown", e => { if(e.target.closest("textarea,input")) return; if(T().people){ const L_ = T().people; if(e.key === "Escape") show($("#sheet"), false); else if(/^Arrow(Left|Right)$/.test(e.key)){ who = (who + (e.key === "ArrowRight" ? 1 : -1) + L_.length) % L_.length; face(); } return; } if(e.key === "ArrowRight") go(i + 1); else if(e.key === "ArrowLeft") go(i - 1); else if(e.key === "Escape") show($("#sheet"), false); else if(e.key === "r" || e.key === "R") send(); else if(/^[0-4]$/.test(e.key)){ const l = T().o.filter(o => o.v !== "0"), w = e.key === "0" ? "0" : (l[e.key - 1] || {}).v; if(T().o.some(o => o.v === w)){ v = w; paint(); send(); } } });
 if(innerWidth < 520) $("#cP").classList.add("hid");
 /* 網址 #題、#題-案、#題-案-狀態 直接到那裡 */
 function jump(){ const [hk, hv, hs] = location.hash.slice(1).split("-"), h = TOPICS.findIndex(t => t.k === hk); go(h < 0 ? 0 : h, false, [hv, hs]); }
