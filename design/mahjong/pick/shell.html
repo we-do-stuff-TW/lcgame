@@ -101,8 +101,8 @@ body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
 @media (max-width:1100px) and (min-width:521px){#ppl .st button{width:52px}}
 @media (max-width:520px){
  #ppl{padding-top:calc(8px + env(safe-area-inset-top,0px))}
- /* 直拿：照片一排、平面一排，臉才夠大。--s 是兩排合起來塞得下的邊長 */
- #ppl .fs{--s:min(calc(100vw - 32px),calc((100dvh - 372px - var(--sb))/2));flex-wrap:wrap;gap:8px 10px;align-content:center}
+ /* 直拿：照片一排、平面一排，臉才夠大。--s 是兩排合起來塞得下的邊長；矮的手機塞出來比左右並排還小，就並排 */
+ #ppl .fs{--s:max(min(calc(100vw - 32px),calc((100dvh - 372px - var(--sb))/2)),calc(50vw - 21px));flex-wrap:wrap;gap:8px 10px;align-content:center}
  #ppl .fs.two>*{--s:min(calc(50vw - 21px),calc((100dvh - 372px - var(--sb))/2))}#ppl .fs.two>:first-child{--s:calc((100dvh - 372px - var(--sb))/2);margin:0 20vw}
  #ppl .fs span{margin-top:2px;font-size:15px}#ppl .an{flex-wrap:wrap}#ppl .an input{order:9;flex:1 0 100%;font-size:16px}#ppl .an :is(.ok,.no-one){flex:1;padding:0 8px}
  #ppl .st button{width:52px}
