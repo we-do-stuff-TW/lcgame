@@ -28,6 +28,15 @@ async function room() {
   await step("放電腦", async () => {
     await hit(a, ".r2 [data-k=ai2]"); await a.until("MJ.NET.room.seats.filter(s=>s.kind==='ai').length===1", "電腦坐下", 5000); await sleep(3500); await a.shot(OUT + "2-ai.png"); ok(true, "放一個電腦 " + await nm(a));
   });
+  // 自己的頭不准壓到「開始」：[data-k=go] 是牌的框外加 4、[data-k=me] 是頭像那張卡中間九成高。鈕不到 45 高的畫面（橫拿手機）框是撐大的，量不準，不在這裡量
+  await step("自己站多高", async () => {
+    const o = SZ[Deno.env.get("H") ?? "mac"], L: string[] = []; let n = 0;
+    for (const [w, h] of [[1440, 900], [1280, 720], [1920, 1080], [1180, 820], [820, 1180]]) {
+      await a.page.size(w, h, 1); await sleep(700); const [top, low, tall] = JSON.parse(await a.eval<string>("(()=>{const q=k=>document.querySelector('.r2 [data-k='+k+']').getBoundingClientRect(),g=q('go'),m=q('me'),z=m.height/.9;return JSON.stringify([m.top-z*.1,g.bottom-4,g.height])})()"));
+      if (tall >= 45) n++; L.push(`${w}×${h} ${(top - low).toFixed(0)}`);
+    }
+    await a.page.size(o.w, o.h, o.dpr ?? 1, !!o.mobile); await sleep(700); ok(n === 5 && L.every((x) => +x.split(" ")[1] >= 0), "自己的頭沒有壓到「開始」，離牌的下緣 " + L.join("、"));
+  });
   await step("朋友進來", async () => {
     await b.go(`/mahjong/?ppl=/__ppl/&room=${code}`); await b.until("document.querySelector('.r2')", "3D 房間", 60000); await a.until("MJ.NET.chatOn()", "看到朋友", 5000); await sleep(4000); await a.shot(OUT + "3-two-a.png"); await b.shot(OUT + "3-two-b.png");
     ok(await b.eval("document.querySelector('.r2 [data-k=go]').hidden && document.querySelector('.r2 [data-k=rule]').getAttribute('aria-label').startsWith('看規則')"), "不是房主：沒有開始、看規則");

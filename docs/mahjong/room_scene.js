@@ -184,6 +184,9 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   function draw(){ if(!o || K.dead) return; table(); people(); shelf(); note(); K.wake(); }
   let faced = "";
   R.after.push(() => { o.tuck = o.port || o.low || R.px(V(7.2, 0, .1))[0] > o.W - o.pw - 30;      /* 換角色時本子往上挪會蓋到右邊那個人的話，就先收到窗台下面，不留在畫面上 */
+    /* 自己最高只站到「開始」那兩張牌露出來的下緣：躺著的牌靠鏡頭那一頭，或前面那排牌牆的上緣，看誰先擋住。plan 算人高的時候鏡頭還沒擺好，不知道牌會落在哪；寫死的話，鏡頭往上讓對面的頭頂，頭就壓到牌（橫的每一種畫面都壓到過）。
+       top＝原本想站多高。鏡頭在動的時候每一格都從它重算，才不會越縮越小 */
+    o.top = o.top || o.z0; o.z0 = Math.min(o.top, o.b0 - Math.min(R.px(V(0, 0, o.g.z[0] + .67 * o.g.s[0]))[1], R.px(V(0, .61 * o.wall, 3.05 * o.wall))[1]) - 2);
     D.style.setProperty("--f", o.f + "px"); D.classList.toggle("port", o.port); D.classList.toggle("low", o.low); draw(); words(); hits(); shade(); if(grow > .99) pickHits(); const k = o.W + "|" + o.h; if(faced !== k){ faced = k; people3.face(); } });
 
   /* ---- 誰坐哪 ---- */
