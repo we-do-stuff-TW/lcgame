@@ -54,7 +54,7 @@ body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
 .opts button[aria-pressed=true] b{color:var(--red)}
 .opts span{display:block;color:var(--mut);font-size:15px;margin-top:4px;text-wrap:pretty}
 .opts .rec{color:var(--green);font-weight:500}
-#note{width:100%;min-height:64px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:5px;background:#fff;resize:vertical}
+#note{width:100%;min-height:64px;margin-top:10px;padding:12px 14px;border:1px solid #857659;border-radius:5px;background:#fff;resize:vertical}
 #saved{font-size:14px;color:var(--mut);min-height:22px;margin-top:6px}
 .by{font-size:14px;color:var(--mut);margin-top:10px}.by a{color:inherit}
 #toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 32px}
@@ -80,27 +80,27 @@ body:has(#sheet:not(.hid)) #ctl{visibility:hidden}
 #ppl{position:fixed;inset:0;display:none;grid-template-rows:auto 1fr auto auto;background:var(--bg);z-index:7;padding:calc(18px + env(safe-area-inset-top,0px)) clamp(16px,3vw,44px) calc(14px + var(--sb))}
 .pp #ppl{display:grid}.pp #ctl,.pp #stage{display:none}.pp,.pp body{background:var(--bg)}
 #ppl .hd{display:flex;align-items:center;gap:18px}#ppl h1{font:900 clamp(30px,3.4vw,46px)/1.15 var(--serif)}
-#ppl .no{font:600 18px var(--num);color:var(--mut)}#ppl .hd button{margin-left:auto;height:44px;padding:0 16px;color:var(--mut);font-weight:500}
+#ppl .hd>*{white-space:nowrap;flex:none}#ppl .no{font:600 18px var(--num);font-variant-numeric:tabular-nums;color:var(--mut)}#ppl .hd button{margin-left:auto;height:44px;padding:0 16px;color:var(--mut);font-weight:500}
 #ppl .fs{--n:2;--s:min(calc((100vw - 2*clamp(16px,3vw,44px) - (var(--n) - 1)*18px)/var(--n)),calc(100dvh - 330px - var(--sb)));display:flex;gap:18px;justify-content:center;align-items:center;min-height:0}
 #ppl .fs>*{display:block;width:var(--s);flex:none;text-align:center}
 #ppl img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--line);-webkit-user-drag:none}
 #ppl .fs span{display:block;margin-top:8px;font-weight:500;font-size:16px;color:var(--mut)}
-#ppl .fs button img{outline:0 solid var(--red);outline-offset:0;transition:outline-width .12s}
+#ppl .fs button img{outline:0 solid var(--red);outline-offset:0}
 #ppl .fs button[aria-pressed=true] img{outline-width:5px}#ppl .fs button[aria-pressed=true] span{color:var(--red);font-weight:700}
 @media (hover:hover){#ppl .fs button:hover img{outline-width:2px}#ppl .fs button[aria-pressed=true]:hover img{outline-width:5px}}
 #ppl .an{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:6px}
 #ppl .an button{height:48px;padding:0 22px;border-radius:5px;background:var(--paper);font-weight:700;white-space:nowrap;box-shadow:0 1px 3px rgb(40 28 10/.22)}
 #ppl .an .no-one[aria-pressed=true]{background:var(--ink);color:var(--paper)}#ppl .an .ok[aria-pressed=true]{background:var(--red);color:#fff}
-#ppl #saved{margin:0}
-#ppl .an input{height:48px;flex:0 1 460px;min-width:0;padding:0 16px;border:1px solid #a4957c;border-radius:5px;background:#fff;font:inherit;color:inherit}
-#ppl .an [data-p]{width:48px;padding:0;font-size:24px;line-height:1}
-#ppl .st{display:flex;gap:6px;overflow-x:auto;margin:12px calc(-1*clamp(16px,3vw,44px)) 0;padding:3px clamp(16px,3vw,44px) 2px;scrollbar-width:none}#ppl .st::before,#ppl .st::after{content:"";margin:auto}
+#ppl #saved{margin:0;min-height:0;color:var(--red);font-weight:700}#ppl #saved:empty{display:none}
+#ppl .an input{height:48px;flex:0 1 460px;min-width:0;padding:0 16px;border:1px solid #857659;border-radius:5px;background:#fff;font:inherit;color:inherit}
+#ppl .an [data-p]{width:48px;padding:0;font-size:24px;line-height:1}#ppl .an [data-p]:disabled{opacity:.35;cursor:default}
+#ppl .st{display:flex;gap:6px;overflow-x:auto;margin:9px calc(-1*clamp(16px,3vw,44px)) 0;padding:6px clamp(16px,3vw,44px) 5px;scrollbar-width:none}#ppl .st::before,#ppl .st::after{content:"";margin:auto}
 #ppl .st button{flex:none;width:62px;opacity:.55;transition:opacity .12s}#ppl .st button[aria-current=true],#ppl .st button.got{opacity:1}
 #ppl .st img{border-radius:4px}#ppl .st button[aria-current=true] img{outline:3px solid var(--ink)}
 #ppl .st b{display:block;height:20px;font-size:13px;line-height:20px;font-weight:700;color:var(--red);white-space:nowrap}#ppl .st .bad b{color:var(--ink)}
 @media (max-width:1100px) and (min-width:521px){#ppl .st button{width:52px}}
 @media (max-width:520px){
- #ppl{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+ #ppl{padding-top:calc(8px + env(safe-area-inset-top,0px))}#ppl .hd{gap:10px}#ppl h1{font-size:26px}#ppl .hd button{padding:0 4px 0 10px}#ppl .no:has(+#saved:not(:empty)){display:none}
  /* 直拿：照片一排、平面一排，臉才夠大。--s 是兩排合起來塞得下的邊長；矮的手機塞出來比左右並排還小，就並排 */
  #ppl .fs{--s:max(min(calc(100vw - 32px),calc((100dvh - 372px - var(--sb))/2)),calc(50vw - 21px));flex-wrap:wrap;gap:8px 10px;align-content:center}
  #ppl .fs.two>*{--s:min(calc(50vw - 21px),calc((100dvh - 372px - var(--sb))/2))}#ppl .fs.two>:first-child{--s:calc((100dvh - 372px - var(--sb))/2);margin:0 20vw}
@@ -135,8 +135,8 @@ const say = x => { const s = $("#saved"); if(s) s.textContent = x; };
 const put = k => db.doc("picks/" + k).set({v:ans[k].v, note:ans[k].note, at:ans[k].at || Date.now()});
 async function save(k){
   ans[k] = Object.assign({v:"", note:""}, ans[k], {at:Date.now()}); ls.set("mj2", ans); paint();
-  if(!db || !loaded) return say("存在這台");
-  try{ await put(k); say("存好了"); }catch(e){ say("沒存上雲端，這台有留"); }
+  if(!db) return say("沒存上雲端"); if(!loaded) return;   /* 還在載：載好會補存 */
+  try{ await put(k); say(""); }catch(e){ say("沒存上雲端"); }
 }
 /* 雲端可能慢半分鐘才連上，那之前按的答案先留在這台，連上之後比時間：雲端新的拿回來，這台新的補送上去 */
 (async () => { try{
@@ -145,7 +145,7 @@ async function save(k){
   let s = null; for(let n = 1; !s; n++){ try{ const x = await db.collection("picks").get(); if(!(x.metadata && x.metadata.fromCache)) s = x; }catch(e){ console.warn("雲端還沒連上", e); } if(!s) await new Promise(ok => setTimeout(ok, Math.min(4000, 1000 * n))); }
   const up = new Set(Object.keys(ans));
   s.docs.forEach(d => { const x = d.data(), me = ans[d.id]; if(me && (me.at || 0) > (x.at || 0)) return; up.delete(d.id); ans[d.id] = {v:x.v, note:x.note || "", at:x.at || 0}; });
-  loaded = true; ls.set("mj2", ans); if(ans.names && ans.names.v && !ls.get("mj2.names")) ls.set("mj2.names", ans.names.v);   /* 換一台開：他打過的名字也要回來 */ if(!/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) paint(); for(const k of up) await put(k); if(up.size) say("存好了");
+  loaded = true; ls.set("mj2", ans); if(ans.names && ans.names.v && !ls.get("mj2.names")) ls.set("mj2.names", ans.names.v);   /* 換一台開：他打過的名字也要回來 */ if(!/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) paint(); for(const k of up) await put(k); if(up.size) say("");
   await db.doc("diag/open").set({at:Date.now(), w:innerWidth, h:innerHeight, zen:/Firefox/.test(navigator.userAgent)});   /* 確認這個瀏覽器真的存得進去 */
 }catch(e){ console.warn("雲端沒連上", e); } })();
 /* 叫牌桌演一次。turn＝第幾次叫：同一次可以重送，牌桌認號碼只演一遍，所以不確定它聽到沒有的時候儘管再送 */
@@ -171,21 +171,24 @@ function choose(w){ const k = A(T()); ans[k] = Object.assign({note:""}, ans[k], 
 let who = 0;
 const LK = p => "like" + T().r + "_" + p.id, near = [];
 function face(soft){
-  const el = $("#ppl"), L_ = T().people, p = L_[who], a = ans[LK(p)] || {v:"", note:""}, c = p.c, box = el.querySelector("input"), same = soft && box && el.dataset.at === p.id;
+  const el = $("#ppl"), L_ = T().people, p = L_[who], a = ans[LK(p)] || {v:"", note:""}, c = p.c, box = el.querySelector("input"), at = el.contains(document.activeElement) ? document.activeElement.dataset : {}, same = soft && box && el.dataset.at === p.id;
   /* 同一位只補選了哪張，不重畫：圖不閃，正在打的字也不會斷 */
   if(same){ if(document.activeElement !== box) box.value = a.note || ""; }
   else{
     el.dataset.at = p.id;
-    el.innerHTML = `<div class="hd"><h1>${esc(p.n)}</h1><span class="no">${who + 1}／${L_.length}</span><span id="saved" role="status"></span><button type="button" data-tb>牌桌的題目</button></div><div class="fs${c.length > 1 ? " two" : ""}" style="--n:${c.length + 1}"><div><img src="faces/${p.id}_p.webp" alt="${esc(p.n)} 的照片"><span>照片</span></div>${c.map((k, n) => `<button type="button" data-c="${k}"><img src="faces/${p.id}_${k}.webp" alt="${esc(p.n)} 的平面${c.length > 1 ? "甲乙丙"[n] : ""}"><span></span></button>`).join("")}</div><div class="an"><button type="button" data-p="-1" aria-label="上一位">‹</button>${c.map((k, n) => `<button type="button" class="ok" data-c="${k}">${c.length > 1 ? "甲乙丙"[n] : ""}像</button>`).join("")}<button type="button" class="no-one" data-c="x">${c.length > 1 ? "都不像" : "不像"}</button><input aria-label="${esc(p.n)} 哪裡不像" placeholder="哪裡不像" value="${esc(a.note)}"><button type="button" data-p="1" aria-label="下一位">›</button></div><div class="st">${L_.map((x, n) => `<button type="button" data-w="${n}" aria-label="${esc(x.n)}" aria-current="${n === who}"><img src="faces/${x.id}_t.webp" alt=""><b></b></button>`).join("")}</div>`;
+    el.innerHTML = `<div class="hd"><h1>${esc(p.n)}</h1><span class="no">${who + 1}／${L_.length}</span><span id="saved" role="status"></span><button type="button" data-tb>其他題目</button></div><div class="fs${c.length > 1 ? " two" : ""}" style="--n:${c.length + 1}"><div><img src="faces/${p.id}_p.webp" alt="${esc(p.n)} 的照片"><span>照片</span></div>${c.map((k, n) => `<${c.length > 1 ? `button type="button" data-c="${k}"` : "div"}><img src="faces/${p.id}_${k}.webp" alt="${esc(p.n)} 的平面${c.length > 1 ? "甲乙丙"[n] : ""}"><span>${c.length > 1 ? "" : "平面"}</span></${c.length > 1 ? "button" : "div"}>`).join("")}</div><div class="an"><button type="button" data-p="-1" aria-label="上一位"${who ? "" : " disabled"}>‹</button>${c.map((k, n) => `<button type="button" class="ok" data-c="${k}">${c.length > 1 ? "甲乙丙"[n] : ""}像</button>`).join("")}<button type="button" class="no-one" data-c="x">${c.length > 1 ? "都不像" : "不像"}</button><input aria-label="${esc(p.n)} 哪裡不像" placeholder="哪裡不像" value="${esc(a.note)}"><button type="button" data-p="1" aria-label="下一位">›</button></div><div class="st">${L_.map((x, n) => `<button type="button" data-w="${n}" aria-label="${esc(x.n)}" aria-current="${n === who}"><img src="faces/${x.id}_t.webp" alt=""><b></b></button>`).join("")}</div>`;
+    const f = at.p ? `.an [data-p="${at.p}"]:enabled` : at.w ? `.st [data-w="${who}"]` : at.c ? `[data-c="${at.c}"]` : ""; if(f) (el.querySelector(f) || el.querySelector('.an [data-p="1"]')).focus({preventScroll:true});
     let tm = 0; el.querySelector("input").oninput = e => { clearTimeout(tm); const k = LK(p), x = e.target.value; ans[k] = Object.assign({v:"", note:""}, ans[k], {note:x}); ls.set("mj2", ans); tm = setTimeout(() => save(k), 600); };
     const on = el.querySelector(".st [aria-current=true]"), st = el.querySelector(".st"); st.scrollLeft = on.offsetLeft - st.clientWidth / 2 + on.offsetWidth / 2;
     for(const d of [1, -1]){ const x = L_[(who + d + L_.length) % L_.length]; for(const k of ["p", ...x.c]){ const m = new Image(); m.src = `faces/${x.id}_${k}.webp`; near.push(m); } } near.splice(0, near.length - 8);
     try{ history.replaceState(null, "", "#" + T().k + "-" + p.id); }catch(e){ /* 不給改網址 */ }
   }
-  for(const b of el.querySelectorAll("[data-c]")){ const on = a.v === b.dataset.c; b.setAttribute("aria-pressed", on); const s = b.querySelector("span"); if(s) s.textContent = c.length > 1 ? "甲乙丙"[c.indexOf(b.dataset.c)] : "平面"; }
+  for(const b of el.querySelectorAll("[data-c]")){ const on = a.v === b.dataset.c; b.setAttribute("aria-pressed", on); const s = b.querySelector("span"); if(s) s.textContent = "甲乙丙"[c.indexOf(b.dataset.c)]; }
   L_.forEach((x, n) => { const y = ans[LK(x)] || {}, b = el.querySelector(`.st [data-w="${n}"]`); b.className = y.v ? y.v === "x" ? "got bad" : "got" : ""; b.querySelector("b").textContent = y.v === "x" ? "不像" : y.v ? "像" : ""; });
 }
-$("#ppl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const d = b.dataset, L_ = T().people; if(d.tb !== undefined) return toc(); if(d.w || d.p){ who = d.w ? +d.w : (who + +d.p + L_.length) % L_.length; return face(); } if(d.c){ const k = LK(L_[who]); ans[k] = Object.assign({note:""}, ans[k], {v:(ans[k] || {}).v === d.c ? "" : d.c}); save(k); } };
+/* 最後一位再往下：跳到第一個還沒答的；都答了就開題目 */
+function step(d){ const L_ = T().people; if(who + d < 0) return; if(who + d < L_.length) who += d; else{ const w = L_.findIndex(x => !(ans[LK(x)] || {}).v); if(w < 0) return toc(); if(w === who) return; who = w; } face(); }
+$("#ppl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const d = b.dataset, L_ = T().people; if(d.tb !== undefined) return toc(); if(d.p) return step(+d.p); if(d.w){ who = +d.w; return face(); } if(d.c){ const k = LK(L_[who]); ans[k] = Object.assign({note:""}, ans[k], {v:(ans[k] || {}).v === d.c ? "" : d.c}); save(k); } };
 /* 說明與寫字 */
 function info(){
   const t = T(), a = ans[A(t)] || {v:"", note:""}, el = $("#sheet");
@@ -195,7 +198,7 @@ function info(){
 function toc(){ const el = $("#sheet"); el.innerHTML = `<div class="top"><h2>題目</h2><button type="button" class="x" data-x>收起</button></div><div id="toc">${TOPICS.map((t, n) => { const a = ans[A(t)], got = t.people ? t.people.filter(p => (ans["like" + t.r + "_" + p.id] || {}).v).length + "／" + t.people.length : a && a.v ? a.v !== "x" && t.o.length < 2 ? "可以" : L(t, a.v) : ""; return `<button type="button" data-go="${n}" aria-current="${n === i}"><i>${n + 1}</i><span>${esc(t.n)}</span><em>${got}</em></button>`; }).join("")}</div>`; show(el, true); }
 $("#sheet").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.x !== undefined) show($("#sheet"), false); else if(b.dataset.go) go(+b.dataset.go); else if(b.dataset.toc !== undefined) toc(); else if(b.dataset.re !== undefined){ show($("#sheet"), false); send(); } else if(b.dataset.st !== undefined){ st = b.dataset.st; show($("#sheet"), false); paint(); send(); } else if(b.dataset.pick !== undefined){ const k = A(T()); choose(b.dataset.pick); $("#sheet").querySelectorAll("[data-pick]").forEach(x => x.setAttribute("aria-pressed", x.dataset.pick === ans[k].v)); if(v !== b.dataset.pick && T().o.some(o => o.v === ans[k].v)){ v = ans[k].v; paint(); send(); } } };
 $("#ctl").onclick = e => { const b = e.target.closest("button"); if(!b) return; const sheet = !$("#sheet").classList.contains("hid"); if(b.dataset.v !== undefined){ v = b.dataset.v; paint(); send(); } else if(b.dataset.s !== undefined){ st = b.dataset.s; paint(); send(); } else if(b.id === "cS"){ const l = T().s; st = l[(l.findIndex(x => x[0] === st) + 1) % l.length][0]; paint(); send(); } else if(b.id === "cK") choose(v); else if(b.id === "cR") send(); else if(b.id === "cP"){ const p = document.body.classList.toggle("ph"); b.setAttribute("aria-pressed", p); setTimeout(send, 120); } else if(b.id === "cI") sheet ? show($("#sheet"), false) : info(); else if(b.id === "cT") phone.matches ? info() : toc(); else if(b.id === "cB") go(i - 1); else if(b.id === "cN") go(i + 1); };
-addEventListener("keydown", e => { if(e.target.closest("textarea,input")) return; if(T().people){ const L_ = T().people; if(e.key === "Escape") show($("#sheet"), false); else if(/^Arrow(Left|Right)$/.test(e.key)){ who = (who + (e.key === "ArrowRight" ? 1 : -1) + L_.length) % L_.length; face(); } return; } if(e.key === "ArrowRight") go(i + 1); else if(e.key === "ArrowLeft") go(i - 1); else if(e.key === "Escape") show($("#sheet"), false); else if(e.key === "r" || e.key === "R") send(); else if(/^[0-4]$/.test(e.key)){ const l = T().o.filter(o => o.v !== "0"), w = e.key === "0" ? "0" : (l[e.key - 1] || {}).v; if(T().o.some(o => o.v === w)){ v = w; paint(); send(); } } });
+addEventListener("keydown", e => { if(e.target.closest("textarea,input")) return; if(T().people){ if(e.key === "Escape") show($("#sheet"), false); else if(/^Arrow(Left|Right)$/.test(e.key)) step(e.key === "ArrowRight" ? 1 : -1); return; } if(e.key === "ArrowRight") go(i + 1); else if(e.key === "ArrowLeft") go(i - 1); else if(e.key === "Escape") show($("#sheet"), false); else if(e.key === "r" || e.key === "R") send(); else if(/^[0-4]$/.test(e.key)){ const l = T().o.filter(o => o.v !== "0"), w = e.key === "0" ? "0" : (l[e.key - 1] || {}).v; if(T().o.some(o => o.v === w)){ v = w; paint(); send(); } } });
 if(innerWidth < 520) $("#cP").classList.add("hid");
 /* 網址 #題、#題-案、#題-案-狀態 直接到那裡 */
 function jump(){ const [hk, hv, hs] = location.hash.slice(1).split("-"), h = TOPICS.findIndex(t => t.k === hk); go(h < 0 ? 0 : h, false, [hv, hs]); }
