@@ -84,7 +84,7 @@ const asking = async () => {
   const p = await Page.start();
   try {
     await start(p); await ready(p); const on = "!!document.querySelector('.ak-kb.on')", see = "(g=>g.getClientRects().length>0&&getComputedStyle(g).visibility!=='hidden')(document.querySelector('.em-go'))"; let got = 0;
-    for (let i = 0; i < 90 && !got; i++) { await p.until("MJ.mine||MJ.G.phase==='over'", "輪到我", 60000); if (await p.eval(on)) got = 1; else { await p.eval(GO); await sleep(60); } }
+    for (let i = 0; i < 160 && !got; i++) { await p.until("MJ.mine||MJ.G.phase==='over'&&!document.getElementById('res').hidden", "輪到我或打完", 60000); if (await p.eval(on)) got = 1; else if (await p.eval("!MJ.mine")) { await p.eval("document.querySelector('#res .big').click()"); await p.until("MJ.G.phase!=='over'", "下一局", 20000); } /* 有的局從頭到尾沒得吃碰，打完就換下一局 */ else { await p.eval(GO); await sleep(60); } }
     ok(!!got, "遇到一次要選吃碰");
     for (const [w, h, want] of [[844, 390, false], [667, 375, false], [393, 852, false], [1440, 900, true]] as [number, number, boolean][]) { await p.size(w, h, 1); await sleep(900); ok(await p.eval(on) && await p.eval(see) === want, `${w}×${h}：正在選吃碰，動作那顆${want ? "還在" : "先不見"}`); }
     await p.size(844, 390, 1); await p.eval(GO); await p.until(`!${on}&&${see}`, "選完回來", 9000); ok(true, "選完，那顆回來了");
