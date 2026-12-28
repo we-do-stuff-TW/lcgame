@@ -10,7 +10,7 @@ const once = (s: string, a: string, b: string, w: string) => { if (s.split(a).le
 type Var = { q: string; file: string; at: string; from: string; to: Record<string, string>; kids?: RegExp; old?: string };
 const VAR: Var[] = [
   { q: "bar", file: "show_turn.js", at: "show_turn.js", from: 'LEVEL = "亮"', to: { a: 'LEVEL = "暗"', b: 'LEVEL = "中"', c: 'LEVEL = "亮"' }, old: "1c2f431", kids: /^glow\.js$/ },
-  { q: "more", file: "show_lian.js", at: "lian_more.js", from: 'MORE = "lamp"', to: { a: 'MORE = "lamp"', b: 'MORE = "ling"', c: 'MORE = "ball"' }, kids: /^lian_(flag_[abc]|more)\.js$/ },
+  { q: "more", file: "show_lian.js", at: "lian_more.js", from: 'MORE = "ball"', to: { a: 'MORE = "lamp"', b: 'MORE = "ling"', c: 'MORE = "ball"' }, kids: /^lian_(flag_[abc]|more)\.js$/ },
   { q: "emote", file: "show_emote.js", at: "emote_bar.js", from: 'LOOK = "b"', to: { a: 'LOOK = "b"', b: 'LOOK = "a"' }, kids: /^emote_bar\.js$/ },
 ];
 /* 示範用的接線：不存檔、不連線、人物從旁邊的 ppl/ 拿、換案時人不用重載。接不上就停，不要默默變成別的樣子 */

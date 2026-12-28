@@ -7,7 +7,7 @@
 import { THREE, V, E, clamp, mix, run, orm } from "./lian_kit.js";
 import { Cloth, grid, teeth, fabric, board, dress, lathe, rod, tassel, cloud } from "./lian_flag_kit.js";
 
-export const MORE = "lamp";
+export const MORE = "ball";
 /* 令旗插在柱頭上面，帳子要先矮一截讓出來。讓太多的話字跟著小，跟別的掛法比就輸在大小：旗桿短一點，讓不到兩成，旗尖差不多就在原本柱頭那麼高 */
 export const HEAD = MORE === "ling" ? .18 : 0;
 /* 連幾次加到哪：掛幾件、幾面黃緞、幾面金牌 */
