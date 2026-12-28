@@ -144,8 +144,10 @@ export async function actor(id, o){
     return {lean:need.lean - b.lean, side:need.side - b.side, turn:need.turn - b.turn, push:need.push, rise:need.rise, miss:Math.max(0, T.distanceTo(o.ua.X) - (o.a + o.b) * 1.08), sh:o.ua.X.clone()};
   };
 
+  /* 脖子和頭怎麼轉。畫出來的（pose）跟先算一次的（crown）走同一支：以前先算的那邊忘了低頭、歪頭的時候脖子也會彎，低頭低得深的動作臉就比算的低一截，蓋到自己的牌 */
+  const poll = (p, put) => { if(neck){ spin(neck.D, (p.lean + p.nod) * .4, p.turn + p.look * .4, p.side * .5 + p.tilt * .4); put(neck); } spin(head.D, p.nod, p.turn + p.look, p.tilt); put(head); };
   /* 身體擺成這樣（比平常多幾度）的話，頭頂會在哪（root 座標） */
-  A.crown = p => { Object.assign(need, {lean:A.base.lean + (p.lean || 0), side:A.base.side, turn:A.base.turn, rise:p.rise || 0, push:p.push || 0}); trunk(need); if(neck){ spin(neck.D, need.lean * .4 + A.base.nod * .4, need.turn, 0); locate(neck); } spin(head.D, A.base.nod + (p.nod || 0), need.turn + A.base.look, 0); locate(head); return V(0, skull, 0).applyQuaternion(head.D).add(head.X); };
+  A.crown = p => { for(const k of ["lean", "side", "turn", "nod", "look", "tilt"]) need[k] = A.base[k] + (p[k] || 0); need.rise = p.rise || 0; need.push = p.push || 0; trunk(need); poll(need, locate); return V(0, skull, 0).applyQuaternion(head.D).add(head.X); };
 
   /* ---- 手 ---- */
   /* 手掌平常順著手臂的方向；轉七成五，剩下的留給手腕 */
@@ -202,8 +204,7 @@ export async function actor(id, o){
   const legs = () => { for(const s of ["Left", "Right"]){ const o = S[s], g = o.sg; if(!o.leg) o.leg = [[o.ul, V(g * .16, -.10, 1), o.ll], [o.ll, V(g * .03, -1, .06), o.ft]].map(([j, d, k]) => k ? [j, new THREE.Quaternion().setFromUnitVectors(k.p.clone().sub(j.p).normalize(), d.normalize())] : null).filter(Boolean); for(const [j, q] of o.leg){ j.D.copy(q); set(j); } if(o.ft){ o.ft.D.identity(); set(o.ft); } } };
   const pose = () => {
     trunk(cur, true);
-    if(neck){ spin(neck.D, cur.lean * .4 + cur.nod * .4, cur.turn + cur.look * .4, cur.side * .5 + cur.tilt * .4); set(neck); }
-    spin(head.D, cur.nod, cur.turn + cur.look, cur.tilt); set(head); legs(); arm("Left", "l"); arm("Right", "r");
+    poll(cur, set); legs(); arm("Left", "l"); arm("Right", "r");
   };
   A.v = p => p.isVector3 ? p : V(p[0], p[1], p[2]); A.v2 = p => [p.x, p.y, p.z];
   A.hand = (s, out) => (out || V()).copy(S[s].ha.X);                 /* root 座標 */

@@ -1,6 +1,6 @@
 // 表情動作：MJ_PEOPLE=<素材資料夾> deno run -A scripts/mahjong_emote.ts [存圖的資料夾]
 //   solo    八個都從畫面上點：自己升上來、做完走掉、不留東西；做的時候照樣打牌；快速鍵不相撞；桌邊三家也各做一輪
-//   sizes   六種畫面大小：入口與那一排不壓到手牌、名牌、計台牌，手指點得到（44）；自己站的地方不蓋到名牌，臉低下去不蓋到手牌的字
+//   sizes   六種畫面大小：入口與那一排不壓到手牌、名牌、計台牌，手指點得到（44）；自己站的地方不蓋到名牌，臉低下去不蓋到手牌的字；先算的頭跟擺出來的同一個地方
 //   match   一個人打三分鐘以內能打幾局算幾局，四家不停亂點：每一步都對帳
 //   cut     做到一半換成別的，手和頭不准跳過去
 //   reduced 減少動態：一格到位、停一下就走
@@ -59,6 +59,8 @@ const sizes = async () => {
     await start(p); await ready(p);
     // 要停在輪到我打牌。停在問吃碰的話，橫拿那麼矮沒地方站，自己本來就不出來
     for (let i = 0; i < 60 && !await p.eval("MJ.mine&&MJ.mine.own"); i++) { await p.eval(GO); await p.until("MJ.mine||MJ.G.phase==='over'", "輪到我", 60000); }
+    // 先算一次的頭（crown，拿來決定可以趴多低、手舉到哪）要跟真的擺出來的是同一個地方。差一點點，臉就蓋到牌
+    const off = await p.eval<number[]>(`(()=>{const A=${E}.me.a,b=A.base;return[{nod:26,lean:10,rise:-.9,push:-.1,tilt:4},{nod:-14,lean:-8},{look:24,turn:12,side:9},{tilt:-16,nod:8}].map(d=>{A.crown(d);const x=A.at('Head').clone(),c={...b};for(const k in d)c[k]=(b[k]||0)+d[k];A.set(c);A.tick(0);const m=x.distanceTo(A.at('Head'));A.set(b);A.tick(0);return m})})()`); ok(off.every((m) => m < .01), `先算的頭跟擺出來的同一個地方（最多差 ${Math.max(...off).toFixed(3)}）`);
     for (const [w, h] of [[1440, 900], [1024, 700], [393, 852], [390, 664], [360, 740], [844, 390]]) {
       await p.size(w, h, 1); await sleep(1300); await p.eval("document.querySelector('.em-go').click()"); await sleep(320);
       const r = await p.eval<Any>(`(()=>{const T=MJ.TB,R=s=>[...document.querySelectorAll(s)].map(n=>n.getBoundingClientRect()).filter(q=>q.width&&q.height),go=document.querySelector('.em-go'),g=R('.em-go')[0],b=R('.em-row button'),S=T.debug().S,hit=(a,c)=>a.left<c.right-1&&a.right>c.left+1&&a.top<c.bottom-1&&a.bottom>c.top+1;

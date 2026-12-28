@@ -22,7 +22,7 @@ export function shape(A){
   const front = (x, y) => Math.max(.3, ...P.filter(p => Math.abs(p.x - x) < .1 && Math.abs(p.y - y) < .1).map(p => p.z)), my = ch + (N.y - ch) * .52, ey = N.y + (N.y - ch) * .72, s = {W, T, N, F:N.z, M:V(0, my, front(0, my)), E:V(W * .42, ey, front(W * .42, ey)), chin:A.chin, rim:[]}; for(let y = ch; y < T * .95; y += .16) for(const x of [-.36, 0, .36]) s.rim.push(V(x, y, front(x, y))); known.set(A, s); return s;
 }
 /* 身體擺成 p 的時候，頭上那一點 v 跑到哪（root 座標） */
-export function on(A, p, v){ A.crown({lean:p.lean || 0, push:p.push || 0, rise:p.rise || 0, nod:p.nod || 0}); const b = A.base; return V(v.x, v.y, v.z).applyEuler(new THREE.Euler((b.nod + (p.nod || 0)) * deg, (b.turn + b.look + (p.turn || 0) + (p.look || 0)) * deg, (b.tilt + (p.tilt || 0)) * deg, "YXZ")).add(A.at("Head")); }
+export function on(A, p, v){ A.crown(p); const b = A.base; return V(v.x, v.y, v.z).applyEuler(new THREE.Euler((b.nod + (p.nod || 0)) * deg, (b.turn + b.look + (p.turn || 0) + (p.look || 0)) * deg, (b.tilt + (p.tilt || 0)) * deg, "YXZ")).add(A.at("Head")); }
 const sh = (A, s) => A.body(s > 0 ? "Left" : "Right", V(0, 1.2, .5)).sh;
 /* 從肩膀算的位置：x 往外、y 往上、z 往前，單位是手臂長。每個人手長不一樣，寫死會被拉直 */
 const from = (A, s, x, y, z) => { const j = sh(A, s), n = A.reach(); return [j.x + s * x * n, j.y + y * n, j.z + z * n]; };
@@ -98,7 +98,7 @@ Object.assign(ACTS, {
 
   /* 裝睡：頭一點一點，鼻涕泡泡越吹越大，咚一聲撞在桌上，泡泡破掉，嚇醒假裝沒事 */
   sleep:A => {
-    const F = A.fx, G = shape(A), T = 3000, hit = 1880, W = A.wall, D = F.low ? {lean:10, nod:26, rise:-1.35, push:-.10} : {lean:24, nod:20, rise:-.04, push:0, look:-A.base.look * .8};
+    const F = A.fx, G = shape(A), T = 3000, hit = 1880, W = A.wall, D = F.low ? {lean:10, nod:26, rise:-1.35, push:-.10, tilt:4} : {lean:24, nod:20, rise:-.04, push:0, look:-A.base.look * .8};
     /* 臉趴到剛好碰到：低到桌面或自己那排牌的上緣為止，頭大的人趴得淺。自己那一位是下巴磕在牌頂上，不准蓋到牌面的字 */
     if(F.low) while(D.rise < 0 && G.rim.some(v => F.over(on(A, D, v)))) D.rise += .05;
     else while(D.nod < 84 && G.rim.every(v => { const p = on(A, {...D, nod:D.nod + 3}, v); return p.y > (W && W.n.dot(p) > W.d - .32 ? W.top : p.z > A.edge0 - .1 ? A.desk : 0) + .02; })) D.nod += 3;
