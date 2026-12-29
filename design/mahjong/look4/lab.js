@@ -73,7 +73,7 @@ let lock = null; const loose = () => { if(!lock) return; const {r, v, t} = lock;
 const bright = () => { const r = MJ.TB.debug().S.r; if(!lock){ const v = r.toneMappingExposure; lock = {r, v}; Object.defineProperty(r, "toneMappingExposure", {configurable:true, get:() => v, set(){}}); document.body.classList.add("lab-lit"); } clearTimeout(lock.t); lock.t = setTimeout(loose, 1500); };
 
 /* ================= 看哪裡 ================= 站在哪、看著哪（房間的單位，桌心是 0）。直拿的手機往後退：back 倍 */
-const VIEW = {tile:{p:[.9, 2.2, 6.9], a:[-.2, .35, 3], back:1, alone:1, up:{p:[2.17, 2.27, 3.72], a:[0, .1, 0]}}, chair:{p:[4.3, 2.3, 4.3], a:[7.5, -.7, .1], back:1.3, alone:1}, rug:{p:[-1, 4.6, 12.4], a:[9.5, -2, .5], back:1, alone:1, up:{p:[5.2, 4.4, 12.6], a:[10.6, -1.3, -.4]}}, rim:{p:[-7.4, 2.0, 7.2], a:[-5.0, -.2, 5.0], back:1.45}};
+const VIEW = {tile:{p:[.9, 2.2, 6.9], a:[-.2, .35, 3], back:1, alone:1, up:{p:[2.17, 2.27, 3.72], a:[0, .1, 0]}}, chair:{p:[4.3, 2.3, 4.3], a:[7.5, -.7, .1], back:1.3, alone:1}, rug:{p:[-1, 4.6, 12.4], a:[9.5, -2, .5], back:1, alone:1, up:{p:[5.2, 4.4, 12.6], a:[10.6, -1.3, -.4]}}, rim:{p:[-7.4, 2.0, 7.2], a:[-5.0, -.2, 5.0], back:1.45, alone:1 /* 很寬的螢幕會看到左邊那位的鞋子佔掉一大塊 */}};
 const cam = () => MJ.TB.debug().S.camera; let view = "all", fly = 0;
 const polar = (p, a) => { const [x, y, z] = p.map((v, i) => v - a[i]), d = Math.hypot(x, y, z); return {a, d, el:Math.asin(y / d), az:Math.atan2(x, z)}; };
 /* 桌子自己的取景：讓牌桌擺一次，抄下來 */
@@ -162,6 +162,10 @@ function off(){ try{ const S = MJ.TB.debug().S; S.r.dispose(); S.r.forceContextL
 let heard = parent === window, got = 0;
 addEventListener("message", e => { const m = e.data; if(e.source !== parent || !m || !m.mj) return; heard = true; if(m.bye) return bye(); if(m.off) return off(); if(m.rest) return rest(); if(!m.q || m.n === got) return; got = m.n; go(m); });
 for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(x && x.name === "Gone" || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
+/* 牌桌自己會搶焦點（等待畫面站好就 focus），藏在底下預載的那一份也會：外殼的鍵盤就聾了。人沒有點進來之前不准搶 */
+const focus0 = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function(o){ if(parent !== window && !document.hasFocus()) return; return focus0.call(this, o); };
+/* 點進牌桌之後：遊戲用不到的鍵（數字、R；只給人看的那一題連左右也是）直接交給外殼 */
+addEventListener("keydown", e => { if(e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^[1-4r]$/i.test(e.key) || now && now.q === "table" && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){ e.preventDefault(); e.stopImmediatePropagation(); tell({key:e.key}); } }, true);
 addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key)) tell({key:e.key}); });
 /* 電腦上推牌：按住滑鼠拖，當成手指。只在推牌那一題 */
 for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(t, e => {
