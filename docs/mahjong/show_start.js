@@ -3,7 +3,7 @@
 import { PPL, sleep } from "./show_kit.js";
 import { castTable, isCast } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
-import { scene } from "./room_scene.js";
+import { scene } from "./room_pick.js";
 
 const saved = () => { try{ return JSON.parse(localStorage.getItem("mj.save") || "null"); }catch(e){ return null; } };
 export default async K => {
@@ -25,6 +25,6 @@ export default async K => {
     start(){ going = true; K.later(250, () => $("go").click()); }, leave:() => $("startBack").click(),
     change(p){ if(p.rounds) MJ.setPref("rounds", p.rounds); if(p.base) MJ.setPref("stake", p.base + "/" + p.unit); R.sync(); },
   };
-  hide(); R = scene(K, A);
+  hide(); R = await scene(K, A);
   K.hear("menu", m => { if(m.has === has) return; has = m.has; S = has ? saved() : null; R.sync(); });
 };

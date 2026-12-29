@@ -4,7 +4,7 @@
 import { PPL, sleep } from "./show_kit.js";
 import { isCast } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
-import { scene } from "./room_scene.js";
+import { scene } from "./room_pick.js";
 
 const SIDE = 760;                                     /* chat.js 換長相的那條線：窄的用最下面那條，寬的用一整欄 */
 export default async K => {
@@ -36,5 +36,5 @@ export default async K => {
     copy:f => D.copy(f), share:f => D.share(f), change:p => D.change(p),
   };
   K.css(`@media (max-width:${SIDE}px){.r2-ch>.ch{display:none!important}}@media (min-width:${SIDE + 1}px){.r2-ch>.ch-bar{display:none!important}}`);
-  hide(); const R = scene(K, A); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
+  hide(); const R = await scene(K, A); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
 };
