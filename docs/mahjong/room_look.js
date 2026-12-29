@@ -305,4 +305,7 @@ export function dressRoom(room, o){
   for(const x of L) if(x.isGroup && x.children.some(c => c.isPointLight && c.distance === 9)) for(const m of x.children) if(is(m, "ConeGeometry")){ m.geometry = new THREE.CylinderGeometry(.20, .37, .46, 28, 1, true); m.material.emissiveIntensity = .75; }      /* 壁燈原本的罩子是一個尖頂的圓錐 */
   for(const x of L) if(x.isPointLight && x.distance === 5) x.position.set(RX - 1.5, F + 5.9, -2.2);      /* 兩支蠟燭共用一盞，擺中間 */
   if(pic) pic.children[1].material = new THREE.MeshStandardMaterial({map:tex(canvas(), aniso), roughness:.6});
+  /* 桌子、人、椅子先畫，房間最後補（table.js 的 setOpaqueSort 是近的先畫，看的是東西的原點）。整間房併成幾塊之後原點都在桌子正中央，
+     會被當成很近、整面牆先上完色再被人和桌子蓋掉，中檔的電腦量得出慢一成 */
+  g.traverse(m => { if(m.isMesh && !m.material.transparent) m.renderOrder = 1; });
 }
