@@ -1,0 +1,372 @@
+/* ============================================================
+   等待畫面 b：走進書房
+   ------------------------------------------------------------
+   站在房間的一角往裡看：書櫃、壁爐、燈下的牌桌、四張椅子。四個人（包含我）都是立體的，我坐在書櫃前面、臉朝這邊。
+   空位的椅子拉開著；人來了從旁邊走進來坐下，椅子收進去；人走了起身離開。
+   房號、開始是桌上的牌；名字、分享、換角色印在桌布上；規則是牆上那張價目表，改規則就是走到牆邊換紅筆圈的那一格。
+   換角色＝鏡頭走到我對面，十八張牌立在我面前。按開始＝鏡頭從房間角落升起來、繞過桌子，一路滑進我的座位。
+
+   這支只管長怎樣、按了叫誰；A 是什麼見 room_scene.js 檔頭，按鈕的名字（data-k）跟那一版一樣，測試兩邊都能跑。
+   人和椅子在 wait_b_folk.js，牆上那張紙在 wait_b_sheet.js。
+   ============================================================ */
+import { THREE, PPL, reduced } from "./show_kit.js";
+import { CAST } from "./cast.js";
+import { headOf, tex } from "./room_board.js";
+import { real, fonts, carve, V, Q, SERIF, io, out3 } from "./room_set.js";
+import { pad } from "./room_hud.js";
+import { START } from "./room_glyph.js";
+import { folk, HEAD } from "./wait_b_folk.js";
+import { sheet } from "./wait_b_sheet.js";
+
+const UP = V(0, 1, 0), CREAM = "#efe9d3", GOLD = "#f6cf7d", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", N = CAST.length;
+const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x)), mod = (a, n) => ((a % n) + n) % n, turn = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
+/* 按下去馬上就動，後面慢慢停：起步不蓄力 */
+const glide = k => 1 - Math.pow(1 - k, 2.4);
+
+export function scene(K, A){
+  const R = real(K), {S} = R, cam = S.camera, snd = (n, o) => { const f = K.SND.sfx[n]; if(f) f(o || {}); }, img = [];
+  K.cls("r2on"); K.css(CSS);
+  const got = {0:-1, 1:-1, 2:-1, 3:-1}, seated = [{}, {}, {}, {}], nameOf = i => PPL.nameOf(CAST[i]), owner = i => [1, 2, 3].find(r => got[r] === i && seated[r].kind === "human");
+  const page = document.createElement("template"); page.innerHTML = `<section class="r2 wb" tabindex="-1" aria-label="${A.code() ? "房間" : "開場"}"><header class="r2-top"><b>台灣麻將</b><span>${A.records ? '<button class="r2-t" data-t="records">戰績</button>' : ""}<button class="r2-t" data-t="leave">${A.code() ? "離開房間" : "回大廳"}</button></span></header>
+<p class="r2-msg" role="alert" hidden></p>
+<button class="hit" data-k="code"></button><button class="hit" data-k="share" aria-label="分享連結"></button>
+${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div class="r2-who" data-r="${r}" hidden><button class="r2-kick"></button></div>`).join("")}
+<button class="hit" data-k="go"></button><button class="hit" data-k="rule"></button><button class="hit" data-k="me" tabindex="-1" aria-hidden="true"></button><button class="hit" data-k="sw" aria-label="換角色"></button><div class="sr" aria-live="polite"></div>
+<div class="r2-pk" hidden><div class="r2-ln"></div><div class="r2-nm sr"><b></b></div><div role="radiogroup" aria-label="角色">${CAST.map((c, i) => `<button class="hit tl" role="radio" data-i="${i}"></button>`).join("")}</div><button class="hit" data-k="ok" aria-label="好了"></button></div>
+<section class="r2-ch" aria-label="聊天"></section>
+<div class="r2-veil" hidden></div><section class="r2-rule" role="dialog" aria-modal="true" aria-labelledby="r2RuleT" tabindex="-1" hidden></section></section>`; const D = page.content.firstElementChild; document.body.append(D); if(!document.querySelector("dialog[open]")) D.focus({preventScroll:true});
+  /* 晚一步才拆：聊天的節點要先還回去，不然跟著這一頁不見 */
+  K.on(() => queueMicrotask(() => { if(A.bye) A.bye(); D.remove(); })); K.on(() => PPL.keepOnly("room", null));
+  const $ = q => D.querySelector(q), hit = {}; for(const b of D.querySelectorAll("[data-k]")) hit[b.dataset.k] = b;
+  const who = {}; for(const e of D.querySelectorAll(".r2-who")) who[e.dataset.r] = e;
+  const pk = $(".r2-pk"), ln = $(".r2-ln"), nmB = $(".r2-nm b"), tl = [...D.querySelectorAll(".tl")], ch = $(".r2-ch"), tell = t => { $(".sr").textContent = t; };
+  if(A.host) for(const n of A.host) ch.append(n);
+
+  /* ---- 房間 ----
+     整間轉半圈：我的座位不能動（走進座位時要接得上牌局），那就讓書櫃到我背後、壁爐到左手那位背後，從對面的角落一眼都看得到。
+     走進座位那段鏡頭是從上面過去的，只看得到桌子和地毯的那一刻再轉回來 */
+  const house = S.room.g, y0 = house.rotation.y; let round = true; house.rotation.y = y0 + Math.PI; K.on(() => { house.rotation.y = y0; });
+  let lamp = null; for(const g of house.children) if(g.isGroup && Math.abs(g.position.z - 6) < .01 && g.position.x < -9) lamp = g;
+  R.keep(S.lamp, "intensity", 210);      /* 書櫃和爐火都進畫面了，桌上那一圈還是要最亮 */
+  const L0 = S.lamp.position.clone(), L1 = L0.clone().add(V(2.3, .4, -2.6)), beam = k => { S.lamp.position.lerpVectors(L1, L0, k); S.r.shadowMap.needsUpdate = true; }; R.keep(S.lamp, "position"); beam(0); K.on(() => { S.r.shadowMap.needsUpdate = true; });      /* 桌燈往鏡頭這邊挪一點：在正上方的話，立著的牌朝我們這一面、對面兩個人的臉都是暗的 */
+  R.keep(S.woodMat, "clearcoat", .12);      /* 從桌角外面看，桌沿的亮漆會把補光整片反回來，變成一塊白斑 */
+  const LAMP = lamp && lamp.position.clone(); if(lamp) R.keep(lamp, "position", V(11.7, -R.X.TABLE_H, -10.7));      /* 立燈原本就在鏡頭站的這一角，會擋住半張桌子：挪到對面的牆角 */
+  /* 手機是從上面看下來的，看得到燈罩裡面：沒有燈泡就是一個黑洞 */
+  if(lamp){ const b = new THREE.Mesh(R.own(new THREE.CircleGeometry(.84, 32)), R.own(new THREE.MeshBasicMaterial({color:0xffdca6}))); b.rotation.x = -Q; b.position.y = 5.55; lamp.add(b); K.on(() => lamp.remove(b)); }
+  if(lamp) lamp.traverse(m => { if(m.material && m.material.emissive && m.material.emissiveIntensity > .5 && m.material.emissiveIntensity < 1) R.keep(m.material, "emissiveIntensity", .5); });
+  const back = () => { if(!round) return; round = false; house.rotation.y = y0; if(lamp) lamp.position.copy(LAMP); wall.g.visible = false; wtxt.visible = false; };
+
+  /* ---- 鏡頭 ----
+     一個機位＝{p 站哪, el 往下看幾度, yaw 朝哪, f 視角}。中間的方向用角度插，不用四元數：四元數走最短的路會把地平線轉歪 */
+  const eul = new THREE.Euler(), pose = () => { eul.setFromQuaternion(cam.quaternion, "YXZ"); return {p:cam.position.clone(), el:-eul.x, yaw:eul.y, f:cam.fov}; };
+  const sun = S.fill.position.clone(); R.keep(S.fill, "position"); R.keep(S.fill, "intensity", .85);      /* 補光平常從牌局的鏡頭那邊打過來。站到對角看，牌面、紙面全是背光：光跟著看的人走 */
+  let now = null; const put = c => { now = c; S.fill.position.copy(sun).applyAxisAngle(UP, c.yaw); R.shoot(() => ({el:c.el, yaw:c.yaw, eye:c.p, fov:c.f})); };
+  /* 站到那裡量一下（字印在哪、按鈕多大），量完站回來。中間不會畫出來 */
+  const stand = (plan, f) => { const k = now; R.shoot(plan.p ? () => ({el:plan.el, yaw:plan.yaw, eye:plan.p, fov:plan.f}) : plan); const c = pose(); if(f) f(); if(k) put(k); return c; };
+  const fly = (to, ms, done) => { const a = now, d = turn(to.yaw - a.yaw); R.run("fly", ms, k => { put(k >= 1 ? to : {p:a.p.clone().lerp(to.p, k), el:mix(a.el, to.el, k), yaw:a.yaw + d * k, f:mix(a.f, to.f, k)}); if(k >= 1 && done) done(); }, glide); };
+
+  /* ---- 桌上 ---- T＝正對角落那個鏡頭的一組：x 往畫面右邊、z 往鏡頭這邊 */
+  const T = R.add(new THREE.Group()), P = R.add(new THREE.Group()); P.rotation.y = Math.PI;      /* P＝換角色時正對我的那一組 */
+  let boss = A.boss();
+  const code = [...A.code()].map(c => { const t = R.tile(1, g => carve(g, c, 150, 212, 262, INK, {squeeze:236})); T.add(t); return t; });
+  const DRY = new THREE.Color("#8d7d63"), WET = new THREE.Color(RED), ink = (g, c, k) => { const p = new Path2D(START[c]), f = (x, y, col) => { g.save(); g.translate(150 + x, 200 + y); g.scale(.285, .285); g.fillStyle = col; g.fill(p); g.restore(); }; f(4, 5, "rgba(255,255,255,.85)"); f(-2, -3.4, "rgba(40,10,6,.5)"); f(0, 0, "#" + DRY.clone().lerp(WET, k).getHexString()); };
+  const go = [0, 1].map(i => { const t = R.tile(1); T.add(t); t.ink = k => { const c = A.word[i]; if(t.k !== c + k){ t.k = c + k; t.face(g => ink(g, c, k)); } }; return t; });
+
+  /* 印在桌布上的字。一行＝幾段 [字, 顏色, 截短也要留的尾巴]。
+     先問畫面：在那個位置，桌布上往哪邊走多遠等於畫面上往右一點、往上一點，照那個方向把字攤開。鏡頭很低的時候桌布壓得很扁，不這樣印出來的字只剩一條線 */
+  const F = 96, prints = [], print = (g, o) => { o = o || {}; const m = R.print(o.w || 5, 1.5, 200, null, {glow:o.glow || .5}); m.matrixAutoUpdate = false; g.add(m); prints.push(m); m.w = .1; m.n = 1;
+    const font = z => `700 ${z}px ${SERIF}`;
+    m.say = (...l) => { const key = JSON.stringify([l, m.cut || 0]); if(m.key === key) return false; m.key = key; m.lines = l; m.n = l.length; m.w = 0; m.redraw((c, w, h) => { c.textBaseline = "middle"; c.textAlign = "left"; m.full = 0; l.forEach((segs, i) => { c.font = font(F); const gap = F * .8, wide = s => c.measureText(s).width; let L = segs.map(([t, col, tail]) => [t, col, tail || ""]); const all = () => L.reduce((a, s, j) => a + wide(s[0] + s[2]) + (j ? gap : 0), 0); m.full = Math.max(m.full, all() / F);
+      if(m.cut){ let s = [...L[0][0]], cut = false; while(s.length > 1 && all() > F * m.cut){ s.pop(); cut = true; L[0][0] = s.join("") + "…"; } }
+      const W1 = all(), z = Math.min(1, (w - 8) / W1); c.font = font(F * z); let x = w / 2 - W1 * z / 2; m.w = Math.max(m.w, W1 * z / 200); const y = h / 2 + (i - (l.length - 1) / 2) * F * 1.34; L.forEach(([t, col, tail]) => { c.fillStyle = col; c.fillText(t + tail, x, y); x += wide(t + tail) + gap * z; }); }); }); m.w = m.w || .1; return true; };
+    m.trim = (px, max) => { const cut = m.full * px > max ? Math.max(2, Math.floor(max / px * 4) / 4) : 0; if((m.cut || 0) === cut || !m.lines) return; m.cut = cut; m.say(...m.lines); };
+    /* al：-1 這一點是字的左緣、1 是右緣。flat＝往上那個方向攤開幾成，留一點扁才看得出是印在布上的 */
+    m.lay = (x, z, px, o) => { o = o || {}; const s = (a, b) => R.px(g.localToWorld(V(a, 0, b))), h = .2, a = s(x + h, z), b = s(x - h, z), c = s(x, z + h), d = s(x, z - h), xx = (a[0] - b[0]) / 2 / h, xy = (a[1] - b[1]) / 2 / h, zx = (c[0] - d[0]) / 2 / h, zy = (c[1] - d[1]) / 2 / h, D = xx * zy - zx * xy, k = px / (F / 200), f = k * (o.flat || .84), u = [zy / D, -xy / D], v = [zx / D, -xx / D], at = (o.al || 0) * -m.w / 2 * k;
+      m.matrix.makeBasis(V(u[0] * k, 0, u[1] * k), V(v[0] * f, 0, v[1] * f), V(0, 1, 0)).setPosition(x + u[0] * at, .012, z + u[1] * at); m.updateMatrixWorld(true); };
+    m.box = () => { const x = m.w / 2, y = m.n * F * .67 / 200; return R.rect(m, [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]]); }; return m; };
+  const share = print(T), again = print(T), wait = print(T, {w:7}), nam = [0, 1, 2, 3].map(() => print(T)), big = print(P, {w:7}), okay = print(P);
+  okay.say([["好了", GOLD]]); big.visible = okay.visible = false;
+
+  /* ---- 牆上的價目表 ---- */
+  const WX = -13.93, wall = sheet(K, R, V(WX, 3.95, 7.35), Q), wtxt = R.print(2.4, .8, 160, null, {glow:.7}); wtxt.rotation.y = Q; R.add(wtxt);
+  /* 紙下面那行字：不管鏡頭站在角落還是牆邊，畫面上都一樣大 */
+  const under = near => { const y = wall.g.position.y - wall.H / 2 * wall.g.scale.x, z = wall.g.position.z, a = R.px(V(WX, y, z)), b = R.px(V(WX, y - 1, z)), k = near ? lim(20, o.f * 1.5, 28) : Math.max(15, o.name), u = k / .6 / Math.max(1, b[1] - a[1]); wtxt.scale.setScalar(u); wtxt.position.set(WX + .04, y - (near ? .34 : .16) - u * .36, z); wtxt.updateMatrixWorld(true); };
+  const wsay = t => { if(wtxt.t === t) return; wtxt.t = t; wtxt.redraw((c, w, h) => { c.font = `700 96px ${SERIF}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = GOLD; c.fillText(t, w / 2, h / 2); }); };
+  const law = () => { const x = A.rule(), l = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", A.link ? l : l + "：" + x.brief.join("，")); wall.show(x); if(mode !== "rule") wsay(x.edit ? "改規則" : "看規則"); wtxt.visible = round && !A.link; again.say([[A.link || " ", GOLD]]); };
+
+  /* ---- 人 ---- 靠鏡頭的兩位是背影：身體往中間轉一點、隔著桌角互相看著，就看得到側臉。遠的兩位臉朝這邊；換角色時我看著對面的鏡頭 */
+  const eyeAt = V(14.5, 9, -20), side = {1:{look:-46, nod:2}, 2:{look:46, nod:2}};
+  const men = folk(K, R, {turn:r => [-.12, -.22, .22, .10][r], see:r => side[r] ? side[r] : r === 0 && mode === "pick" ? poses.pick.p : eyeAt, from:r => r === 0 || r === 2 ? 1 : -1, still:() => mode !== "home" || starting, hello:() => mode !== "pick",
+    gone:() => { hold(); }, sat:r => { snd("seat", {pan:[-.4, -.5, .5, .4][r]}); }, home:() => { if(o) refresh(); }});
+
+  /* ---- 擺法 ---- */
+  let o = null, asked = false, mode = "home", full = A.ready ? 1 : 0, dn = 0, talk = A.talk(), starting = false; const poses = {};      /* full 0 等人 → 1 到齊；dn 0 桌上有東西 → 1 收掉（換角色、開始） */
+  const safe = () => { const c = getComputedStyle(D); return [c.paddingLeft, c.paddingRight, c.paddingBottom, c.paddingTop].map(parseFloat); };      /* 瀏海和下面那條橫槓 */
+  const hull = (r, l) => l.map(([x, y, z]) => { const a = r * Q; return V(x * Math.cos(a) + z * Math.sin(a), y, -x * Math.sin(a) + z * Math.cos(a)); });
+  function plan(W, h){
+    const port = W / h < 1.02, low = h < 520, f = port ? 15 : low ? 14 : lim(15, h * .0175, 19), [sl, sr, sb, st] = safe(); o = {W, h, port, low, f, sl, sr, sb, st};
+    o.pw = port ? W - 32 : low ? lim(146, W * .27, 226) : lim(240, W * .20, 380); o.ph = f * (port || low ? 4 : 7.5) + 46; o.px = port ? 16 : W - o.pw - (low ? 12 + sr : 30); o.py = h - Math.max(sb, port ? 12 : low ? 10 : 26) - o.ph;
+    o.yaw = port ? Math.PI * .75 : 2.42; o.el = port ? .70 : low ? .42 : .40; o.fov = port ? 26 : 28; o.name = port ? lim(16, W * .027, 24) : low ? 14 : f * 1.36;
+    o.code = port ? [1.24, .3] : low ? [1.18, .8] : [1.08, .8]; o.go = port ? {s:[1.16, 1.62], z:[5.6, 1.1]} : {s:[1.1, 1.5], z:[low ? 5.5 : 5.3, low ? 1.5 : 2.3]};
+    const wide = port && W > 600; wall.g.scale.setScalar(wide ? .86 : port ? 1.05 : low ? 1 : .88); wall.g.position.set(WX, wide ? 3.45 : port ? 4.0 : low ? 3.4 : 3.65, port ? 7.6 : 8.0);
+    D.style.setProperty("--f", f + "px"); D.classList.toggle("port", port); D.classList.toggle("low", low);
+  }
+  const home = (W, h) => { const {port, low} = o, x1 = talk && !port ? o.px + 10 : W; return {el:o.el, yaw:o.yaw, fov:o.fov, box:port ? [4, h * (talk ? .32 : .42), W - 4, talk ? o.py - 10 : h * .98] : [W * (talk ? .02 : .07), low ? h * .25 : h * .235, x1 - W * (talk ? .01 : .07), h * (low ? 1.08 : 1.04)],
+    pts:[0, 1, 2, 3].flatMap(r => hull(r, [[-1.0, HEAD - .6, 6.9], [1.0, HEAD - .6, 6.9], [0, HEAD, 6.9], ...(port ? [] : r === 1 || r === 2 ? [[-1.4, -2.3, 8.8], [1.4, -2.3, 8.8]] : [])])).concat(port ? [V(5.6, -.4, -5.6)] : [])}; };
+  const pick = (W, h) => { const {port, low} = o; return {el:port ? .30 : .17, yaw:Math.PI, fov:port ? 54 : 40, box:port ? [10, h * .13, W - 10, h * .52] : [0, h * (low ? .04 : .10), W, h * (low ? .60 : .65)], pts:[V(-1.7, 0, 5.7), V(1.7, 0, 5.7), V(0, HEAD + .1, 6.9)], at:V(0, 1.6, 6.4)}; };
+  /* 這兩個機位的視角都比平常寬：站得近，鏡頭才會停在人和桌子中間，不會停進對面那個人的頭裡 */
+  const read = (W, h) => ({el:0, yaw:Q, fov:o.port ? 60 : o.low ? 50 : 44, box:o.port ? [14, h * .16, W - 14, h * .82] : [0, h * (o.low ? .07 : .09), W, h * (o.low ? .82 : .84)], pts:wall.pts(), at:wall.g.position});
+
+  /* 桌子中間：房號、分享、開始。人到齊就不用再找人了，房號降下去，「開始」站起來填上紅漆；換角色、開始的時候整組降下去 */
+  function table(){
+    const off = Math.max(dn, Math.min(1, full * 1.8)), up = Math.max(0, full * 1.5 - .5), [s, z] = o.code;
+    code.forEach((t, i) => { t.scale.setScalar(s); t.rotation.x = -.18; t.position.set((i - 1.5) * s * 1.07, .67 * s - s * 2.4 * off + (t.hop || 0), z); t.visible = off < .99; });
+    const g = o.go, S0 = mix(g.s[0], g.s[1], up), a = mix(-Q, -.18, up); go.forEach((t, i) => { t.ink(starting ? 1 : Math.round(up * 5) / 5); t.scale.setScalar(S0); t.rotation.x = a - (t.tip || 0); t.position.set((i - .5) * S0 * 1.07, mix(.42, .67, up) * S0 - S0 * 2.4 * Math.max(0, dn * 1.4 - .4) + Math.sin(up * Math.PI) * .5, mix(g.z[0], g.z[1], up)); t.visible = boss && dn < .99; });
+    const seen = (m, a, on) => { m.material.opacity = a; m.visible = on && a > .01; }; seen(share, 1 - off, code.length > 0); seen(wait, 1 - Math.min(1, dn * 2), !boss); seen(again, 1 - Math.min(1, dn * 2), !!A.link); for(const m of nam) seen(m, 1 - Math.min(1, dn * 2), true);
+    K.wake();
+  }
+  const label = (r, s) => s.kind === "open" ? boss ? ["放一個 AI", GOLD] : ["空位", CREAM] : [s.name, s.away ? DIM : CREAM, s.kind === "ai" && !s.plain ? " AI" : s.away ? " 離線" : ""];
+  const mine = () => { const a = [A.seats()[0].name, CREAM], b = ["換角色", GOLD]; return nam[0].say(...(!A.pick ? [[a]] : o && o.port ? [[a], [b]] : [[a, b]])); };
+
+  /* 字高固定（畫面上的點），位置跟著座位 */
+  function words(){
+    const p = o.name, z = o.port ? {0:[-2.0, -3.5], 3:[2.0, -3.5], 1:[-3.05, 3.2], 2:[3.05, 3.2]} : o.low ? {0:[-1.75, -4.0], 3:[2.5, -4.0], 1:[-3.6, 2.95], 2:[3.45, 2.95]} : {0:[-2.0, -4.0], 3:[1.9, -4.0], 1:[-2.7, 3.2], 2:[2.5, 3.2]};
+    for(const r of [0, 1, 2, 3]){ const [x, y] = z[r], near = (o.port || o.low) && (r === 1 || r === 2); nam[r].trim(p, o.W * (!o.port ? .17 : near ? .24 : .34)); nam[r].lay(x, y, p, {al:near ? r === 1 ? -1 : 1 : 0}); }      /* 手機上靠鏡頭那兩位的帽簷和手會伸到桌上：字從外側對齊，長了往中間長 */
+    share.lay(0, o.code[1] + (o.port ? 1.35 : 1.5), p * 1.02); again.lay(0, o.go.z[1] + (o.port ? 1.6 : 2.2), p); wait.trim(p * 1.1, o.W * .5); wait.lay(0, o.go.z[0] - .2, p * 1.1);
+  }
+  const box = (el, b, p) => R.fit(el, b, p === undefined ? 4 : p, 44), or = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], join = l => l.map(t => R.rect(t, R.corners)).reduce(or);
+  const body = r => { const k = r * Q, on = got[r] >= 0, x = Math.sin(k) * (on ? 6.86 : 8.7), z = Math.cos(k) * (on ? 6.86 : 8.7), top = on ? HEAD : 1.4, w = on ? 1 : 1.5, y0 = on ? .1 : -1.8; const l = [[-w, top], [w, top], [-w, y0], [w, y0]].map(([a, y]) => R.px(V(x + Math.cos(o.yaw) * a, y, z - Math.sin(o.yaw) * a))); return [Math.max(4, Math.min(...l.map(q => q[0]))), Math.min(...l.map(q => q[1])), Math.min(o.W - 4, Math.max(...l.map(q => q[0]))), Math.max(...l.map(q => q[1]))]; };
+  const RP = [[-1.2, -.3, 0], [1.2, -.3, 0], [1.2, .3, 0], [-1.2, .3, 0]];
+  function hits(){
+    hit.go.hidden = !boss; if(boss) box(hit.go, join(go)); hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(code.length){ const c = join(code), q = share.box(); box(hit.code, [c[0], c[1], c[2], Math.min(c[3], q[1] - 2)], 0); R.fit(hit.share, [q[0] - 8, q[1] - 2, q[2] + 8, Math.max(q[3] + 4, q[1] + 42)]); }
+    if(A.link) box(hit.rule, again.box()); else box(hit.rule, or(R.rect(wall.g, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * wall.W / 2, b * wall.H / 2, .04])), R.rect(wtxt, RP)));
+    hit.sw.hidden = hit.me.hidden = !A.pick; box(hit.sw, nam[0].box()); box(hit.me, body(0), 0);
+    for(const r of [1, 2, 3]){ if(!hit["ai" + r].hidden) box(hit["ai" + r], or(body(r), nam[r].box())); if(!who[r].hidden){ const b = body(r), w = 92 - (b[2] - b[0]); if(w > 0) b[0] < o.W / 2 ? b[2] += w : b[0] -= w; R.fit(who[r], b); } }
+  }
+  const refresh = () => { if(!o || K.dead || !poses.home) return; stand(poses.home, () => { table(); words(); hits(); }); };
+
+  /* ---- 聊天的本子 ---- 靠鏡頭最近的一層，跟著鏡頭走；用畫面上的點當單位擺，HTML 的字才疊得準 */
+  const G = R.add(new THREE.Group()), fw = V(), H = {G, w:1, h:1, u:1, D:9}, one = R.own(new THREE.BoxGeometry(1, 1, 1));
+  H.put = (m, x, y, s, z) => { const k = 1 - (z || 0) * H.u / H.D; m.position.set((x - H.w / 2) * k, (H.h / 2 - y) * k, z || 0); if(s) m.scale.setScalar(s * k); return k; };
+  H.wood = k => R.own(new THREE.MeshStandardMaterial({map:S.woodMat.map, color:new THREE.Color(0xd9b08c).multiplyScalar(k), roughness:.74, envMapIntensity:.35}));
+  H.box = (mat, wood) => { const g = wood ? R.own(one.clone()) : one, m = new THREE.Mesh(g, mat); m.size = (x, y, w, h, d, z) => { const k = H.put(m, x + w / 2, y + h / 2, 0, (z || 0) + d / 2); m.scale.set(w * k, h * k, d); if(wood){ const q = g.attributes.uv, p = g.attributes.position, e = .36 / H.u; for(let i = 0; i < q.count; i++) q.setXY(i, p.getX(i) * w / e + wood, (p.getY(i) * h + p.getZ(i) * d) / e * .62 + wood * .37); q.needsUpdate = true; } }; G.add(m); return m; };
+  const board = pad(R, H); let low = 0;      /* low 0 本子在 → 1 收到畫面下面 */
+  const hang = () => { if(!o) return; const c = cam; H.w = S.boxW; H.h = S.boxH; H.u = 2 * H.D * Math.tan(c.fov * Math.PI / 360) / H.h; fw.set(0, 0, -1).applyQuaternion(c.quaternion); G.position.copy(c.position).addScaledVector(fw, H.D); G.quaternion.copy(c.quaternion); G.scale.setScalar(H.u); G.updateMatrixWorld(true); };
+  R.after.push(hang);
+  function note(){ const on = talk && low < .99, y = o.py + low * (o.h - o.py + 40); board(o.px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${o.px.toFixed(1)}px,${y.toFixed(1)}px)`; ch.hidden = !on; }
+  const tuck = v => { const a = low; if(a !== v) R.run("low", 320, k => { low = mix(a, v, k); note(); }, out3); };
+
+  /* ---- 換角色 ---- 我面前的一副牌：十八張立在桌上，正面朝鏡頭。停在哪張就是誰，馬上算數；「好了」只是走回去 */
+  const rack = [], lift = CAST.map(() => 0), aim = CAST.map(() => 0); let rise = 0, shown = -1;
+  const halo = new THREE.Mesh(S.ring.geometry, R.own(new THREE.MeshBasicMaterial({color:0xffc04a, transparent:true, depthWrite:false}))); halo.position.z = .44; halo.scale.setScalar(1.03);
+  const looks = new Set(); K.on(() => looks.forEach(i => tex(CAST[i]).then(t => t && t.dispose())));      /* 上了牌桌就不用這十八張大頭了，顯示卡先還它 */
+  const look = i => { if(i < 0 || looks.has(i)) return; looks.add(i); tex(CAST[i]).then(t => { if(K.dead) return; if(!t){ looks.delete(i); return; } img[i] = t.image; if(rack[i]) rack[i].k = null; marks(); }); };
+  const title = i => nameOf(i) || A.seats()[0].name;      /* 沒有名字的那幾位：寫玩家自己的名字 */
+  /* 牌面上的頭：放大到臉。被選走的整張暗掉、灰骨子 */
+  const face = (g, i, off) => { g.save(); g.beginPath(); g.roundRect(15, 15, 270, 372, 24); g.clip(); const b = g.createRadialGradient(150, 150, 20, 150, 200, 260); b.addColorStop(0, "#46957a"); b.addColorStop(1, "#164a39"); g.fillStyle = b; g.fillRect(0, 0, 300, 402); if(img[i]){ const m = img[i], f = m.at || (m.at = headOf(m)), z = 262 / f.h, l = 150 - f.x * z, y = 42 - f.t * z; g.drawImage(m, l, y, z, z); if(y + z < 392) g.drawImage(m, 0, m.naturalHeight - 3, m.naturalWidth, 2, l, y + z - 1, z, 394 - y - z); } if(off){ g.fillStyle = "rgba(12,12,10,.62)"; g.fillRect(0, 0, 300, 402); } g.restore(); };
+  function marks(){ CAST.forEach((c, i) => { const off = !!owner(i), k = off + (img[i] ? 4 : 0); if(rack[i] && rack[i].k !== k){ rack[i].k = k; rack[i].face(g => face(g, i, off)); rack[i].body.material = off ? R.skin.off : R.skin.on; } tl[i].setAttribute("aria-label", (nameOf(i) || "第 " + (i + 1) + " 位") + (off ? "，被選走了" : "")); tl[i].setAttribute("aria-checked", i === got[0]); tl[i].setAttribute("aria-disabled", off); tl[i].tabIndex = i === got[0] ? 0 : -1; }); }
+  const ground = (x, y) => { const d = V(x / o.W * 2 - 1, 1 - y / o.h * 2, .5).unproject(cam).sub(cam.position), t = -cam.position.y / d.y; return P.worldToLocal(cam.position.clone().addScaledVector(d, t)); };
+  /* 站在換角色的機位上量：畫面上想要牌在哪、多大，換成桌布上的哪一點 */
+  function shelf(){
+    const {W, h, port, low, sb} = o; if(!rack.length){ R.res = 260; for(let i = 0; i < N; i++){ const t = R.tile(1); t.visible = false; P.add(t); rack.push(t); } R.res = 0; marks(); }
+    const tw = port ? Math.min(h > 740 ? h * .068 : 50, (W - 36) / 6 / 1.09) : low ? Math.min(44, (W - 84 - o.sl - o.sr) / 18 / 1.06) : lim(44, Math.min((W - 110) / 18 / 1.06, h * .078), 84), step = port ? Math.max(tw * 1.50, 70) : 0, y0 = port ? h - Math.max(sb, 18) - 8 - step * 2 : h - Math.max(sb, low ? 13 : h * .045);
+    o.tw = tw; for(let i = 0; i < N; i++){ const x = port ? W / 2 + (i % 6 - 2.5) * tw * 1.09 : (W + o.sl - o.sr) / 2 + (i - (N - 1) / 2) * tw * 1.06, y = y0 + (port ? (i / 6 | 0) * step : 0), a = ground(x, y), b = ground(x + tw / 2, y), c = ground(x - tw / 2, y), t = rack[i]; t.at = a; t.sz = Math.hypot(b.x - c.x, b.z - c.z); }
+    o.ny = y0 - tw * 1.34 - (port ? 40 : low ? 20 : h * .055); const n = port ? lim(25, W * .045, 36) : low ? 21 : lim(26, h * .042, 40), c = ground(W / 2, o.ny); big.px = n; big.at = c; okay.px = n * .8; const e = ground(port ? W - Math.max(52, W * .1) : W / 2 + Math.max(W * .16, 150), o.ny); okay.at = e; rows();
+  }
+  function rows(){ rack.forEach((t, i) => { const u = lift[i] * .20; t.visible = rise > .01; t.scale.setScalar(t.sz); t.rotation.x = -.10; t.position.set(t.at.x, (.67 + u - (1 - rise) * 1.6) * t.sz, t.at.z); if(i === shown && halo.parent !== t) t.add(halo); }); for(const m of [big, okay]){ m.material.opacity = rise; m.visible = rise > .01; } K.wake(); }
+  const raise = i => { const a = lift[i], b = i === shown ? 1 : 0; if(aim[i] !== b){ aim[i] = b; R.run("up" + i, 150, k => { lift[i] = a + (b - a) * k; rows(); }); } };
+  const call = () => { const t = shown < 0 ? "" : title(shown); nmB.textContent = t; if(!big.at) return; big.say([[t || " ", CREAM]]); stand(poses.pick, () => { big.trim(big.px, o.port ? o.W - 190 : 320); big.lay(big.at.x, big.at.z, big.px); okay.lay(okay.at.x, okay.at.z, okay.px); }); };
+  function pickHits(){
+    const top = o.st + 50, t0 = R.rect(rack[0], R.corners.slice(0, 4))[1]; ln.style.cssText = `top:${top}px;height:${(Math.min(t0, o.ny + 24) - top).toFixed(0)}px;width:${o.W}px`;
+    tl.forEach((t, i) => { const q = R.rect(rack[i], R.corners.slice(0, 4)), c = (q[0] + q[2]) / 2, w = Math.max(44, o.tw * 1.065); R.fit(t, [c - w / 2, q[1], c + w / 2, Math.max(q[3], q[1] + 44)]); }); box(hit.ok, okay.box(), 8);
+  }
+  const shelve = () => { const r = rise; rise = 1; poses.pick = stand(pick, () => { shelf(); }); call(); stand(poses.pick, () => { rows(); pickHits(); }); rise = r; rows(); };
+
+  function relay(){
+    const L = S.boxW, h = S.boxH; plan(L, h); T.rotation.y = o.yaw; T.updateMatrixWorld(true); mine(); poses.rule = stand(read, () => { under(true); wallHits(); }); poses.home = stand(home, () => { eyeAt.copy(cam.position); under(false); table(); words(); hits(); }); if(mode === "rule") stand(poses.rule, () => under(true)); if(rack.length || mode === "pick") shelve(); note(); men.face();
+  }
+
+  /* ---- 誰坐哪 ---- */
+  const need = new Set(), letters = t => { for(const c of t) need.add(c); };
+  /* 進房間時就在的人：模型馬上拿得到就已經坐著；比房間晚到的就走進來 */
+  const open0 = performance.now(), how = () => performance.now() - open0 > 900 ? "walk" : "sit";
+  const sit = (r, i, first) => { got[r] = i; if(i >= 0) look(i); men.set(r, i < 0 ? "" : CAST[i], first ? how : "walk"); };
+  const hold = () => { const l = [0, 1, 2, 3].filter(r => got[r] >= 0).map(r => CAST[got[r]]); if(mode === "pick") for(const d of [1, -1]) l.push(CAST[step(got[0], d)]); PPL.keepOnly("room", [...new Set(l), ...men.leaving()]); return l; };      /* 換過的那幾位的模型丟掉，手機放不下；正走出去的那位要等他走完，先丟的話貼圖一收、他就變成一個黑影；正在挑的時候左右那兩位先拿好 */
+  /* 到齊了、又有人走了 */
+  function gather(first){
+    const v = A.ready || boss && [1, 2, 3].every(r => seated[r].kind !== "open") ? 1 : 0; if(gather.at === v) return; gather.at = v;
+    if(first){ full = v; return; }
+    /* 最後一位走到、坐下了，「開始」才站起來。人拿不到（平面的那張）就照時間 */
+    const t0 = performance.now(), go = () => { if(gather.at !== v) return; if(v && men.busy() && performance.now() - t0 < 3000) return K.later(120, go); snd("lift"); if(v) K.later(300, () => snd("stand")); const b = full; R.run("full", 620, (_, k) => { full = b + (v - b) * io(k); table(); if(k >= 1){ full = v; refresh(); } }); }; K.later(v ? 700 : 0, go);
+  }
+  /* 照 A 現在說的重擺。沒變的不動 */
+  function sync(first){
+    if(K.dead || !o) return; const L = A.seats(); boss = A.boss();
+    for(const r of [1, 2, 3]){
+      const s = L[r], old = seated[r], i = s.kind === "open" ? -1 : CAST.indexOf(s.ch); seated[r] = s; if(i !== got[r]) sit(r, i, first); men.dim(r, !!s.away); nam[r].cut = 0; nam[r].say([label(r, s)]);
+      const ai = hit["ai" + r], w = who[r], kick = w.firstChild; ai.hidden = s.kind !== "open" || !boss; ai.setAttribute("aria-label", ["", "右手邊", "對面", "左手邊"][r] + "空位，放一個 AI"); ai.setAttribute("aria-disabled", !!s.busy);
+      w.hidden = s.kind === "open" || !boss || !!s.keep; if(w.hidden || old.pid !== s.pid) w.classList.remove("on"); kick.textContent = "移除"; kick.setAttribute("aria-label", "移除 " + s.name); kick.setAttribute("aria-disabled", !!s.busy);
+      if(!first && old.kind && (old.kind !== s.kind || old.pid !== s.pid)) tell(s.kind === "open" ? old.name + "離開了" : s.name + "坐下了");
+    }
+    /* 我自己：正在挑、還有沒送到的就先不管伺服器說什麼 */
+    const me = CAST.indexOf(L[0].ch); if(!pend && me >= 0 && me !== got[0]){ sit(0, me, first); shown = me; if(mode === "pick"){ CAST.forEach((_, i) => raise(i)); call(); } }
+    marks(); nam[0].cut = 0; mine(); law(); hit.go.setAttribute("aria-label", A.word); wait.cut = 0; wait.say([[A.wait() || " ", CREAM]]); hit.code.setAttribute("aria-label", "複製房號 " + A.code());
+    const m = A.msg(), e = $(".r2-msg"); if(e.textContent !== m) e.textContent = m; e.hidden = !m;
+    if(starting && asked && !A.busy()) home1();
+    hold(); hit.go.setAttribute("aria-disabled", starting); gather(first); if(mode === "rule") paper();
+    for(const s of L) letters(s.name); letters(A.wait() || ""); font();
+    const t = A.talk(); if(t !== talk){ talk = t; if(!first){ if(mode === "home" && !starting){ relay(); low = t ? 1 : low; note(); fly(poses.home, 520); if(t) tuck(0); } else relay(); } }
+    if(!first) refresh();
+  }
+  /* 字型是用到哪個字才載哪個：名字裡的字到了，把印好的字重印一次 */
+  let had = 0; function font(){ if(need.size === had) return; had = need.size; fonts([...need].join("")).then(() => { if(K.dead) return; for(const m of prints) if(m.lines){ m.key = ""; m.say(...m.lines); } const t = wtxt.t; wtxt.t = ""; wsay(t); wall.redo(); code.forEach((t, i) => t.face(g => carve(g, [...A.code()][i], 150, 212, 262, INK, {squeeze:236}))); refresh(); if(rack.length) call(); }); }
+
+  /* ---- 換機位 ---- */
+  const clear = v => { const a = dn; R.run("dn", v ? 260 : 420, (_, k) => { dn = mix(a, v, io(k)); table(); }, null, v ? 0 : 200); };
+  const view = m => { D.classList.toggle("pick", m === "pick"); D.classList.toggle("read", m === "rule"); D.classList.toggle("away", m !== "home"); };
+  let pend = false, sending = false, timer = 0, late = 0; K.on(() => { clearTimeout(timer); clearTimeout(late); });
+  function open(on){
+    if(!A.pick || (mode === "pick") === on || starting || mode === "rule") return; const kb = document.activeElement; mode = on ? "pick" : "home"; view(mode);
+    if(on){ shown = got[0]; for(let i = 0; i < N; i++) look(i); shelve(); lift.fill(0); aim.fill(0); lift[shown] = aim[shown] = 1; pk.hidden = false; PPL.warm(hold().slice(-2), true); } else if(pend) flush();
+    clear(+on); if(talk) tuck(+on); const a = rise; R.run("rise", on ? 420 : 200, (_, k) => { rise = mix(a, +on, io(k)); rows(); }, null, on ? 180 : 0); men.face(); fly(poses[mode], on ? 760 : 700, () => { if(!on && mode === "home") sync(); }); snd(on ? "rise" : "lift");
+    if(on) call(); if(on && kb === hit.sw) tl[got[0]].focus({preventScroll:true}); if(!on){ if(pk.contains(kb)) hit.sw.focus({preventScroll:true}); pk.hidden = true; }
+  }
+  const step = (i, d) => { for(let n = 0, j = i; n < N; n++){ j = mod(j + d, N); if(!owner(j)) return j; } return i; };
+  function choose(i){
+    if(i === got[0] || i < 0 || owner(i)) return; const was = got[0]; got[0] = i; shown = i; look(i); marks(); raise(was); raise(i); rows(); call(); snd("clack"); tell(title(i)); K.MJ.wish = CAST[i]; pend = true; clearTimeout(timer); timer = setTimeout(flush, 360);
+    clearTimeout(late); late = setTimeout(() => { if(K.dead) return; men.set(0, CAST[got[0]], "sit"); PPL.warm(hold().slice(-2), true); }, 110);      /* 一路滑過去的那幾位不用真的換上來 */
+  }
+  /* 送出去：滑過去的不送，停下來的才送。等回話的時候又換了，回來再送最新的那一位 */
+  async function flush(){
+    clearTimeout(timer); if(K.dead || sending) return; const i = got[0]; if(CAST[i] === A.seats()[0].ch){ pend = false; return sync(); }
+    sending = true; const no = await A.pick(CAST[i]); sending = false; if(K.dead) return; if(got[0] !== i) return flush();
+    pend = false; if(no){ const me = CAST.indexOf(A.seats()[0].ch); if(me >= 0) K.MJ.wish = CAST[me]; } sync();
+  }
+  /* 手指往左滑＝下一位。每滑過一張牌的寬度換一位，不用放手；輕輕甩一下也算一位 */
+  let drag = null; K.listen(ln, "pointerdown", e => { drag = {id:e.pointerId, x:e.clientX, n:0}; ln.setPointerCapture(e.pointerId); });
+  K.listen(ln, "pointermove", e => { if(!drag || e.pointerId !== drag.id) return; const w = Math.max(52, o.tw * 1.1), d = drag.x - e.clientX; if(Math.abs(d) > w){ drag.x = e.clientX; drag.n++; choose(step(got[0], Math.sign(d))); } });
+  const up = e => { if(!drag || e.pointerId !== drag.id) return; const d = drag.x - e.clientX, n = drag.n; drag = null; if(!n && Math.abs(d) > 22) choose(step(got[0], Math.sign(d))); }; K.listen(ln, "pointerup", up); K.listen(ln, "pointercancel", up);
+  let acc = 0; K.listen(ln, "wheel", e => { e.preventDefault(); acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if(Math.abs(acc) > 70){ choose(step(got[0], Math.sign(acc))); acc = 0; } }, {passive:false});
+  tl.forEach((t, i) => K.listen(t, "click", () => choose(i)));
+
+  /* ---- 走到牆邊看規則 ---- 字都在紙上，這裡只有看不見的按鈕；不能改的時候一顆都沒有，讀給報讀聽的照樣有 */
+  let backTo = null; const list = $(".r2-rule"), veil = $(".r2-veil");
+  function paper(){
+    const q = A.rule(), row = ([k, v]) => `<p class="sr">${k}，${v}</p>`, h = `<h2 class="sr" id="r2RuleT">這一桌的規則</h2>${q.edit ? q.picks.map(([n, key, l], j) => `<div role="group" aria-label="${n}">${l.map(([v, t, on], i) => `<button class="cel" data-p="${j}" data-i="${i}" data-v="${v}" aria-pressed="${!!on}"><i>${t}</i></button>`).join("")}</div>`).join("") : q.show.map(row).join("")}${q.sums.map(row).join("")}<button class="dn" aria-label="好了"></button>`;
+    if(list.__h === h) return; list.__h = h; const a = document.activeElement, k = a && list.contains(a) && a.dataset.p !== undefined ? `[data-p="${a.dataset.p}"][data-v="${a.dataset.v}"]` : ""; list.innerHTML = h; stand(poses.rule, wallHits); if(k){ const b = list.querySelector(k); if(b) b.focus({preventScroll:true}); }
+  }
+  function wallHits(){ for(const b of list.querySelectorAll(".cel")) R.fit(b, wall.box(+b.dataset.p, +b.dataset.i)); const d = list.querySelector(".dn"); if(d) box(d, R.rect(wtxt, RP), 6); }
+  function rules(on){
+    if((mode === "rule") === on || starting || on && mode !== "home") return; mode = on ? "rule" : "home"; view(mode); if(on){ backTo = document.activeElement; list.__h = ""; paper(); } wsay(on ? "好了" : A.rule().edit ? "改規則" : "看規則"); stand(poses[mode], () => under(on)); if(talk) tuck(+on);
+    list.hidden = veil.hidden = !on; for(const e of D.children) if(e !== list && e !== veil) e.inert = on; fly(poses[mode], on ? 760 : 700, on ? null : () => { if(mode === "home") refresh(); }); if(on) list.focus({preventScroll:true}); else if(backTo && D.contains(backTo)) backTo.focus({preventScroll:true});
+  }
+  K.listen(veil, "click", () => rules(false));
+  K.listen(list, "click", e => { const b = e.target.closest("button"); if(!b) return; snd("tap"); if(b.classList.contains("dn")) return rules(false); if(b.dataset.p !== undefined) A.change(A.rule().picks[+b.dataset.p][3](b.dataset.v)); });
+
+  /* ---- 按 ---- */
+  const hop = () => { snd("place"); code.forEach((t, i) => R.run("hop" + i, 260, (_, k) => { t.hop = Math.sin(k * Math.PI) * .18; table(); }, null, i * 45)); };
+  /* 按完在原地換字。成了 1.8 秒後換回來；不成的不換回，會自己消失的錯誤等於沒講 */
+  const said = fine => { if(K.dead) return; share.say([[fine ? "複製好了" : "複製不了", GOLD]]); tell(fine ? "複製好了" : "複製不了"); refresh(); R.run("copied", 1800, (_, k) => { if(k >= 1 && fine){ share.say([["分享連結", GOLD]]); refresh(); } }); };
+  /* 金字按下去那一刻就暗一下 */
+  for(const [k, m] of [["share", share], ["rule", wtxt], ["ai1", nam[1]], ["ai2", nam[2]], ["ai3", nam[3]], ["me", nam[0]], ["sw", nam[0]], ["ok", okay]]){ const e0 = m.material.emissiveIntensity, lit = v => { m.material.color.setScalar(v); m.material.emissiveIntensity = e0 * v; K.wake(); }; K.listen(hit[k], "pointerdown", () => lit(.5)); for(const e of ["pointerup", "pointerleave", "pointercancel"]) K.listen(hit[k], e, () => lit(1)); }
+  K.listen(hit.code, "click", () => { hop(); A.copy(said); }); K.listen(hit.share, "click", () => { hop(); A.share(said); });
+  for(const b of [hit.me, hit.sw]) K.listen(b, "click", () => open(true)); K.listen(hit.ok, "click", () => { snd("place"); open(false); });
+  K.listen(hit.rule, "click", () => { snd("tap"); A.again && A.link ? A.again() : rules(true); });
+  for(const r of [1, 2, 3]){
+    K.listen(hit["ai" + r], "click", e => { if(e.currentTarget.getAttribute("aria-disabled") !== "true"){ snd("tap"); A.ai(r); } });
+    /* 手指點一下那個人，「移除」才出來；滑鼠移過去就出來 */
+    K.listen(who[r], "click", e => { if(e.target.closest("button")){ if(e.target.getAttribute("aria-disabled") !== "true"){ snd("tap"); A.kick(r); } return; } for(const q of [1, 2, 3]) who[q].classList.toggle("on", q === r && !who[q].classList.contains("on")); });
+  }
+  K.listen(D, "pointerdown", e => { if(!e.target.closest(".r2-who")) for(const r of [1, 2, 3]) who[r].classList.remove("on"); });
+  for(const b of D.querySelectorAll(".r2-t")) K.listen(b, "click", () => { snd("tap"); A[b.dataset.t](); });
+
+  /* ---- 開始：走進我的座位 ----
+     繞著桌子走，桌心一直在畫面中間：先升到桌子上面，再從我背後落下來，停在牌局平常的取景。整段離桌心多遠、高度、方向各走各的一條，不回頭。
+     升到只看得到桌子和地毯的那一刻，房間轉回平常的方向，落座之後背景就跟牌局同一間 */
+  const orbit = c => { const h = Math.hypot(c.p.x, c.p.z); return {d:c.p.length(), a:Math.atan2(c.p.y, h), y:Math.atan2(c.p.x, c.p.z)}; }, FLOOR = -R.X.TABLE_H;
+  const floorOnly = () => [[-1, 1], [1, 1], [-1, -1], [1, -1]].every(([x, y]) => { const d = V(x, y, .5).unproject(cam).sub(cam.position); if(d.y > -.05) return false; const t = (FLOOR - cam.position.y) / d.y, q = cam.position.clone().addScaledVector(d, t); return Math.abs(q.x) < 12 && Math.abs(q.z) < 11; });
+  let trip = null; function travel(){
+    const s = S.shot || {d:S.home.d, cv:S.home.cv, el:S.el}, ce = Math.cos(s.el), se = Math.sin(s.el), end = {p:V(0, s.cv * ce + s.d * se, -s.cv * se + s.d * ce), el:s.el, yaw:0, f:o.port ? 40 : 34}, a = now, A0 = orbit(a), B = orbit(end), dy = turn(B.y - A0.y), dw = turn(-a.yaw); poses.seat = end; side[1] = V(0, 13, 9); side[2] = V(0, 13, 9); eyeAt.set(0, 13, 9); K.later(260, () => men.face());
+    trip = k => { const y = A0.y + dy * k, up = mix(A0.a, B.a, Math.min(1, k * 1.7)) + (1.18 - B.a) * Math.pow(Math.sin(Math.PI * lim(0, k, 1)), 2), d = mix(A0.d, B.d, k), c = {p:V(Math.sin(y) * Math.cos(up), Math.sin(up), Math.cos(y) * Math.cos(up)).multiplyScalar(d), yaw:a.yaw + dw * k, f:mix(a.f, end.f, k)}; beam(k); const off = mix(a.el - A0.a, end.el - B.a, k); c.el = up + off; put(k >= 1 ? end : c); if(round && floorOnly()) back(); }; R.run("fly", 1700, k => trip(k), k => 1 - Math.pow(1 - k, 2));
+  }
+  /* 沒開成（斷線、有人剛好走了）：走回角落，牌扶起來 */
+  function home1(){ starting = asked = false; if(!round){ round = true; house.rotation.y = y0 + Math.PI; if(lamp) lamp.position.set(11.7, -R.X.TABLE_H, -10.7); wall.g.visible = true; law(); } side[1] = {look:-46, nod:2}; side[2] = {look:46, nod:2}; view("home"); relay(); fly(poses.home, 900); men.face(); beam(0); go.forEach(t => { t.tip = 0; }); clear(0); if(talk) tuck(0); }
+  K.listen(hit.go, "click", () => { if(starting || mode !== "home") return; starting = true; hit.go.setAttribute("aria-disabled", true); snd("slam"); view("go"); const f = full; R.run("go", 220, k => { go.forEach(t => { t.tip = k * 1.46 * f; }); table(); }); K.later(120, () => { if(starting) clear(1); }); if(talk && !ch.contains(document.activeElement)) tuck(1); travel();      /* 打字打到一半開局：本子留著，收掉的話游標跟著不見，字帶不進牌桌 */
+    /* 鏡頭升到桌子上面、桌布收乾淨了才跟伺服器說開始：一按就說的話，回話比鏡頭還快，這一段誰也看不到（單機那邊自己會再等 .25 秒） */
+    K.later(reduced ? 0 : A.code() ? 480 : 230, () => { asked = true; A.start(); }); });
+
+  K.listen(window, "keydown", e => {
+    if(e.metaKey || e.ctrlKey || e.altKey || e.isComposing || document.querySelector("dialog[open]")) return; const t = e.target, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if(e.repeat && e.key === "Enter" && D.contains(t) && t.closest("button")) return stop();      /* 按住 Enter 會連發：放一個 AI 之後焦點落在別顆，連發就變成放了又拿掉 */
+    if(mode === "rule"){ if(e.key === "Escape"){ stop(); rules(false); } return; }
+    if(mode !== "pick") return; const d = {ArrowRight:1, ArrowLeft:-1}[e.key], w = {ArrowDown:6, ArrowUp:-6}[e.key];
+    if(d){ choose(step(got[0], d)); if(tl.includes(document.activeElement)) tl[got[0]].focus({preventScroll:true}); } else if(w && o.port){ const i = got[0] + w; if(i >= 0 && i < N) choose(i); } else if(e.key === "Escape" || e.key === "Enter" && !(t.closest && t.closest("button"))) open(false); else return; stop();
+  }, true);
+
+  /* ---- 坐好 ---- */
+  letters("分享連結複製好了不開始等空位放一個換角色改看規則圈將底台一二三四五六七八九十百兩零自摸放槍家各付重新打牌局進行中離線房主ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+  share.say([["分享連結", GOLD]]); plan(S.boxW, S.boxH); mine(); sync(true); if(gather.at) full = gather.at; relay(); K.hear("size", relay2); marks();
+  function relay2(){ R.shoot(() => ({el:now.el, yaw:now.yaw, eye:now.p, fov:now.f})); relay(); if(!starting){ R.run("fly", 1, () => {}); put(poses[mode]); refresh(); } }      /* 走到一半轉了手機：停掉那一段，它記的是舊畫面的終點 */
+  /* 進門：站在稍微後面一點的地方，往裡走一小步，燈跟著亮起來。以前是黑一下、整張畫面直接跳出來 */
+  { const h = poses.home, f = V(Math.sin(h.yaw), 0, Math.cos(h.yaw)); put(reduced ? h : {...h, p:h.p.clone().addScaledVector(f, 2.6).add(V(0, .5, 0))}); if(!reduced){ const t = document.getElementById("table"), show = K.own(() => { t.style.opacity = t.style.transition = ""; }); t.style.opacity = "0"; let n = 0; const wake = K.draw(() => { if(++n < 2) return; wake(); requestAnimationFrame(() => { t.style.transition = "opacity .5s ease-out"; t.style.opacity = "1"; K.later(620, show); }); }); K.later(1500, () => { t.style.opacity = "1"; }); fly(h, 1500, refresh); } }
+  K.hear("names", () => { marks(); sync(); if(rack.length) call(); });
+  /* 其他人的臉隨後在背後拿：按「換角色」的時候就都在了 */
+  K.later(1500, () => { let i = 0; const next = () => { if(K.dead || i >= N) return; look(i++); K.later(120, next); }; next(); });
+  return {sync, open, get picking(){ return mode === "pick"; }};
+}
+
+const CSS = `
+body.r2on::before{display:none!important}
+body.r2on>.room{display:none!important}
+body.r2on>.table{visibility:visible!important}
+body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!important}
+.r2{--f:15px;position:fixed;inset:0;box-sizing:border-box;padding:var(--sat) var(--sar) var(--sab) var(--sal);z-index:50;overflow:hidden;outline:0;font-size:var(--f);line-height:1.5;color:var(--ink)}
+.r2 [hidden]{display:none!important}
+.r2 .hit,.r2-rule button{position:absolute;display:block;z-index:2;cursor:pointer;border-radius:10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.r2 .hit:focus-visible,.r2-rule button:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
+.r2 .hit[data-k=me]{z-index:1}
+.r2-top{position:absolute;z-index:6;left:calc(26px + var(--sal));right:calc(14px + var(--sar));top:calc(12px + var(--sat));display:flex;align-items:center;justify-content:space-between;min-height:44px;pointer-events:none}
+.r2-top b{font:700 calc(var(--f)*1.34)/1 var(--serif);letter-spacing:.06em;text-shadow:0 1px 6px rgb(0 0 0/.8)}
+.r2-t{pointer-events:auto;min-height:44px;padding:0 12px;text-shadow:0 1px 5px rgb(0 0 0/.9);border-radius:8px;transition:scale .18s var(--e-out)}.r2-t:active{scale:.96;transition-duration:.07s}
+/* 出錯那句話：直接寫在書櫃的暗處，不放色塊。正中間是立燈的燈罩，寫在那裡看不到 */
+.r2-msg{position:absolute;z-index:7;top:calc(62px + var(--sat));left:calc(26px + var(--sal));margin:0;max-width:40%;text-wrap:balance;font:700 max(16px,calc(var(--f)*1.12))/1.5 var(--serif);letter-spacing:.04em;color:#ffb9a3;text-shadow:0 0 4px #000,0 1px 3px #000,0 0 18px #000}
+.r2.away>:is(.hit,.r2-who){visibility:hidden}
+.r2 [aria-disabled=true]{cursor:default}
+.r2-who{position:absolute;z-index:2;display:grid;place-items:end center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.r2-kick{min-height:44px;margin-bottom:-14px;padding:0 18px;font:700 max(16px,calc(var(--f)*1.12))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#fff1cf;background:#8d1a11;border-radius:5px;box-shadow:0 4px 12px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
+.r2-who.on .r2-kick,.r2-kick:focus-visible{opacity:1;pointer-events:auto}
+@media (hover:hover){.r2-who:hover .r2-kick{opacity:1;pointer-events:auto}}
+.r2-kick:active{scale:.96}.r2-kick[aria-disabled=true]{opacity:.4!important}
+.r2-ln{position:absolute;left:0;touch-action:pan-y;cursor:grab;z-index:1}.r2-ln:active{cursor:grabbing}
+.r2-veil{position:absolute;inset:0;z-index:8}
+.r2-rule{position:absolute;inset:0;z-index:9;pointer-events:none;outline:0}.r2-rule button{pointer-events:auto}.r2-rule .cel i{opacity:0;font-style:normal}
+/* 本子上的聊天：話、重送、跳到最新、打字框都是 chat.js 那一份，這裡只換成寫在紙上的樣子 */
+.r2-ch{position:absolute;left:0;top:0;z-index:4;box-sizing:border-box;overflow:hidden;padding:calc(var(--f)*.5) calc(var(--f)*1) 0;color:${INK};--r:calc(var(--f)*1.75)}
+.r2-ch>:is(.ch,.ch-bar){position:relative;inset:auto;display:flex!important;flex-direction:column;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:none;font-size:var(--f);pointer-events:auto}
+.r2-ch>[hidden],.r2-ch>:empty{display:none!important}
+.r2-ch .ch-hd{display:none}
+.r2-ch .ch-list{padding:0;-webkit-mask-image:none;mask-image:none;scrollbar-width:none}
+.r2-ch .ch-inner{display:block}
+.r2-ch .ch-who{float:left;clear:left;margin:0 .6em 0 0!important;font-size:var(--f);line-height:var(--r);font-weight:600;color:#7a1d18}
+.r2-ch .ch-m{max-width:none;margin:0!important;padding:0;border-radius:0;background:none!important;font-size:var(--f);line-height:var(--r);color:${INK}}
+.r2-ch .ch-m.me{clear:left;color:#0b4a34}.r2-ch .ch-m.me.bad{color:#6a5a40}
+.r2-ch .ch-fail{display:block;margin:0;padding:0;min-height:var(--r);font-size:calc(var(--f)*.94);line-height:var(--r);color:${RED}}
+.r2-ch .ch-in{height:44px;padding:0;border-top:1px solid rgb(90 60 26/.42)}
+.r2-ch .ch-box{height:42px;padding:0;border:0;border-radius:0;gap:0}.r2-ch .ch-in:focus-within{border-top:2px solid ${RED}}
+.r2-ch .ch-box input{height:42px;font-size:max(16px,var(--f));color:${INK}}.r2-ch .ch-box input::placeholder{color:#54452c}
+.r2-ch .ch-send{height:42px;line-height:42px;padding:0 0 0 10px;font-size:var(--f);color:${RED}}.r2-ch .ch-send:hover{background:none}
+.r2-ch .ch-jump{right:0;bottom:50px;width:44px;height:44px;background:#e2d2a4;border:1px solid rgb(90 60 26/.4);box-shadow:0 3px 9px rgb(60 36 10/.35);color:${INK}}.r2-ch .ch-jump svg{width:18px;height:18px}
+.r2-ch .ch-jump .ch-n{top:-6px;right:-6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;line-height:20px;color:#fff;background:${RED}}
+.r2-ch .ch-cap{position:static;display:flex;flex:1;min-height:0;gap:0;justify-content:flex-end;overflow:hidden}
+.r2-ch .ch-cap:empty{display:block!important}
+.r2-ch .ch-l{gap:.6em;font-size:var(--f);line-height:var(--r);text-shadow:none}.r2-ch .ch-l :is(b,span){text-shadow:none;color:${INK}!important}.r2-ch .ch-l b{max-width:46%;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#7a1d18!important}
+.r2-ch .ch-l.me b{display:none}.r2-ch .ch-l.me span{color:#0b4a34!important}.r2-ch .ch-l i{color:${RED}}
+.r2-ch .ch-fake{position:static;flex:none;width:100%;height:44px;padding:0;border:0;border-radius:0;border-top:1px solid rgb(90 60 26/.42);font-size:max(16px,var(--f));color:#54452c}
+/* 手機點開聊天：貼著鍵盤的那一張也是紙 */
+body.r2on .ch-sheet .pad{background:#ecdcb0;border-color:rgb(90 60 26/.35);color:${INK}}
+body.r2on .ch-sheet .pad :is(.ch-m,.ch-box input){color:${INK}}body.r2on .ch-sheet .pad .ch-m{background:rgb(90 60 26/.12)}body.r2on .ch-sheet .pad .ch-m.me{background:rgb(11 74 52/.16)}
+body.r2on .ch-sheet .pad :is(.ch-who,.ch-x){color:#7a1d18}body.r2on .ch-sheet .pad :is(.ch-send,.ch-fail){color:${RED}}body.r2on .ch-sheet .pad .ch-m.me.bad{background:none;color:#6a5a40}
+body.r2on .ch-sheet .pad .ch-box{border-color:rgb(90 60 26/.5)}body.r2on .ch-sheet .pad .ch-box input::placeholder{color:#54452c}body.r2on .ch-sheet .pad .ch-jump{background:#e2d2a4;color:${INK}}
+.r2.port .r2-top{left:16px;right:4px;top:calc(2px + var(--sat))}.r2.port .r2-t{padding:0 10px}.r2.low .r2-top{top:0}.r2.low .r2-msg{top:calc(42px + var(--sat))}.r2.port .r2-msg{top:calc(58px + var(--sat));left:24px;right:24px;max-width:none;text-align:center}
+@media (prefers-reduced-motion:reduce){.r2-t,.r2-kick{transition:none}}
+`;
