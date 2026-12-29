@@ -62,6 +62,22 @@ export function spring(X0, X1, v0, w){
 /* 同一條彈簧走一步。給「手指進進出出、目標一直換」的東西用；照真的過了多久算，螢幕一秒 60 格或 120 格都一樣快 */
 export function follow(x, v, to, dt, w){ w = w || STIFF; const a = x - to, b = v + w * a, e = Math.exp(-w * dt), y = (a + b * dt) * e; return [to + y, b * e - w * y]; }
 
+/* 手放開時的速度照單全收的話，甩得快的會衝過要去的地方再倒回來。最多只收「一路往前、不倒退」的那麼多：
+   T 毫秒走到、到了停的那條路（spline 兩個點），起步速度 × T 不超過 2.5 倍距離就不會倒退 */
+export function tame(v, from, to, T){ const s = Math.hypot(...v), m = 2.4 * Math.hypot(...to.map((x, i) => x - from[i])) / T; return s > m ? v.map(x => x * m / s) : v; }
+
+/* ---- 手指推牌 ---- 判斷都放這裡，node 測得到；牌怎麼跟著手指在 drag.js */
+export const SLOP = 10;                                  /* 手指要離開按下去的地方多遠才算在推（像素）。太小的話點一下都會抖成在推 */
+const OUT = 46, AHEAD = 110;                             /* 推出去多遠才算要打；放手時照手指的速度再往前算多久：輕輕一甩也算，推出去又往回收的不算 */
+/* 放手的時候要不要打出去。up＝往上推了幾像素，vy＝放手時往上的速度（像素／毫秒） */
+export const thrown = (up, vy) => up + vy * AHEAD > OUT;
+/* 最後這一小段手指走多快。停住了才放手的話是 0：手是慢慢放開的，不能還帶著剛才的速度。L＝[時間, x, y]… */
+export function speed(L, now){
+  const b = L[L.length - 1]; if(!b || now - b[0] > 60) return [0, 0]; let i = L.length - 1; while(i > 0 && b[0] - L[i - 1][0] <= 90) i--;
+  const a = L[i], t = b[0] - a[0]; return t < 8 ? [0, 0] : [(b[1] - a[1]) / t, (b[2] - a[2]) / t];
+}
+
+
 /* ---- 轉動 ---- 姿勢用四元數 [x, y, z, w]；轉到哪裡用「離終點還差多少」（軸×角度）來走，走到 0 就是到了，永遠走近的那一邊 */
 export const mul = (a, b) => [a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1], a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0], a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3], a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]];
 export const inv = q => [-q[0], -q[1], -q[2], q[3]];

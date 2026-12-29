@@ -2,7 +2,8 @@
 //   查：到得了、中間的點都經過、全程速度沒有一格突然變、被打斷接得上、拍下去那一下帶著速度、彈簧不甩過頭而且跟螢幕更新率無關、轉動走近的那一邊。
 //   提起來的高度不准超過設定；插牌不准從隔壁的牌中間穿過去。
 // 抓不到的：好不好看、插牌以外的動作有沒有穿過別的牌（那要看畫面）。
-import { spline, lift, slotIn, spring, follow, mul, inv, log, exp, spin, STIFF } from "../docs/mahjong/motion.js";
+import { spline, lift, slotIn, spring, follow, tame, thrown, speed, mul, inv, log, exp, spin, STIFF } from "../docs/mahjong/motion.js";
+import { between, eye, stand } from "../docs/mahjong/seam.js";
 let bad = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) bad++; };
 const near = (a, b, e = 1e-6) => a.every((x, i) => Math.abs(x - b[i]) < e);
 /* 算出來的速度要等於真的走出來的速度，而且相鄰兩格差不多：回傳最大的不對與最大的跳 */
@@ -31,6 +32,18 @@ const hit = spline([0, 60], [[.3], [0]], null, null, [-.01]); hit.at(60, x, v); 
 /* 彈簧：從停著出發不甩過頭；一秒 60 格和 120 格走到同一個地方 */
 const s = spring([0], [1]); let over = 0; for (let t = 0; t < s.dur; t++) { s.at(t, x); over = Math.max(over, x[0] - 1); } ok(over < 1e-9, "彈簧不甩過頭");
 const run = (dt) => { let p = 0, q = 0; for (let t = 0; t < 200 - 1e-6; t += dt) [p, q] = follow(p, q, 1, dt); return p; }, a60 = run(200 / 12), a120 = run(200 / 24); s.at(200, x); ok(Math.abs(a60 - a120) < 1e-9 && Math.abs(a60 - x[0]) < 1e-9, `60 格和 120 格一樣快（200 毫秒走到 ${(a60 * 100).toFixed(1)}%）`);
+
+/* 手指推牌：放手那一刻 */
+{ const ok2 = (L, now, up) => { const [, vy] = speed(L, now); return thrown(up, -vy); }, line = (y0, y1, ms, n = 6) => Array.from({ length: n }, (_, i) => [i * ms / (n - 1), 0, y0 + (y1 - y0) * i / (n - 1)]);
+  ok(ok2(line(0, -60, 400), 405, 60), "慢慢推出去六十像素：打"); ok(!ok2(line(0, -30, 400), 405, 30), "慢慢推三十像素：不打"); ok(ok2(line(0, -30, 60), 64, 30), "一甩三十像素：打"); ok(!ok2(line(-130, -60, 80), 84, 60), "推出去又往回收：不打"); ok(speed(line(0, -200, 80), 400)[1] === 0, "停住了才放手：速度算零"); ok(speed([], 9)[1] === 0 && speed([[5, 1, 1]], 6)[1] === 0, "只有一個點也不會算壞"); }
+{ let worst = 0; for (const T of [335, 392]) for (const d of [1, 5, 12]) for (const s of [0, .01, .2, 3]) { const v = tame([s, 0, 0], [0, 0, 0], [d, 0, 0], T), f = spline([0, T], [[0, 0, 0], [d, 0, 0]], v), p = []; let last = 0; for (let t = 0; t <= T; t++) { f.at(t, p); worst = Math.max(worst, last - p[0], p[0] - d); last = p[0]; } } ok(worst < 1e-9, "再快的一甩也不會衝過頭再倒回來"); ok(tame([.001, 0, 0], [0, 0, 0], [5, 0, 0], 335)[0] === .001, "不快的照原本的速度走");
+  let past = 0; for (const s of [.01, .5]) { const v = tame([s], [0], [2], 2.4 / STIFF), f = spring([0], [2], v), p = []; for (let t = 0; t < f.dur; t++) { f.at(t, p); past = Math.max(past, p[0] - 2); } } ok(past < 1e-9, "收回來也不甩過頭"); }
+
+/* 換頁的鏡頭（seam.js）：兩頭要剛好是原本那兩個鏡頭，中間不倒退、不繞遠路、桌子一直在畫面中間 */
+{ const cam = (el, az, d, at) => { const p = [at[0] + Math.sin(az) * Math.cos(el) * d, at[1] + Math.sin(el) * d, at[2] + Math.cos(az) * Math.cos(el) * d]; return { p, q: mul(exp([0, az, 0]), exp([-el, 0, 0])) }; }, dir = (q) => { const r = mul(mul(q, [0, 0, -1, 0]), inv(q)); return r.slice(0, 3); };
+  let end = 0, look = 0, turn = 0, off = 0; for (const [a, b] of [[cam(.60, 0, 21, [0, 0, 1]), cam(1.05, 0, 11.5, [0, 0, .4])], [cam(.05, .5, 16, [1, 1.5, 0]), cam(1.13, 0, 26, [0, 0, 0])], [cam(-.02, -3, 12, [0, 2, 0]), cam(.9, 3, 15, [0, 0, 0])]]) { const A = eye(a.p, a.q, 30), B = eye(b.p, b.q, 34), n = (x, y) => Math.hypot(...x.map((k, i) => k - y[i])); end = Math.max(end, n(stand(between(A, B, 0)), a.p), n(stand(between(A, B, 1)), b.p));
+    let last = null; for (let k = 0; k <= 1.0001; k += .01) { const e = between(A, B, k), p = stand(e), t = e.at.map((x, i) => (x - p[i]) / e.d); if (last) { turn = Math.max(turn, Math.hypot(...t.map((x, i) => x - last[i]))); } last = t; off = Math.max(off, Math.hypot(...e.at) - Math.max(Math.hypot(...A.at), Math.hypot(...B.at))); } look = Math.max(look, n(dir(a.q), A.at.map((x, i) => (x - a.p[i]) / A.d))); }
+  ok(end < 1e-9, "滑鏡頭：起點終點剛好是原本那兩個鏡頭"); ok(look < 1e-9, "看出去的方向算對"); ok(turn < .02 && off < 1e-9, `中間不繞遠路，桌子不會滑出畫面（一百分之一段最多轉 ${(turn * 57.3).toFixed(2)} 度）`); }
 
 /* 轉動 */
 const q0 = exp([1.9, 0, 0]), q1 = exp([0, .3, 0]), e = log(mul(q0, inv(q1))); ok(near(mul(exp(e), q1), q0, 1e-9), "差多少轉回去就是原本的姿勢"); ok(Math.hypot(...log(mul(exp([3.5, 0, 0]), inv(exp([0, 0, 0]))))) < Math.PI + 1e-9, "永遠走近的那一邊");
