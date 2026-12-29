@@ -22,6 +22,8 @@ const calm = (p: Page) => p.until("(()=>{const {S,X}=MJ.TB.debug();return S.dirt
 async function grid(p: Page) { const r = await p.cdp("Page.captureScreenshot", { format: "png" }) as Any; return await p.eval<number[][]>(`(async()=>{const b=await createImageBitmap(await (await fetch("data:image/png;base64,${r.data}")).blob()),c=document.createElement("canvas");c.width=32;c.height=20;const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(b,0,0,32,20);const d=g.getImageData(0,0,32,20).data,o=[];for(let i=0;i<d.length;i+=4)o.push([d[i],d[i+1],d[i+2]]);return o})()`); }
 const worst = (a: number[][], b: number[][]) => Math.max(...a.map((q, i) => Math.max(...q.map((v, k) => Math.abs(v - b[i][k])))));
 /** 顯示卡裡有幾張貼圖、幾個形狀 */
+/** 場上每樣東西都先畫過一次再量：東西是鏡頭第一次照到才送進顯示卡的，不先畫，打到第四場才照到的那一件會被當成漏掉 */
+const touch = (p: Page) => p.eval("import('/mahjong/show_kit.js').then(({THREE})=>{const S=MJ.TB.debug().S,r=S.r,was=[],t=new THREE.WebGLRenderTarget(16,16),old=r.getRenderTarget();S.scene.traverse(o=>{was.push([o,o.visible,o.frustumCulled]);if(!o.isLight){o.visible=true;o.frustumCulled=false}});r.setRenderTarget(t);try{r.render(S.scene,S.camera)}finally{r.setRenderTarget(old);for(const [o,v,f] of was){o.visible=v;o.frustumCulled=f}t.dispose();r.shadowMap.needsUpdate=true;S.dirty=6}})");
 const mem = (p: Page) => p.eval<[number, number]>("(()=>{const m=MJ.TB.debug().S.r.info.memory;return [m.textures,m.geometries]})()");
 const same = (a: number[], b: number[]) => a[0] <= b[0] && a[1] <= b[1], say = (x: number[]) => `${x[0]} 張貼圖、${x[1]} 個形狀`;
 /* 沒有演出（不坐人、不冒字）的牌桌：整張畫面只有爐火在動，才比得出哪一格不對 */
@@ -61,7 +63,7 @@ const PARTS: Record<string, (p: Page) => Promise<void>> = {
       if (Date.now() - T0 > 240000) throw new Error("打不完"); await p.until("!document.getElementById('res').hidden", "打完一局", 90000); hands++; await sleep(400);
       /* 一場打完：回大廳量一次，再重新坐下 */
       const end = await p.eval("/結果/.test(document.querySelector('#res .big').textContent)"); await p.eval("document.querySelector('#res .big').click()"); if (!end) { await p.until("document.getElementById('res').hidden", "下一局", 40000); continue; }
-      await sleep(900); await p.eval("document.getElementById('back').click()"); await sleep(250); await p.eval("[...document.querySelectorAll('#dlg button')].find(b=>/離開/.test(b.textContent))?.click()"); await p.until("MJ.at==='lobby'", "回大廳", 20000); await sleep(900); L.push(await mem(p));
+      await sleep(900); await p.eval("document.getElementById('back').click()"); await sleep(250); await p.eval("[...document.querySelectorAll('#dlg button')].find(b=>/離開/.test(b.textContent))?.click()"); await p.until("MJ.at==='lobby'", "回大廳", 20000); await sleep(900); await touch(p); await sleep(200); L.push(await mem(p));
       await p.eval("document.getElementById('lbSolo').click()"); await p.until("document.body.classList.contains('r2on')", "等待畫面", 40000); await sleep(600); await p.eval("import('/mahjong/cast.js').then(m=>{MJ.bench=m.CAST.slice(0,4);document.querySelector('.r2 [data-k=go]').click()})"); await p.until("(document.querySelector('.gr-skip')?.click(),MJ.at==='table'&&MJ.G&&!document.body.classList.contains('grab'))", "開打", 60000);
     }
     /* 第一場不比：第一次用到的東西才送進顯示卡。後面幾場都坐同四位（每個人的模型大小不一樣，換人的話數字本來就會差一點） */
