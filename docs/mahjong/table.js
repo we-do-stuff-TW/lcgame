@@ -172,7 +172,7 @@ function build(canvas){
   SET.buildTable(S, deck, {A, slot:[-8.43, WALL_Z - .69, WALL_R + .53, WALL_Z + .69]});
 
   /* 房間、椅子、燈：11 原樣，地毯換成正方的。桌子大一圈，椅子往後挪 */
-  S.room = X.buildRoom(r, scene); squareRug(S.room.g, {low, nap}); dressRoom(S.room, {low});
+  S.room = X.buildRoom(r, scene); squareRug(S.room.g, {low, nap:S.feltMat.normalMap}); dressRoom(S.room, {low});
   /* 吊燈是圓桌那個鏡位的東西；方桌的鏡頭比較高，燈罩會切掉畫面上緣 */
   S.room.g.children.forEach(o => { if(o.children.some(c => c.geometry && c.geometry.type === "ConeGeometry" && c.position.y > 6)) o.visible = false; });
   SET.buildChairs(S, scene, 7.55);
