@@ -265,7 +265,7 @@ const CSS = `
 .gr-skip{position:fixed;left:calc(24px + var(--sal));bottom:calc(24px + var(--sab));z-index:22;height:44px;padding:0 20px;border-radius:99px;background:var(--smoke);color:var(--ink);font-size:15px;font-weight:600;touch-action:manipulation;transition:background-color .15s,scale .18s var(--e-out)}.gr-skip:active{scale:.96}@media (hover:hover){.gr-skip:hover{background:oklch(.27 .012 90/.86)}}
 body.grab :is(.seats,.wait,.act,.calls){visibility:hidden!important}
 body.grab .now>:not(.gr-t){display:none}
-.gr-ns{position:fixed;inset:0;z-index:10;pointer-events:none;transition:opacity .16s var(--e-std)}.gr-ns.no{opacity:0}
+.gr-ns{position:fixed;inset:0;z-index:10;pointer-events:none;transition:opacity .16s var(--e-std)}.gr-ns.no{opacity:0}body.seamed .gr-ns{opacity:0;transition:none}
 .gr-n{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:99px;background:var(--smoke);white-space:nowrap;transition:box-shadow .2s,opacity .2s}
 .gr-n b{font-weight:600;font-size:14px;line-height:1}.gr-n b:empty{display:none}
 .gr-n s{display:none;text-decoration:none;width:24px;height:24px;margin-left:-3px}.gr-n s svg{display:block;width:100%;height:100%;overflow:visible;fill:currentColor;stroke:currentColor}

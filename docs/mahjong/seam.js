@@ -30,9 +30,11 @@ export const seam = {
     await new Promise(r => setTimeout(r, 130)); setTimeout(() => L.forEach(a => a.cancel()), 60);      /* 拆不掉的（整頁共用的）還它原來的樣子 */
   },
   /* 蓋上。已經蓋著就沿用：從等待畫面一路蓋到抓位搬好，中間經過好幾支程式，誰先叫都一樣 */
-  hold(tb){
+  hold(tb, near){
     if(held) return true; TB = tb; const S = tb.debug().S, p = S && tb.still(); if(!p) return false;
     wipe(pic); pic = p; p.className = "seam"; from = read(S.camera); held = true; document.body.classList.add("seamed"); S.canvas.after(p);
+    /* 底下編材質的那半秒到一秒，那張圖是死的：很慢很慢往桌心靠近，接下來鏡頭就是往那裡去。這一段由顯示卡自己放大，程式忙也不會停。接下來不是往前的（跳過、直接回到座位）不要 */
+    if(near && !calm()) p.animate({transform:["none", "scale(1.045)"]}, {duration:1800, easing:"cubic-bezier(.45,0,.7,.7)", fill:"forwards"});
     addEventListener("resize", () => { if(pic === p) wipe(p); }, {once:true});      /* 手機轉方向：那張圖的形狀不對了 */
     clearTimeout(late); late = setTimeout(() => seam.land(), 7000);      /* 沒有人來接（伺服器一直沒有回）：不能一直給人看一張不會動的圖 */
     return true;

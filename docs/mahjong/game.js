@@ -445,7 +445,7 @@ async function dawn(){
   while(h === hop && room && !document.body.classList.contains("r2on") && performance.now() - t0 < 1500) await beat();
   await beat(); await beat(); if(h === hop) hush.up(420);
 }
-function depart(f){ if(leaving) return; leaving = true; const h = hop; seam.fade(furniture).then(() => { if(h !== hop) return; leaving = false; seam.hold(TB); f(); }); }
+function depart(f){ if(leaving) return; leaving = true; const h = hop; seam.fade(furniture).then(() => { if(h !== hop) return; leaving = false; seam.hold(TB, true); f(); }); }
 function clear(keep){
   run++; hop++; leaving = false; if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
