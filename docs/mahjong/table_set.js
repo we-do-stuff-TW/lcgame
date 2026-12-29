@@ -224,17 +224,18 @@ export function buildRack(S, deck){
   const wire = new THREE.BoxGeometry(1, .022, .022);
   for(let i = 0; i < 2; i++){ const b = new THREE.Group(), m = new THREE.Mesh(wire, m0); m.castShadow = m.receiveShadow = true; b.add(m); const l = new THREE.Mesh(wire, S.bronze); b.add(l); g.add(b); S.rackBars.push({b, m, l}); }
 }
-function rackGeo(len){
-  const M = mold(), L = [[-.95, 0, .6], [-.93, .16]]; for(let i = 1; i <= 8; i++){ const a = i / 8 * Q; L.push([-.93 + (1 - Math.cos(a)) * .16, .16 + Math.sin(a) * .345]); } L.push([-.70, .505], [-.655, .485], [-.62, .45], [-.44, .155, .7], [-.41, .13, .55], [-.34, .13, .8], [.30, .13, .85], [.36, .135, .55], [.385, .16, .6], [.40, .225], [.425, .258], [.46, .27], [.555, .27], [.595, .255], [.62, .215], [.62, .03], [.59, 0, .6]);
+/* foot＝墊高多少：直拿的時候後面那排架高，底下要有板子落到桌上，不然從旁邊看是浮在半空的一塊木頭，側板像插進旁邊的牌裡 */
+function rackGeo(len, foot){
+  const M = mold(), L = [[-.95, -foot, .6], [-.93, .16]]; for(let i = 1; i <= 8; i++){ const a = i / 8 * Q; L.push([-.93 + (1 - Math.cos(a)) * .16, .16 + Math.sin(a) * .345]); } L.push([-.70, .505], [-.655, .485], [-.62, .45], [-.44, .155, .7], [-.41, .13, .55], [-.34, .13, .8], [.30, .13, .85], [.36, .135, .55], [.385, .16, .6], [.40, .225], [.425, .258], [.46, .27], [.555, .27], [.595, .255], [.62, .215], [.62, .03], [.59, 0, .6]);
   /* 長的那一根：剖面拉直 */
   const R = [[-len / 2, 0, 0, 1], [len / 2, 0, 0, 1]]; sweep(M, R, L, (x, z, y, l) => [x + 3, l * 1 + 1.1]);
   /* 擋頭：照剖面的外形再大一圈，端面是另一塊木頭（紋路直的） */
-  const s = new THREE.Shape([[-.97, 0], [-.96, .22], [-.90, .44], [-.80, .56], [-.68, .57], [-.56, .50], [-.30, .33], [.10, .31], [.50, .32], [.62, .27], [.66, .18], [.66, 0]].map(p => new THREE.Vector2(p[0], p[1])));
+  const s = new THREE.Shape([[-.97, -foot], [-.96, .22], [-.90, .44], [-.80, .56], [-.68, .57], [-.56, .50], [-.30, .33], [.10, .31], [.50, .32], [.62, .27], [.66, .18], [.66, 0], ...(foot ? [[.44, 0], [.44, -foot]] : [])].map(p => new THREE.Vector2(p[0], p[1])));      /* 往下只做到前面那排的背後，兩塊側板才不會疊在同一個平面上 */
   const ex = new THREE.ExtrudeGeometry(s, {depth:.10, bevelEnabled:true, bevelThickness:.035, bevelSize:.03, bevelOffset:-.03, bevelSegments:3}), p = ex.attributes.position; ex.setIndex(Array.from({length:p.count}, (_, i) => i)); const t = ex.attributes.uv; for(let i = 0; i < p.count; i++) t.setXY(i, p.getX(i) + 1, p.getY(i) + 1.9);
   const E = from(ex); for(const k of [-1, 1]) pour(M, E, at(k * (len / 2 + .05), 0, 0, 0, -Q).multiply(at(0, 0, -.05)), .82, k * 3 + 4, 0);
   return cast(M);
 }
-/* 視窗大小變了：牌尺跟著手牌放大。長度只有兩種（一排、兩排），各做一份，擋頭才不會被拉寬 */
+/* 視窗大小變了：牌尺跟著手牌放大。長度只有兩種（一排、兩排），各做一份，擋頭才不會被拉寬；兩排的後面那排多一截落地的板子 */
 export function fitRack(S){
-  const n = S.rows === 2 ? 9.5 : 18.1, geo = S.rackGeo[n] || (S.rackGeo[n] = rackGeo(n)); S.rackBars.forEach((x, i) => { x.b.visible = i < S.rows; x.m.geometry = geo; x.m.scale.setScalar(S.hs); x.l.scale.set(n * S.hs, S.hs, S.hs); x.l.position.set(0, .266 * S.hs, .51 * S.hs); x.b.position.set(0, i * S.tier * S.hs, S.mz - i * S.tz * S.hs); });
+  const n = S.rows === 2 ? 9.5 : 18.1, geo = i => S.rackGeo[n + i] || (S.rackGeo[n + i] = rackGeo(n, i * S.tier)); S.rackBars.forEach((x, i) => { x.b.visible = i < S.rows; if(i < S.rows) x.m.geometry = geo(i); x.m.scale.setScalar(S.hs); x.l.scale.set(n * S.hs, S.hs, S.hs); x.l.position.set(0, .266 * S.hs, .51 * S.hs); x.b.position.set(0, i * S.tier * S.hs, S.mz - i * S.tz * S.hs); });
 }
