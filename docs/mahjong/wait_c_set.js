@@ -6,22 +6,18 @@ import { V, Q, SERIF, io } from "./room_set.js";
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x));
 const E = new THREE.Euler(), qe = (x, y, z, o) => new THREE.Quaternion().setFromEuler(E.set(x, y, z, o || "YXZ"));
 
-/* ---- 牌尺 ---- 就是牌桌上那一條（形狀、木頭、銅線都借它的）：按「開始」鏡頭升上去的時候，它本來就在那裡 */
+/* ---- 牌尺 ---- 就是牌桌上那一條（形狀、木頭、銅線都借它的）。按「開始」它沉下去，發牌的時候牌桌那一條再升上來 */
 export function rack(R){
   const {S} = R, g = R.add(new THREE.Group()), src = S.rackBars[0], k0 = S.hs, m = new THREE.Mesh(src.m.geometry, src.m.material), l = new THREE.Mesh(src.l.geometry, src.l.material); m.castShadow = m.receiveShadow = true; g.add(m, l); g.scale.setScalar(U);
   /* 那條有兩種做法：一單位長的拉到要多長（x 跟 y 放大的倍數不一樣），或是照長度做好的（一樣）。兩種都認 */
   const long = Math.abs(src.m.scale.x / src.m.scale.y - 1) < 1e-4 ? S.rows === 2 ? 9.5 : 18.1 : 1, lp = src.l.position.clone().divideScalar(k0), ls = src.l.scale.clone().divideScalar(k0);
   /* hs＝牌放大幾倍、z＝離桌心多遠（牌的單位）、al＝牌往後靠幾度、len＝尺多長 */
   g.fit = (hs, z, al, len) => { Object.assign(g, {hs, mz:z, al, s:hs * U}); m.scale.set(len / long * hs, hs, hs); l.scale.set(len * hs, ls.y * hs, ls.z * hs); l.position.copy(lp).multiplyScalar(hs); g.position.set(0, 0, z * U); };
-  g.z = hs => (14.5 + (hs - 1) * .9) * U;      /* 尺離桌心多遠：牌大一點就往外讓一點，跟牌桌同一套 */
+  /* 尺離桌心多遠：牌大一點就往外讓一點，跟牌桌同一套；但前緣不准壓到桌沿的銅線，金字就印在那外面，橫拿手機牌最大，壓過去會吃掉字的上半截 */
+  m.geometry.computeBoundingBox(); const front = m.geometry.boundingBox.max.z; g.z = hs => Math.min((14.5 + (hs - 1) * .9) * U, 5.45 - front * hs * U);
   /* 尺上第 x 個位置（房間單位）站一張牌：在哪、朝哪。跟 table.js 的 handPose 同一套算法 */
   g.at = (x, up) => { const {hs, mz, al} = g, y0 = (.13 + .42 * Math.sin(al)) * hs, h = .67 * hs, t = (up || 0) * hs; return {p:V(x, (y0 + (h + t) * Math.cos(al)) * U, (mz - (h + t) * Math.sin(al)) * U), q:qe(-al, 0, 0), s:hs * U}; };
   return g;
-}
-
-/* 桌沿的木框有一版面朝下（從上面看會穿過去看到地毯，牌桌的鏡頭剛好被牌尺擋著看不出來）。坐著看就在眼前：照著它再補一面朝上的。已經修好的就不補 */
-export function rim(R){
-  const {S} = R, ray = new THREE.Raycaster(V(0, 3, 5.7), V(0, -1, 0)); for(const o of S.deck.children){ if(!o.isMesh || o.material !== S.woodMat || !o.geometry.index) continue; o.updateWorldMatrix(true, false); if(ray.intersectObject(o, false).some(h => h.point.y > -.1)) return; const g = R.own(o.geometry.clone()), i = g.index.array, n = g.attributes.normal.array; for(let k = 0; k < i.length; k += 3){ const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; } for(let k = 0; k < n.length; k++) n[k] = -n[k]; const m = new THREE.Mesh(g, S.woodMat); m.receiveShadow = m.castShadow = true; R.add(m, S.deck); }
 }
 
 /* ---- 一百四十四張牌 ----
@@ -41,7 +37,7 @@ export function tiles(K, R){
   const hit = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; if(dx * dx + dz * dz > .37) return false; for(const n of [...ax(a.a), ...ax(b.a)]) if(Math.abs(dx * n[0] + dz * n[1]) > half(a.a, n) + half(b.a, n)) return false; return true; };
   for(let i = 0, t = 0; i < 108 && t < 60000; t++){
     /* 中間密、外面疏，像一雙手剛推開 */
-    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
+    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 3.46 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
   }
   const byX = put.slice().sort((a, b) => a.x - b.x), n3 = Math.floor(put.length / 3), heap = {3:byX.slice(0, n3), 2:byX.slice(n3, put.length - n3), 1:byX.slice(put.length - n3)};
   const T = []; for(let r = 0; r < 4; r++) for(let k = 0; k < 18; k++) for(let y = 0; y < 2; y++){
@@ -53,13 +49,23 @@ export function tiles(K, R){
   const built = [true, false, false, false];
   /* 第 r 面疊起來／推倒。now＝直接擺好 */
   const build = (r, on, now) => {
-    if(built[r] === on && !now) return; built[r] = on; const L = T.filter(t => t.r === r), t0 = performance.now(); if(now || reduced){ for(const t of L){ const to = on ? t.wall : t.pile; t.leg = null; live.delete(t); t.p.copy(to.p); t.q.copy(to.q); write(t); } return flush(); }
+    if(built[r] === on && !now) return; built[r] = on; if(left) return; const L = T.filter(t => t.r === r), t0 = performance.now(); if(now || reduced){ for(const t of L){ const to = on ? t.wall : t.pile; t.leg = null; live.delete(t); t.p.copy(to.p); t.q.copy(to.q); write(t); } return flush(); }
     /* 一墩一墩從中間往兩邊長，下面那張先到 */
     for(const t of L){ const d = Math.abs(t.k - 8.5) / 8.5, wait = on ? d * 520 + t.y * 210 + (t.k % 3) * 24 : (1 - d) * 160 + (1 - t.y) * 60; send(t, on ? t.wall : t.pile, t0 + wait, on ? 460 : 420, on ? .34 + t.y * .30 : .22 + t.y * .1); }
   };
+  /* 開局收桌子：t＝收了幾毫秒。疊好的一面一面沉回升降的口（牌桌開局時它們就是從那裡升上來的）；還散著的、疊到一半的，貼著桌布滑到自己那面的口邊再掉下去 */
+  let left = null; const slots = R.S.slots, DOWN = 1.86 * U;
+  const sink = t => {
+    if(!left){ live.clear(); left = T.map(x => { x.leg = null; const d = x.p.distanceTo(x.wall.p); return {p:x.p.clone(), q:x.q.clone(), up:d < .02, d:Math.min(1, d / 4)}; }); }
+    T.forEach((x, i) => { const a = left[i], w = x.wall; if(a.up){ x.p.copy(w.p); x.q.copy(w.q); x.p.y -= DOWN * io(lim(0, (t - [0, 110, 60, 150][x.r]) / 380, 1)); } else { const k = lim(0, (t - 20 - a.d * 130 - x.y * 30) / 400, 1), e = io(k), v = lim(0, (e - .7) / .3, 1); x.p.lerpVectors(a.p, w.p, e); x.p.y = mix(a.p.y, .42 * U, e) - v * v * DOWN; x.q.slerpQuaternions(a.q, w.q, lim(0, e * 1.3, 1)); } write(x); });
+    im.visible = t < 580; slots.forEach((m, r) => { const k = Math.min(lim(0, (t - r * 20) / 90, 1), 1 - lim(0, (t - 570) / 125, 1)); m.visible = k > 0; m.scale.y = Math.max(.001, k); }); flush();
+  };
+  K.on(() => slots.forEach(m => { m.visible = false; m.scale.y = .001; }));
+  /* 沒開成：口再開一下，牌從裡面回到剛剛的地方，口關上 */
+  const back = () => { if(!left) return; left = null; im.visible = true; const was = slots.map(m => m.visible ? m.scale.y : 0); R.run("slots", 460, (_, k) => slots.forEach((m, r) => { const q = Math.min(mix(was[r], 1, lim(0, k / .2, 1)), 1 - lim(0, (k - .6) / .4, 1)); m.visible = q > 0; m.scale.y = Math.max(.001, q); })); const t0 = performance.now(); for(const t of T) send(t, t.r && !built[t.r] ? t.pile : t.wall, t0, 420, .1); };
   const step = now => { let hit = -1; for(const t of live){ const l = t.leg, u = (now - l.t0) / l.ms; if(u <= 0) continue; const k = lim(0, u, 1), e = io(k); t.p.lerpVectors(l.p0, l.to.p, e); t.p.y += Math.sin(Math.PI * k) * l.arc; t.q.slerpQuaternions(l.q0, l.to.q, io(lim(0, k * 1.15 - .05, 1))); write(t); if(u >= 1){ t.leg = null; live.delete(t); hit = t.r; } } flush(); return hit; };
   T.forEach(write); K.tick((s, ms) => { if(!live.size) return false; const r = step(ms); if(r >= 0 && im.tap) im.tap(r); return true; });
-  return Object.assign(im, {build});
+  return Object.assign(im, {build, sink, back});
 }
 
 /* ---- 一張紙 ---- 靠在牌牆上。畫在 w×h 的紙上，微微捲 */
