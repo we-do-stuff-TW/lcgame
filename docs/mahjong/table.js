@@ -21,6 +21,7 @@ import { swapIds } from "./veil.js";
 import * as W from "./motion.js";
 import { squareRug } from "./rug.js";
 import { calm } from "./calm_ao.js";
+import * as SET from "./table_set.js";
 
 export const U = .36;
 export const TW = 1, TH = 1.34, TD = .84;             /* 台灣牌 36 號的比例：寬 : 高 : 厚 */
@@ -131,34 +132,6 @@ class Tile{
 }
 
 /* ================= 桌子 ================= */
-/* 圓角方框沿著剖面掃一圈：prof 每點是 [往外多少, 高度] */
-function frameGeo(half, rc, prof, arc){
-  const ring = [], n = arc || 14;
-  for(let c = 0; c < 4; c++) for(let i = 0; i <= n; i++) ring.push([c, (c + i / n) * Q]);
-  const pos = [], uv = [], idx = []; let len = 0;
-  const pt = (d, j) => { const [c, a] = ring[j % ring.length], k = half - rc, cx = [k, -k, -k, k][c], cz = [k, k, -k, -k][c]; return [cx + Math.cos(a) * (rc + d), cz + Math.sin(a) * (rc + d)]; };
-  let pv = 0; const vs = prof.map((p, i) => { if(i) pv += Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]); return pv; });
-  for(let j = 0; j <= ring.length; j++){
-    if(j){ const a = pt(0, j - 1), b = pt(0, j); len += Math.hypot(a[0] - b[0], a[1] - b[1]); }
-    prof.forEach((p, i) => { const q = pt(p[0], j); pos.push(q[0], p[1], q[1]); uv.push(len, vs[i] / pv); });
-  }
-  const m = prof.length;
-  for(let j = 0; j < ring.length; j++) for(let i = 0; i < m - 1; i++){ const a = j * m + i, b = a + m; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  return {g, len};
-}
-function rrect(half, rc){ const s = new THREE.Shape(), k = half; s.moveTo(-k + rc, -k); s.lineTo(k - rc, -k); s.absarc(k - rc, -k + rc, rc, -Q, 0); s.lineTo(k, k - rc); s.absarc(k - rc, k - rc, rc, 0, Q); s.lineTo(-k + rc, k); s.absarc(-k + rc, k - rc, rc, Q, 2 * Q); s.lineTo(-k, -k + rc); s.absarc(-k + rc, -k + rc, rc, 2 * Q, 3 * Q); return s; }
-function feltSq(){
-  const N = 1024, cv = document.createElement("canvas"); cv.width = cv.height = N;
-  const g = cv.getContext("2d"), im = g.createImageData(N, N), d = im.data, mot = X.sampler(X.noiseField(256, 6, 4, 11), 256), fine = X.mulberry32(5);
-  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){
-    const dx = Math.abs(x / N - .5) * 2, dy = Math.abs(y / N - .5) * 2, r = Math.min(1.2, Math.hypot(dx, dy)), e = 1 - Math.max(dx, dy);
-    let v = .93 - .20 * Math.pow(r, 2); if(e < .02) v *= 1 - (1 - e / .02) * .45;
-    v *= 1 + (mot(x / N * 3, y / N * 3) - .5) * .16 + (fine() - .5) * .05;
-    const c = Math.max(0, Math.min(255, v * 255)), i = (y * N + x) * 4; d[i] = d[i+1] = d[i+2] = c; d[i+3] = 255;
-  }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 /* 11 的桌布顏色：梅花那一門的深綠（oklch .245 .042 168）。麻將桌固定一個顏色，不跟著牌變 */
 export const FELT = {green:[.292, .056, 165], wine:[.268, .070, 18], navy:[.275, .052, 256]};
 export const BACK = {green:0x02704a, amber:0xb86f12, blue:0x14569c};
@@ -194,29 +167,14 @@ function build(canvas){
   canvas.addEventListener("webglcontextrestored", () => { scene.environment.dispose(); scene.environment = X.makeEnv(r); S.dirty = 6; });
 
   const deck = new THREE.Group(); deck.scale.setScalar(U); scene.add(deck); S.deck = deck;
-  /* 桌布 */
-  const nap = X.heightToNormal(X.napHeight(), 2.2); nap.repeat.set(11, 11);
-  const fg = new THREE.ShapeGeometry(rrect(A, 1.5), 16), fp = fg.attributes.position, fu = fg.attributes.uv; for(let i = 0; i < fp.count; i++) fu.setXY(i, fp.getX(i) / A / 2 + .5, fp.getY(i) / A / 2 + .5);
-  S.feltMat = new THREE.MeshPhysicalMaterial({map:feltSq(), roughness:.97, metalness:0, normalMap:nap, normalScale:new THREE.Vector2(.55, .55), specularIntensity:.18, sheen:.46, sheenRoughness:.62, anisotropy:.45, anisotropyRotation:Q});
-  const felt = new THREE.Mesh(fg, S.feltMat); felt.rotation.x = -Q; felt.receiveShadow = true; deck.add(felt);
-  /* 桌沿：跟 11 同一個剖面（圓弧收邊、上一層薄漆），只是掃的是圓角方框 */
-  const W = .46 / U, R0 = .13 / U, D = .30 / U, LIP = .016 / U, prof = [[-.01, -.04], [-.01, LIP], [.16, LIP + .012]];
-  for(let i = 0; i <= 7; i++){ const a = i / 7 * Q; prof.push([W - R0 + Math.sin(a) * R0, LIP + .012 - R0 + Math.cos(a) * R0]); }
-  prof.push([W, -D + .11], [W - .11, -D], [-.8, -D]);
-  const rim = frameGeo(A, 1.5, prof, 18), wood = X.woodTex(), pore = X.heightToNormal(X.poreHeight(), 1.5);
-  for(const t of [wood, pore]){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3 / rim.len, 1); t.anisotropy = maxAniso; }
-  S.woodMat = new THREE.MeshPhysicalMaterial({map:wood, roughness:.40, metalness:0, normalMap:pore, normalScale:new THREE.Vector2(.7, .7), envMapIntensity:1.15, clearcoat:.62, clearcoatRoughness:.16, clearcoatNormalMap:pore, clearcoatNormalScale:new THREE.Vector2(.25, .25)});
-  const rimM = new THREE.Mesh(rim.g, S.woodMat); rimM.receiveShadow = rimM.castShadow = true; deck.add(rimM);
-  const brass = new THREE.MeshStandardMaterial({color:0xC9A552, metalness:.92, roughness:.26, side:THREE.DoubleSide}); S.brass = brass;
-  const tube = []; for(let i = 0; i <= 8; i++){ const a = i / 8 * Math.PI; tube.push([-Math.cos(a) * .036 - .02, LIP - .012 + Math.sin(a) * .036]); }
-  deck.add(new THREE.Mesh(frameGeo(A, 1.5, tube, 18).g, brass));
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 4.7, (X.TABLE_H - .3) / U, 48), new THREE.MeshStandardMaterial({color:0x17140f, roughness:.85})); leg.position.y = -D - (X.TABLE_H - .3) / U / 2; leg.castShadow = leg.receiveShadow = true; deck.add(leg);
+  /* 桌布、桌沿、桌底下（table_set.js）。slot＝牌牆升上來的口（wallPose 那一排剛好放得下），桌布上看得到一圈縫 */
+  SET.buildTable(S, deck, {A, slot:[-8.43, WALL_Z - .69, WALL_R + .53, WALL_Z + .69]});
 
   /* 房間、椅子、燈：11 原樣，地毯換成正方的。桌子大一圈，椅子往後挪 */
   S.room = X.buildRoom(r, scene); squareRug(S.room.g);
   /* 吊燈是圓桌那個鏡位的東西；方桌的鏡頭比較高，燈罩會切掉畫面上緣 */
   S.room.g.children.forEach(o => { if(o.children.some(c => c.geometry && c.geometry.type === "ConeGeometry" && c.position.y > 6)) o.visible = false; });
-  for(let i = 0; i < 4; i++){ const c = S.room.chair(), a = i * Q; c.position.set(Math.sin(a) * 7.55, -X.TABLE_H, Math.cos(a) * 7.55); c.rotation.y = a + Math.PI; scene.add(c); fuse(c); if(!i) c.visible = false; }
+  SET.buildChairs(S, scene, 7.55);
   scene.add(new THREE.HemisphereLight(0x3a2a1c, 0x0e0906, .30));
   const lamp = new THREE.SpotLight(0xfff0dc, 128, 30, 1.06, .9, 2); lamp.position.set(-.5, 7.4, .4); lamp.target.position.set(0, 0, .2); lamp.castShadow = true;
   lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.camera.near = 2; lamp.shadow.camera.far = 16; lamp.shadow.bias = low ? -.0005 : 0; lamp.shadow.normalBias = low ? .012 : .02; lamp.shadow.radius = low ? 3 : 4; lamp.shadow.blurSamples = low ? 8 : 12;
@@ -230,23 +188,13 @@ function build(canvas){
   geo.setAttribute("aFace", new THREE.InstancedBufferAttribute(face, 2)); S.fxA = new THREE.InstancedBufferAttribute(new Float32Array(288), 2); S.fxA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aFx", S.fxA);
   deck.add(settle(im)); S.im = im; S.tiles = Array.from({length:144}, (_, i) => new Tile(i));
 
-  buildConsole(deck); buildSlots(deck); buildRing(deck); buildRack(deck);
+  buildConsole(deck); buildSlots(deck); buildRing(deck); SET.buildRack(S, deck);
   S.marker = puck(); deck.add(S.marker);
   setLook("green", "green");
 }
 export function setLook(felt, back){
   const [L, C, h] = FELT[felt] || FELT.green; S.feltMat.color.copy(oklch(L, C, h)); S.feltMat.sheenColor.copy(oklch(L + .16, C * 1.1, h));
   S.im.material.userData.u.uBack.value.setHex(BACK[back] || BACK.green); wake();
-}
-
-/* 一張椅子是三十二塊拼起來的，每一塊要叫顯示卡畫一次；三張椅子連影子快兩百次，占整桌一半。椅子只會整張搬，不會拆開動：同一種材質併成一塊，一張剩四塊 */
-function fuse(top){
-  top.updateMatrixWorld(true); const inv = top.matrixWorld.clone().invert(), L = new Map(); top.traverse(o => { if(o.isMesh) L.set(o.material, (L.get(o.material) || []).concat(o)); }); top.clear();
-  for(const [m, list] of L){
-    const g = new THREE.BufferGeometry(), A = {position:[], normal:[], uv:[]}, I = [];
-    for(const o of list){ const q = o.geometry.clone().applyMatrix4(mtx.multiplyMatrices(inv, o.matrixWorld)), n = A.position.length / 3, i = q.index; for(let k = 0, e = (i || q.attributes.position).count; k < e; k++) I.push(n + (i ? i.getX(k) : k)); for(const k in A) for(const v of q.attributes[k].array) A[k].push(v); }
-    for(const k in A) g.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === "uv" ? 2 : 3)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; top.add(o);
-  }
 }
 
 /* 影子只在真的不一樣了才重算。照原本的，每畫一次場景就重算一次：電腦上一格要畫兩次（一次上色、一次量凹凸），等於同一張影子算兩遍；
@@ -264,12 +212,12 @@ function buildConsole(deck){
   const g = new THREE.Group(); deck.add(g); S.con = g;
   const H = 2.72, top = .2;
   const glass = new THREE.MeshPhysicalMaterial({color:0x090b0c, roughness:.16, metalness:0, clearcoat:1, clearcoatRoughness:.05, envMapIntensity:.9});
-  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(rrect(H, .7), {depth:3, bevelEnabled:true, bevelSize:.05, bevelThickness:.05, bevelSegments:3, curveSegments:12}), glass);
+  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(SET.rrect(H, .7), {depth:3, bevelEnabled:true, bevelSize:.05, bevelThickness:.05, bevelSegments:3, curveSegments:12}), glass);
   body.rotation.x = -Q; body.position.y = top - 3.05; body.castShadow = body.receiveShadow = true; g.add(body);
   const pr = []; for(let i = 0; i <= 8; i++){ const a = i / 8 * Math.PI; pr.push([-Math.cos(a) * .07 + .04, top - .02 + Math.sin(a) * .07]); }
-  const fr = new THREE.Mesh(frameGeo(H, .7, pr, 12).g, S.brass); fr.castShadow = true; g.add(fr);
+  const fr = new THREE.Mesh(SET.frameGeo(H, .7, pr, 12), S.brass); fr.castShadow = true; g.add(fr);
   const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.2, .07, 10, 72), S.brass); ringB.rotation.x = Q; ringB.position.y = top + .02; g.add(ringB);
-  const pad = new THREE.Mesh(new THREE.CircleGeometry(1.17, 48), S.feltMat); pad.rotation.x = -Q; pad.position.y = top + .012; pad.receiveShadow = true; g.add(pad);
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(1.17, 48), S.feltMat); pad.rotation.x = -Q; pad.position.y = top + .012; pad.receiveShadow = true; g.add(pad); { const p = pad.geometry.attributes.position, u = pad.geometry.attributes.uv; for(let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / A / 2 + .5, p.getY(i) / A / 2 + .5); }      /* 這塊小布的毛要跟桌布一樣粗：整張桌布的貼圖縮進來的話，牌牆那圈縫也會跟著縮進來 */
   /* 玻璃罩：只要反光，不要折射（折射要多畫一次整個場景，手機吃不消，罩子這麼小也看不出來） */
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1.19, 48, 20, 0, Math.PI * 2, 0, Q), new THREE.MeshPhysicalMaterial({color:0x000000, transparent:true, blending:THREE.AdditiveBlending, roughness:.04, metalness:0, envMapIntensity:1.6, specularIntensity:1, depthWrite:false}));
   dome.scale.y = .82; dome.position.y = top + .02; dome.renderOrder = 3; g.add(dome);
@@ -310,14 +258,6 @@ function ringStep(n){
   if(!want){ S.ringOn = 0; S.ring.visible = false; return true; }
   const was = S.ringOn; S.ringOn = Math.min(1, was + .14 * n); S.ring.visible = true; S.ring.material.opacity = S.ringOn;
   S.ring.position.set(0, 0, (TD / 2 + .012) * t.s).applyQuaternion(t.q).add(t.p); S.ring.quaternion.copy(t.q); S.ring.scale.setScalar(t.s); return was !== S.ringOn;
-}
-/* 牌尺：我這邊的牌斜靠在一條胡桃木上 */
-function buildRack(deck){
-  const g = new THREE.Group(); deck.add(g); S.rack = g; S.rackBars = [];
-  const sh = new THREE.Shape(); sh.moveTo(.62, 0); sh.lineTo(.62, .20); sh.quadraticCurveTo(.60, .27, .50, .27); sh.lineTo(.44, .27); sh.lineTo(.36, .13); sh.lineTo(-.42, .13); sh.lineTo(-.62, .46); sh.quadraticCurveTo(-.68, .52, -.76, .50); sh.quadraticCurveTo(-.90, .44, -.96, 0); sh.closePath();
-  const ex = new THREE.ExtrudeGeometry(sh, {depth:1, bevelEnabled:false, curveSegments:8, steps:1}); ex.translate(0, 0, -.5); ex.rotateY(-Q);
-  const uv = ex.attributes.uv, p = ex.attributes.position; for(let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 24, p.getZ(i) * .5 + p.getY(i));
-  for(let i = 0; i < 2; i++){ const b = new THREE.Group(), m = new THREE.Mesh(ex, S.woodMat); m.castShadow = m.receiveShadow = true; b.add(m); const l = new THREE.Mesh(new THREE.BoxGeometry(1, .035, .035), S.brass); l.position.set(0, .262, -.53 + 1.06); b.add(l); g.add(b); S.rackBars.push({b, m, l}); }
 }
 /* 莊家牌：象牙圓餅刻一個「莊」 */
 function puck(){
@@ -787,7 +727,7 @@ function fit(){
   }
   S.hs = hs; S.mz = mz; S.el = el; S.home = {d:best.d, cv:best.cv};
   S.r.setPixelRatio(Math.min(devicePixelRatio || 1, w > 1400 ? 1.75 : 2)); S.r.setSize(w, h, false); const ms = w > 900 ? 2048 : 1024; if(S.lamp.shadow.mapSize.x !== ms){ S.lamp.shadow.mapSize.set(ms, ms); if(S.lamp.shadow.map){ S.lamp.shadow.map.dispose(); S.lamp.shadow.map = null; } }
-  X.fxResize(); rackFit(); frameUp(0); if(D) reseat(); S.dirty = 4; if(onFit) onFit();
+  X.fxResize(); SET.fitRack(S); frameUp(0); if(D) reseat(); S.dirty = 4; if(onFit) onFit();
 }
 let onFit = null; export const setOnFit = f => { onFit = f; };
 /* 取景可以換一種（坐了人要退一點、把頭裝進來）：S.home／S.el 永遠是「只裝得下牌桌」的算法，S.shot 是現在真的在用的。
@@ -805,9 +745,6 @@ function frameUp(ms){
 /* 取景的算法換了（人坐下來、人走了）：重算一次。ms＝鏡頭慢慢移過去；不給就直接到 */
 export function reframe(ms){ if(S && S.home){ frameUp(ms || 0); S.dirty = 4; } }
 function aim(d, cv, el, dx){ const ce = Math.cos(el), se = Math.sin(el), c = S.camera; c.position.set(dx || 0, cv * ce + d * se, -cv * se + d * ce); c.lookAt((dx || 0) * .4, cv * ce, -cv * se); c.updateMatrixWorld(); }
-function rackFit(){
-  const L = (S.rows === 2 ? 9.5 : 18.1) * S.hs; S.rackBars.forEach((x, i) => { x.b.visible = i < S.rows; x.m.scale.set(L, S.hs, S.hs); x.l.scale.set(L, S.hs, S.hs); x.l.position.set(0, .262 * S.hs, .53 * S.hs); x.b.position.set(0, i * S.tier * S.hs, S.mz - i * S.tz * S.hs); });
-}
 /* 尺寸變了：手牌、名牌的位置跟著重擺，正在飛的牌讓它飛完 */
 function reseat(){ for(let r = 0; r < 4; r++) D.river[r].forEach((id, n) => { if(!T(id).busy) T(id).put(riverPose(r, n, id)); }); for(let r = 0; r < 4; r++) lieOrStand(r, true); placeMarker(D.dealer, true); }
 /* 開場：鏡頭從高處落到座位上 */
