@@ -37,6 +37,12 @@ Object.assign(ACTS, {      /* 名字都是 grab_ 開頭，跟別的動作不會�
   grab_push:() => [[150, {rx:-.2, ry:1.05, rz:2.1, lean:13, nod:14}, E.out], [260, {rx:-.12, ry:1.05, rz:2.95, lean:24, nod:13}], [420, {}]]
 });
 
+/* 變暗。臉是另外投上去的一張畫，不吃材質的顏色（actor_skin.js）：直接調顏色只會暗到身體，四張臉照樣一樣亮，看不出現在是誰，髮際還多一圈貼上去的邊。
+   在上光之前把整張顏色（含臉）一起乘，暗的人才真的退後。D＝{value:暗到幾成} */
+export const dimmable = (m, D) => { const f = m.onBeforeCompile, key = m.customProgramCacheKey(); m.userData.dim = D; m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uDim = D; s.fragmentShader = "uniform float uDim;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uDim;"); }; m.customProgramCacheKey = () => "grab-dim" + key; m.needsUpdate = true; return m; };
+/* 淡掉的時候先畫的那一次：只畫深度 */
+export const veil = () => new THREE.MeshBasicMaterial({colorWrite:false, transparent:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
+
 /* K＝這一次抓位自己的工具箱（show_grab.js 做的：演完整個收掉，桌邊的別題還在）；g＝抽好的結果；names＝四個人的名字；ch＝我坐哪一位 */
 export function stage(K, {g, names, ch, t0}){
   K.css(CSS); K.cls("grab"); seam.hold(K.TB);
@@ -99,9 +105,7 @@ export function stage(K, {g, names, ch, t0}){
   /* ---- 人 ---- */
   const v = V();
   R.M = [0, 1, 2, 3].map(p => ({p, name:names[p], f:p, at:p, lane:0, hop:0, walk:0, step:0, yaw:0, lean:0, lit:1, show:true, A:null, fade:1}));
-  /* 變暗。臉是另外投上去的一張畫，不吃材質的顏色（actor_skin.js）：直接調顏色只會暗到身體，四張臉照樣一樣亮，看不出現在是誰，髮際還多一圈貼上去的邊。
-     在上光之前把整張顏色（含臉）一起乘，暗的人才真的退後 */
-  const dimmer = M => { M.dim = {value:1}; M.A.root.traverse(n => { if(!n.isMesh || !n.material.isMeshBasicMaterial || n.material.colorWrite === false) return; const m = n.material; if(m.userData.dim){ m.userData.dim.value = 1; M.dim = m.userData.dim; return; } const f = m.onBeforeCompile, key = m.customProgramCacheKey(), D = m.userData.dim = M.dim; m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.uDim = D; s.fragmentShader = "uniform float uDim;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uDim;"); }; m.customProgramCacheKey = () => "grab-dim" + key; m.needsUpdate = true; }); };
+  const dimmer = M => { M.dim = {value:1}; M.A.root.traverse(n => { if(!n.isMesh || !n.material.isMeshBasicMaterial || n.material.colorWrite === false) return; const m = n.material; if(m.userData.dim){ m.userData.dim.value = 1; M.dim = m.userData.dim; return; } dimmable(m, M.dim); }); };
   /* 人到了。還在演就等他那個位子沒有在走路的時候才出來，慢慢浮出來，不會憑空多一個人 */
   const enter = M => { const x = M.come; M.come = null; M.g = x.g; M.A = x.a; M.plain = !R.live /* 先照平常的樣子畫過一次，收場還原時才不用再編譯 */; dimmer(M); if(R.live){ M.fade = 0; R.run(320, e => { M.fade = e; }, {ease:E.lin, keep:1}); } R.shape = null; };
   R.join = (p, x) => { const M = R.M[p]; if(M.A || K.dead) return; M.come = x; if(!R.live) enter(M); };
@@ -118,7 +122,7 @@ export function stage(K, {g, names, ch, t0}){
     return {x:sn * n * r, y:-.88, z:cs * n * r + .1 * s2, yaw:a + Math.PI + .30 * sn, k:mix(.86, 1, s2)};
   };
   /* 立體的人淡掉。直接調透明會看穿頭髮看到後腦的皮膚，用灑點的又一臉雜訊；先只畫一次深度，再畫顏色，就只看得到最外面那一層 */
-  const ghost = M => { if(!M.skin){ const l = []; M.A.root.traverse(n => { if(n.isSkinnedMesh) l.push(n); }); M.skin = l; M.veil = []; const dm = new THREE.MeshBasicMaterial({colorWrite:false, transparent:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1}); K.on(() => dm.dispose()); for(const n of l){ const d = new THREE.SkinnedMesh(n.geometry, dm); d.bind(n.skeleton, n.bindMatrix); d.bindMode = n.bindMode; d.frustumCulled = false; d.renderOrder = 1; n.add(d); M.veil.push(d); n.renderOrder = 2; n.material.transparent = true; n.material.needsUpdate = true; } } for(const n of M.skin) n.material.opacity = M.fade; };
+  const ghost = M => { if(!M.skin){ const l = []; M.A.root.traverse(n => { if(n.isSkinnedMesh) l.push(n); }); M.skin = l; M.veil = []; const dm = veil(); K.on(() => dm.dispose()); for(const n of l){ const d = new THREE.SkinnedMesh(n.geometry, dm); d.bind(n.skeleton, n.bindMatrix); d.bindMode = n.bindMode; d.frustumCulled = false; d.renderOrder = 1; n.add(d); M.veil.push(d); n.renderOrder = 2; n.material.transparent = true; n.material.needsUpdate = true; } } for(const n of M.skin) n.material.opacity = M.fade; };
   /* 淡入淡出用完了，把人還原成平常的樣子（打牌時牆角陰影那一步認得的是原本那種）。會重新編譯材質，挑大家都不動的時候做 */
   R.solid = () => { for(const M of R.M) if(M.skin){ for(const d of M.veil) d.removeFromParent(); for(const n of M.skin){ n.renderOrder = 0; n.material.opacity = 1; n.material.transparent = false; n.material.needsUpdate = true; } M.skin = null; M.fade = 1; M.plain = true; } for(const M of R.M) if(M.dim) M.dim.value = 1; }; K.on(R.solid);
   const near = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
@@ -206,8 +210,8 @@ export function stage(K, {g, names, ch, t0}){
   const eat = e => { const own = e.target.closest && e.target.closest(OWN); if(document.querySelector("dialog[open]") || own && !own.closest(".gr-p") /* 焦點在牌上的時候，最近的是那顆按鈕，不是外面那一層 */) return; if(/^(Arrow|Enter| )/.test(e.key) && !R.over){ fast(e); const b = [...document.querySelectorAll(".gr-p button")], i = b.indexOf(document.activeElement); if(b.length && /^Arrow(Left|Right)$/.test(e.key)){ e.preventDefault(); b[i < 0 ? 0 : (i + (e.key === "ArrowLeft" ? -1 : 1) + b.length) % b.length].focus(); } if(!(e.target.closest && e.target.closest("button,a,input"))) e.preventDefault(); e.stopPropagation(); } };
   K.listen(window, "pointerdown", fast, true); K.listen(window, "keydown", eat, true);
 
-  /* 新的道具第一次畫要編譯材質，會卡住幾百毫秒。先在幕後畫過兩格，亮起來才開始算時間 */
-  R.ready = async () => { let n = 0; for(const g of R.warm) g.visible = true; S.deck.add(S.marker); S.marker.visible = true; /* 骰子和莊家牌要到一半才出場，也先畫過，不然擲出去那一下會頓 */ await new Promise(ok => { const t = K.tick(() => { if(++n === 3) for(const M of R.M) M.plain = false; if(n > 5){ t(); ok(); } }); }); K.live(); for(const g of R.warm) g.visible = false; S.marker.removeFromParent(); C.jobs.clear(); from = null; };
+  /* 新的道具第一次畫要編譯材質，會卡住幾百毫秒。先在幕後畫過兩格，亮起來才開始算時間。quick＝等待的畫面已經先備好了（grab_ready.js），人平常的樣子、淡掉的樣子各畫一格就夠 */
+  R.ready = async quick => { const [a, b] = quick ? [2, 3] : [3, 5]; let n = 0; for(const g of R.warm) g.visible = true; S.deck.add(S.marker); S.marker.visible = true; /* 骰子和莊家牌要到一半才出場，也先畫過，不然擲出去那一下會頓 */ await new Promise(ok => { const t = K.tick(() => { if(++n === a) for(const M of R.M) M.plain = false; if(n > b){ t(); ok(); } }); }); K.live(); for(const g of R.warm) g.visible = false; S.marker.removeFromParent(); C.jobs.clear(); from = null; };
   const begun = new Promise(ok => { R.reveal = () => { R.live = true; if(!R.skip) seam.lift(280); /* 還沒開演就按了跳過：一路蓋到結果出來 */ ok(); }; });
 
   /* ---- 念給螢幕閱讀器 ---- 一次一句，前一句留夠久才換下一句：四張牌一張接一張翻，直接換字的話只念得到最後一張 */
@@ -228,9 +232,10 @@ export function stage(K, {g, names, ch, t0}){
      莊家牌現在放大落在莊家面前，開局時才滑到它平常待的桌角。洗牌、發牌是牌桌自己的事 */
   R.close = () => {
     R.over = true; C.jobs.clear(); C.each.clear(); R.solid(); S.deck.rotation.y = 0; R.give(); im.specularIntensity = gloss;
-    if(!reduced){ const con = S.con, rack = S.rack, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); }, {keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
+    if(!reduced){ const con = S.con, rack = S.rack, hole = S.hole, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); if(k >= 1) hole.visible = false; }, {keep:true});
+      /* 桌布先開一個洞再讓它上來，不然骰子會從布裡冒出來。洞比盤子小一點，盤子一出來就整個蓋住 */ K.TB.anim(210, k => { hole.visible = true; hole.scale.setScalar(2.64 * k + .001); }, {ease:E.io, keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
     const m = S.marker, p0 = m.position.clone().applyAxisAngle(Y, -R.a * Q), z0 = m.scale.x, b0 = m.rotation.y - R.a * Q; m.position.copy(p0); m.rotation.y = b0;
-    if(reduced) return; const off = K.root.hear("deal restore", (_, type) => { off(); if(type === "deal") queueMicrotask(() => { const p1 = m.position.clone(), z1 = m.scale.x, b1 = m.rotation.y, d = b1 - b0 - Math.round((b1 - b0) / Math.PI / 2) * Math.PI * 2, go = k => { m.position.lerpVectors(p0, p1, k); m.scale.setScalar(mix(z0, z1, k)); m.rotation.y = b0 + d * k; }; go(0); K.TB.anim(520, go, {ease:E.io, keep:true}); }); });
+    if(reduced) return; const off = K.root.hear("deal restore", (_, type) => { off(); if(type === "deal") queueMicrotask(() => { const p1 = m.position.clone(), z1 = m.scale.x, b1 = m.rotation.y, d = b1 - b0 - Math.round((b1 - b0) / Math.PI / 2) * Math.PI * 2, go = t => { const k = E.io(t); m.position.lerpVectors(p0, p1, k); m.position.y += Math.sin(t * Math.PI) * 2.2 /* 牌牆正從它底下升上來：拿起來越過去，不要從牌裡穿過 */; m.scale.setScalar(mix(z0, z1, k)); m.rotation.y = b0 + d * k; }; go(0); K.TB.anim(520, go, {ease:E.lin, keep:true}); }); });
   };
   return R;
 }

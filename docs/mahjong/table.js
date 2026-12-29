@@ -244,7 +244,7 @@ function buildSlots(deck){
   const c = document.createElement("canvas"); c.width = 512; c.height = 64; const x = c.getContext("2d"), l = x.createLinearGradient(0, 0, 0, 64);
   l.addColorStop(0, "#0a0f0c"); l.addColorStop(.45, "#050706"); l.addColorStop(.82, "#18241d"); l.addColorStop(1, "#33493c"); x.fillStyle = l; x.fillRect(0, 0, 512, 64); x.strokeStyle = "#0b3a28"; x.lineWidth = 5; x.strokeRect(0, 0, 512, 64);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const slotMat = new THREE.MeshBasicMaterial({map:tx});
-  S.slots = [0, 1, 2, 3].map(r => { const h = new THREE.Group(); h.rotation.y = r * Q; const m = new THREE.Mesh(new THREE.PlaneGeometry(18.7, 1.62), slotMat);
+  S.slots = [0, 1, 2, 3].map(r => { const h = new THREE.Group(); h.rotation.y = r * Q; const m = new THREE.Mesh(new THREE.PlaneGeometry(18.47, 1.42), slotMat);      /* 剛好蓋住桌布上那道縫（buildTable 的 slot） */
     m.rotation.x = -Q; m.position.set(.785, .005, WALL_Z); m.scale.y = .001; m.visible = false; h.add(m);
     deck.add(h); return m; });
 }
