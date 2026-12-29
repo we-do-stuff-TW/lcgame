@@ -107,7 +107,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const port = W / h < 1.02, low = h < 520, f = port ? 15 : low ? 14 : lim(15, h * .0175, 19), [sl, sr, sb, st] = safe(); o = {W, h, port, low, f, sl, sr, sb, st};
     o.pw = port ? W - 32 : low ? lim(146, W * .27, 226) : lim(240, W * .20, 380); o.ph = f * (port || low ? 4 : 7.5) + 46; o.px = port ? 16 : W - o.pw - (low ? 12 + sr : 30); o.py = h - Math.max(sb, port ? 12 : low ? 10 : 26) - o.ph;
     o.yaw = port ? Math.PI * .75 : 2.42; o.el = port ? .70 : low ? .42 : .40; o.fov = port ? 26 : 28; o.name = port ? lim(16, W * .027, 24) : low ? 14 : f * 1.36;
-    o.code = port ? [1.24, .3] : low ? [1.18, .8] : [1.08, .8]; o.go = port ? {s:[1.16, 1.62], z:[5.6, 1.1]} : {s:[1.1, 1.5], z:[5.3, 2.3]};
+    o.code = port ? [1.24, .3] : low ? [1.18, .8] : [1.08, .8]; o.go = port ? {s:[1.16, 1.62], z:[5.6, 1.1]} : {s:[1.1, 1.5], z:[low ? 5.5 : 5.3, low ? 1.5 : 2.3]};
     const wide = port && W > 600; wall.g.scale.setScalar(wide ? .86 : port ? 1.05 : low ? 1 : .88); wall.g.position.set(WX, wide ? 3.45 : port ? 4.0 : low ? 3.4 : 3.65, port ? 7.6 : 8.0);
     D.style.setProperty("--f", f + "px"); D.classList.toggle("port", port); D.classList.toggle("low", low);
   }
@@ -130,7 +130,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 
   /* 字高固定（畫面上的點），位置跟著座位 */
   function words(){
-    const p = o.name, z = o.port ? {0:[-2.0, -3.5], 3:[2.0, -3.5], 1:[-3.05, 3.2], 2:[3.05, 3.2]} : o.low ? {0:[-1.75, -4.0], 3:[2.5, -4.0], 1:[-3.6, 3.2], 2:[3.1, 3.2]} : {0:[-2.0, -4.0], 3:[1.9, -4.0], 1:[-2.7, 3.2], 2:[2.5, 3.2]};
+    const p = o.name, z = o.port ? {0:[-2.0, -3.5], 3:[2.0, -3.5], 1:[-3.05, 3.2], 2:[3.05, 3.2]} : o.low ? {0:[-1.75, -4.0], 3:[2.5, -4.0], 1:[-3.6, 2.95], 2:[3.45, 2.95]} : {0:[-2.0, -4.0], 3:[1.9, -4.0], 1:[-2.7, 3.2], 2:[2.5, 3.2]};
     for(const r of [0, 1, 2, 3]){ const [x, y] = z[r], near = (o.port || o.low) && (r === 1 || r === 2); nam[r].trim(p, o.W * (!o.port ? .17 : near ? .24 : .34)); nam[r].lay(x, y, p, {al:near ? r === 1 ? -1 : 1 : 0}); }      /* 手機上靠鏡頭那兩位的帽簷和手會伸到桌上：字從外側對齊，長了往中間長 */
     share.lay(0, o.code[1] + (o.port ? 1.35 : 1.5), p * 1.02); again.lay(0, o.go.z[1] + (o.port ? 1.6 : 2.2), p); wait.trim(p * 1.1, o.W * .5); wait.lay(0, o.go.z[0] - .2, p * 1.1);
   }
