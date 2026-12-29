@@ -14,16 +14,16 @@ const FAR = [9, 5.2, 0], HALFWAY = .40;               /* 起點往外讓多遠�
 const LATE = 3200;                                    /* 立體的人這麼久還沒到，先讓平面的那張坐著 */
 export const HEAD = 3.72;                             /* 坐著時頭頂在桌面上多高（最高的那位），取景和按鈕都認這個 */
 
-/* turn(r)＝身體往畫面中間轉多少、see(r)＝臉往哪邊看（回給 rebase 的角度，或回一個點＝看著那裡）；from(r)＝從哪一邊的隔壁走過來（1 或 -1） */
+/* at(r)＝坐在桌子的哪一邊（0～3，跟牌局的座位同一種數法）、turn(r)＝身體往畫面中間轉多少、see(r)＝臉往哪邊看（回給 rebase 的角度，或回一個點＝看著那裡）；from(r)＝從哪一邊的隔壁走過來（1 或 -1） */
 export function folk(K, R, o){
   const {S} = R, FLOOR = -R.X.TABLE_H + .03, going = [], v = V(), w = V(), gate = {}; let beat = 0, rest = 3800, clock = 0;
-  const M = [0, 1, 2, 3].map(r => ({r, id:0, ch:"", A:null, g:null, out:1, chair:null, dim:false}));
+  const M = [0, 1, 2, 3].map(r => ({r, s:o.at(r), id:0, ch:"", A:null, g:null, out:1, chair:null, dim:false}));
 
   /* ---- 椅子 ---- 位置和方向離開時要還：牌局裡的人坐在同一張椅子上 */
-  for(const m of M){ const c = R.chairs.find(x => Math.hypot(x.position.x - Math.sin(m.r * Q) * 7.55, x.position.z - Math.cos(m.r * Q) * 7.55) < .5); if(!c) continue; const p = c.position.clone(), y = c.rotation.y, on = c.visible; m.chair = c; m.y = p.y; c.visible = true; K.on(() => { c.position.copy(p); c.rotation.y = y; c.visible = on; }); }
-  const SKEW = [.20, -.26, .30, -.16];                /* 四張椅子歪得不一樣，才像是人拉開的 */
-  const put = m => { if(!m.chair) return; const a = m.r * Q, r = 7.55 + OUT * m.out; m.chair.position.set(Math.sin(a) * r, m.y, Math.cos(a) * r); m.chair.rotation.y = a + Math.PI + SKEW[m.r] * m.out; };
-  const seat = m => { const a = m.r * Q; return {x:Math.sin(a) * SIT.r, y:SIT.y, z:Math.cos(a) * SIT.r, yaw:a + Math.PI + o.turn(m.r)}; };
+  for(const m of M){ const c = R.chairs.find(x => Math.hypot(x.position.x - Math.sin(m.s * Q) * 7.55, x.position.z - Math.cos(m.s * Q) * 7.55) < .5); if(!c) continue; const p = c.position.clone(), y = c.rotation.y, on = c.visible; m.chair = c; m.y = p.y; c.visible = true; K.on(() => { c.position.copy(p); c.rotation.y = y; c.visible = on; }); }
+  const SKEW = [.30, -.16, .20, -.26];                /* 四張椅子歪得不一樣，才像是人拉開的 */
+  const put = m => { if(!m.chair) return; const a = m.s * Q, r = 7.55 + OUT * m.out; m.chair.position.set(Math.sin(a) * r, m.y, Math.cos(a) * r); m.chair.rotation.y = a + Math.PI + SKEW[m.s] * m.out; };
+  const seat = m => { const a = m.s * Q; return {x:Math.sin(a) * SIT.r, y:SIT.y, z:Math.cos(a) * SIT.r, yaw:a + Math.PI + o.turn(m.r)}; };
   const place = m => { const z = seat(m); m.g.position.set(z.x, z.y, z.z); m.g.rotation.y = z.yaw; m.g.scale.setScalar(SIT.k); m.g.updateMatrixWorld(true); };
 
   /* ---- 臉往哪邊 ---- 換機位的時候只改「平常的方向」，頭自己慢慢轉過去，不會一格就換臉 */
@@ -40,8 +40,8 @@ export function folk(K, R, o){
   /* ---- 走路 ---- */
   const drop = x => { if(x.off) x.off(); if(x.dark) x.dark.g.visible = false; };
   const walk = (m, to, x) => {      /* to＝1 走進來坐下、-1 起身走出去 */
-    x.legs || legs(x); x.dark = x.dark || shade(K); const s = o.from(m.r), d = -s, p = (m.r - d + 4) % 4, L = {leg:(x.legs.a + x.legs.b) * .93, k:SIT.k, pace:1};
-    x.trip = to > 0 ? trip(x, p, m.r, {d, lane:FAR}, L) : trip(x, m.r, p, {d:-d, lane:[...FAR].reverse()}, L); x.t = to > 0 ? UP + (x.trip.end - UP) * HALFWAY : 0; x.stop = to > 0 ? x.trip.all : UP + (x.trip.end - UP) * (1 - HALFWAY + .04); x.was = {...x.A.cur}; x.t0 = x.t; x.way = to; x.sat = false;
+    x.legs || legs(x); x.dark = x.dark || shade(K); const s = o.from(m.r), d = -s, p = (m.s - d + 4) % 4, L = {leg:(x.legs.a + x.legs.b) * .93, k:SIT.k, pace:1};
+    x.trip = to > 0 ? trip(x, p, m.s, {d, lane:FAR}, L) : trip(x, m.s, p, {d:-d, lane:[...FAR].reverse()}, L); x.t = to > 0 ? UP + (x.trip.end - UP) * HALFWAY : 0; x.stop = to > 0 ? x.trip.all : UP + (x.trip.end - UP) * (1 - HALFWAY + .04); x.was = {...x.A.cur}; x.t0 = x.t; x.way = to; x.sat = false;
   };
   const stride = (m, x, ms) => {
     x.t = Math.min(x.stop, x.t + ms); const t = x.t, a = x.trip.at(t), e = a.stand, z = seat(m), g = x.g, k = SIT.k, lx = Math.cos(a.h), lz = -Math.sin(a.h), P = {}, b = 1 - lim((t - x.t0) / 150, 0, 1);
@@ -62,7 +62,7 @@ export function folk(K, R, o){
     if(!old) K.later(LATE, () => { if(m.id === id && !m.A) card(m, true); }); else if(o.swap) o.swap(r);
     const A = await actor(ch); if(K.dead || m.id !== id){ if(A) A.dispose(); return; } if(!A){ if(old){ drop(m); m.A = m.g = null; } return card(m, true); }
     const g = new THREE.Group(); g.add(A.root); g.scale.setScalar(SIT.k); S.scene.add(g); if(m.A) drop(m); const flat = m.card && m.card.visible; card(m, false); Object.assign(m, {A, g, is:ch, legs:null, trip:null, off:K.own(() => { A.dispose(); g.removeFromParent(); })}); A.beat = 0; tint(m);
-    if(typeof how === "function") how = how(); settle(m); if(how === "walk" && !reduced && !old && !flat){ /* 兩個人從同一邊進來：後面那位等一下，不要疊在一起走 */ const s = o.from(r) > 0 ? r : (r + 3) % 4, t = Math.max(clock, gate[s] || 0); gate[s] = t + 780; g.visible = false; m.wait = t; legs(m); walk(m, 1, m); } else{ m.out = 0; put(m); if(!reduced && o.hello && o.hello(r)) A.go("idle"); if(o.home) o.home(r); } K.wake();
+    if(typeof how === "function") how = how(); settle(m); if(how === "walk" && !reduced && !old && !flat){ /* 兩個人從同一邊進來：後面那位等一下，不要疊在一起走 */ const s = o.from(r) > 0 ? m.s : (m.s + 3) % 4, t = Math.max(clock, gate[s] || 0); gate[s] = t + 780; g.visible = false; m.wait = t; legs(m); walk(m, 1, m); } else{ m.out = 0; put(m); if(!reduced && o.hello && o.hello(r)) A.go("idle"); if(o.home) o.home(r); } K.wake();
   };
 
   /* ---- 每一格 ---- 四個人一起呼吸：各數各的話，加起來每一格都有人在動，桌子停不下來 */
