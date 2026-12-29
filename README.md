@@ -100,6 +100,9 @@ deno run -A          scripts/mahjong_cues.ts            # 桌上的毛筆字、�
 MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_people.ts # 桌邊的人：坐對人、沒有牌留在半空、載不到照樣打（ONLY=fps 量流暢度）
 MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_room.ts   # 桌邊的房間：選角色、聊天、規則、換掉電腦、退回原本那一頁、打字的時候輪到我吃碰
 MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_grab.ts   # 開局的抓位：按一張、跳過、完全不按、素材拿不到、演到一半壞掉或離開
+MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_keep.ts   # 撐不撐得住：換桌布牌背、顯示卡斷線、進出等待畫面、打十局，顯示卡裡的東西不准一直長
+MJ_PEOPLE=<素材夾> deno run -A scripts/mahjong_seam.ts   # 換頁的接縫：沒有黑的、鏡頭沒有跳、不該露出來的沒有露出來
+deno run -A          scripts/mahjong_drag.ts            # 手指推牌：牌黏著手指、放手才決定、推回去收得回來
 
 人物素材不在這個 repo（公開的）。有素材夾（cast.json、pNN.glb、pNN.webp、pNN_f.webp、pNN_c.webp）的話用 MJ_PEOPLE 指過去；
 mahjong_net_play、mahjong_show、mahjong_cues 不給也能跑，測到的是「素材拿不到」的樣子。
