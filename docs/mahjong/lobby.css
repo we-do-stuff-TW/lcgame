@@ -5,7 +5,7 @@
 /* ---- 地 ----
    石板灰＋七層光暈，照 11 的 body 與 body::before。鋪在頁面底下一層、不鋪在大廳或房間自己身上：
    兩頁進場都是淡進來，底跟著淡的話，大廳換到房間那一下會透出後面的牌桌 */
-body:is(.in-lobby,.in-room)::before{content:"";position:fixed;inset:0;z-index:49;pointer-events:none;background:
+.hush,body:is(.in-lobby,.in-room)::before{content:"";position:fixed;inset:0;z-index:49;background:
   radial-gradient(circle at 18% 6%,rgba(255,255,255,.050),transparent 9%),
   radial-gradient(circle at 42% 11%,rgba(255,255,255,.038),transparent 11%),
   radial-gradient(circle at 24% 27%,rgba(255,255,255,.046),transparent 12%),
@@ -14,9 +14,14 @@ body:is(.in-lobby,.in-room)::before{content:"";position:fixed;inset:0;z-index:49
   radial-gradient(circle at 89% 78%,rgba(255,255,255,.052),transparent 13%),
   radial-gradient(circle at 58% 92%,rgba(255,255,255,.062),transparent 18%),
   radial-gradient(125% 95% at 50% 14% in oklab,var(--glow) 0%,var(--felt) 58%,var(--felt-deep) 100%),var(--felt-deep)}
+body:is(.in-lobby,.in-room)::before{pointer-events:none;animation:lbIn .24s var(--e-std) both}
+/* 同一塊底，蓋在最上面（seam.js 的 hush）。寫在網頁裡、不等程式：剛打開的那一兩秒就是這塊，不是黑的 */
+.hush{z-index:51}
 /* 後面的牌桌看不到也不能走得到：不藏的話 Tab 會走進被蓋住的「計分」「坐下」。
    用 visibility 不用 display：display:none 的畫布量起來是 0×0，回到牌桌時會停在錯的尺寸（11 的 closeRoom 踩過） */
 body:is(.in-lobby,.in-room)>:is(.table,.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden}
+/* 底鋪上來的那一下桌子還在：直接藏掉的話，離開牌桌是黑一格再換頁 */
+body:is(.in-lobby,.in-room)>.table{transition:visibility 0s .24s}
 .lobby,.room{font-size:14px;line-height:1.5}
 :is(.lobby,.room,.rm-edit):focus{outline:0}
 .lobby :is(h1,h2),.room :is(h1,h2){margin:0;text-wrap:balance}

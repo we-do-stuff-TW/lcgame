@@ -53,3 +53,20 @@ export const seam = {
   land(){ if(!held) return; const a = seam.take(); if(a) TB.arrive((cam, k) => seam.lead(cam, a, k)); seam.lift(300); },
   drop(){ clearTimeout(late); held = false; from = null; wipe(pic); pic = null; document.body.classList.remove("seamed"); }
 };
+
+/* 大廳那塊石板灰（index.html 的 #hush），蓋在最上面。剛打開網頁、從大廳走進來，桌子還在搬、材質還在編：底下那幾步（空桌、原本那一頁、等待的畫面）一步一步露出來就是一直跳，
+   所以蓋到站好了才一次淡掉 */
+const cover = () => document.getElementById("hush");
+let fading = null;
+export const hush = {
+  get on(){ const e = cover(); return !!e && !e.hidden && !fading; },
+  /* 鋪上來。字在它底下，所以看起來是大廳的字先收掉、底沒有動 */
+  async down(){
+    const e = cover(); if(!e || hush.on) return; if(fading){ fading.onfinish = null; fading.cancel(); fading = null; } e.hidden = false; e.style.pointerEvents = ""; if(calm()) return;
+    e.animate({opacity:[0, 1]}, {duration:140, easing:"ease-out"}); await new Promise(r => setTimeout(r, 150));
+  },
+  up(ms){
+    const e = cover(); if(!e || e.hidden || fading) return; if(!ms || calm()){ e.hidden = true; return; } e.style.pointerEvents = "none";
+    const a = fading = e.animate({opacity:[1, 0]}, {duration:ms, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"}); a.onfinish = () => { fading = null; e.hidden = true; a.cancel(); };
+  }
+};
