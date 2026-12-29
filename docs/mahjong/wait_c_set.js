@@ -37,7 +37,7 @@ export function tiles(K, R){
   const hit = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; if(dx * dx + dz * dz > .37) return false; for(const n of [...ax(a.a), ...ax(b.a)]) if(Math.abs(dx * n[0] + dz * n[1]) > half(a.a, n) + half(b.a, n)) return false; return true; };
   for(let i = 0, t = 0; i < 108 && t < 60000; t++){
     /* 中間密、外面疏，像一雙手剛推開 */
-    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 3.62 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
+    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 3.46 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
   }
   const byX = put.slice().sort((a, b) => a.x - b.x), n3 = Math.floor(put.length / 3), heap = {3:byX.slice(0, n3), 2:byX.slice(n3, put.length - n3), 1:byX.slice(put.length - n3)};
   const T = []; for(let r = 0; r < 4; r++) for(let k = 0; k < 18; k++) for(let y = 0; y < 2; y++){

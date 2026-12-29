@@ -162,8 +162,8 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const name = A.seats()[0].name || "", l = slot(), px = o.f, from = (l.me - .46) * o.pitch, to = A.code() ? tight() ? (l.code + 3.42) * o.pitch - px * 5 : (l.code + 1.5) * o.pitch - px * 3 : o.W / 2 - 24, wide = Math.min(7, (to - from) / px - (A.pick ? 3.6 : 0)), size = c => /[\x20-\x7e]/.test(c) ? .56 : 1, s = [...name]; let n = s.reduce((a, c) => a + size(c), 0); const cut = n > wide; while(n > wide - 1 && cut && s.length > 1) n -= size(s.pop());
     return mine.say([[cut ? s.join("") + "…" : name, CREAM], ...(A.pick ? [["換角色", GOLD]] : [])]);
   };
-  /* 橫的左右兩位：牌牆到他的手之間只有六個字寬，離線那兩個字放不下就換到名字下面 */
-  const names = () => { let m = false; for(const r of [1, 2, 3]){ const s = seated[r]; if(!s.kind) continue; const l = label(r, s), side = !o.port && r !== 2; m = say[r].say(side && s.away ? l.map(p => [p]) : [l], side ? o.low ? 5.8 : 6.4 : o.cut) || m; } return m; };
+  /* 橫的左右兩位：牌牆到他的手之間只有六個字寬，離線那兩個字放不下就換到名字下面；橫拿手機更窄，AI 也是 */
+  const names = () => { let m = false; for(const r of [1, 2, 3]){ const s = seated[r]; if(!s.kind) continue; const l = label(r, s), side = !o.port && r !== 2; m = say[r].say(side && (s.away || o.low) ? l.map(p => [p]) : [l], side ? o.low ? 5.8 : 6.4 : o.cut) || m; } return m; };
   const title = i => nameOf(i) || A.seats()[0].name;
   const law = () => { const q = A.rule(), b = A.link || (q.edit ? "改規則" : "看規則"), l = q.brief.map(s => s.replace(/(\D) (?=\d)/g, "$1 ")); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + q.brief.join("，") : b); const key = l.join("|") + b; if(note.key === key) return false; note.key = key; note.redraw((g, w, h) => { g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = INK; const x = w * .10; g.font = `700 ${h * .20}px ${SERIF}`; g.fillText(l[0] || "", x, h * .20); g.font = `700 ${h * .165}px ${SERIF}`; g.fillText(l.slice(1).join("  "), x, h * .46); g.fillStyle = RED; g.font = `700 ${h * .19}px ${SERIF}`; g.fillText(b, x, h * .76); }); return true; };
   /* 哪些字現在該看得到 */
