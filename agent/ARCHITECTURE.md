@@ -36,13 +36,20 @@
 | `docs/mahjong/engine.js`、`veil.js`、`cast.js` | 麻將的規則、每個座位看得到什麼、角色代號。純函式；伺服器那份由 `scripts/mahjong_sync.py` 複製 | `startHand`／`act`／`think`；`cloakGame`／`fill`；`CAST` |
 | `docs/mahjong/game.js` | 麻將的流程與介面：一個人打、連線共用。換頁只有 `toLobby`／`toRoom`／`toTable`／`toSolo` 四支 | `window.MJ` |
 | `docs/mahjong/table.js`、`online.js`、`net.js` | 立體牌桌；照伺服器說的一件一件演；請求與推播 | `play(ev)`／`restore(G)`；`createOnline`；`createNet` |
+| `docs/mahjong/tile_look.js` | 牌的長相：形狀、牌面刻痕、樹脂的著色器、貼在桌上那一圈暗。等待畫面自己擺的牌也用這一份（`table.js` 的 `kit`） | `tileGeo`／`atlas`／`tileMat`／`settle` |
+| `docs/mahjong/table_set.js` | 桌布、桌沿、桌底下、椅子、牌尺。每一種料併成一塊，顯示卡畫一次。椅子外框照 11 的 `chair()`，人坐在上面，不准動 | `buildTable`／`buildChairs`／`buildRack`／`fitRack` |
+| `docs/mahjong/calm_ao.js` | 畫質「高」才有的牆角陰影：去掉牌側面的雜點 | `calm(Pass, nth)` |
+| `docs/mahjong/drag.js` | 手指推牌：牌黏著手指走，放手才決定打出去還是收回來。點一下、什麼時候能打，還是 `game.js` 管 | `createDrag(TB)` |
+| `docs/mahjong/seam.js` | 換頁的接縫：上一頁最後一格蓋著、鏡頭從它停的地方滑過去（`seam`）；大廳那塊底（`hush`） | `seam.hold`／`lift`／`take`；`hush.down`／`up` |
 | `docs/mahjong/show.js`、`show_kit.js`、`show_*.js` | 牌桌上的演出，一題一個檔。加東西、聽事件、蓋掉某一塊都經過工具箱 K，離開那一頁由它整個拆掉 | `SHOWS`；`K.hear`／`K.over`／`K.gate` |
 | `docs/mahjong/actor*.js`、`people.js`、`people_store.js` | 桌邊立體的人；誰坐哪張椅子與鏡頭；名字、頭像、模型去哪拿 | `actor(id)`；`table(K)`；`BASE` |
 | `docs/mahjong/fingers.js` | 每一根手指單獨控制（比中指、握拳、攤平）；手的模型沒有分五根的人是 `null` | `A.fingers.to(手, 手勢, 幾成, 毫秒)` |
 | `docs/mahjong/show_emote.js`、`emote_*.js` | 做動作：自己冒出來演、桌邊三位演、道具與聲音、畫面上那顆鈕 | `K.bag.emote.act(r, 名字)`；`emote_acts.js` 的 `EMOTES` |
 | `docs/mahjong/lian_*.js` | 連莊的旗子：三款布、站哪裡、連四以後掛什麼 | `show_lian.js` 的 `WAY`；`lian_more.js` 的 `MORE` |
-| `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g)` |
-| `docs/mahjong/lobby.js`、`room_*.js` | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
+| `docs/mahjong/room_look.js` | 書房裡桌椅以外的東西：地板、護牆板、書櫃和書、壁爐、窗。對 `stage11.js` 做好的房間動手，不改它 | `dressRoom(room)` |
+| `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g, {low, nap})` |
+| `docs/mahjong/lobby.js`、`room_*.js`（`room_look.js` 除外） | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
+| `docs/mahjong/room_pick.js`、`wait_a*.js`、`wait_b*.js`、`wait_c*.js` | 等待畫面三案（a 砌牌等人、b 走進書房、c 坐下來等），在等他挑。沒挑就是 `room_scene.js` 那一版 | `room_pick.js` 的 `WAIT`；每案都是 `scene(K, A)`，網址 `?wait=a` 臨時換 |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
 ## 架構不變量(⚠️ 動手前先看)
@@ -84,6 +91,8 @@
 | 麻將：連四以上掛什麼 | `docs/mahjong/lian_more.js` 的 `MORE`（燈籠 `lamp`、令旗 `ling`、繡球 `ball`） |
 | 麻將：比中指用自己的手還是泡棉大手 | `docs/mahjong/emote_acts.js` 的 `FINGER` |
 | 麻將：人物素材的網址（換一批） | `docs/mahjong/people_store.js` 的 `BASE` |
+| 麻將：等待畫面用哪一案 | `docs/mahjong/room_pick.js` 的 `WAIT`；挑定之後刪掉沒挑中的 `wait_*.js` |
+| 麻將：桌布、牌背的顏色 | `docs/mahjong/table.js` 的 `FELT`、`BACK`；網頁介面上的牌背色在 `game.js` 的 `look` |
 | 麻將：台數、規則 | `docs/mahjong/engine.js`（改完跑 `scripts/mahjong_sync.py`，函式要重新部署） |
 
 <!-- 每次 Claude 問過一次「這要改哪」之後,把答案沉澱成一列。 -->
