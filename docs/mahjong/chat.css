@@ -90,7 +90,8 @@ body:has(.res:not([hidden])) .talk .lines{display:none}
 body:has(.res:not([hidden])) .talk{justify-content:flex-start}
 
 /* ---- 開房頁右欄，手機橫拿：放不下一欄紀錄，改放字幕＋「說點什麼」 ---- */
-.ch.mini{flex:none!important;gap:8px;margin-top:auto;padding-top:12px}
+/* 字幕和打字框中間那 8 點只給原本那一欄：它的高度隨內容長。等待畫面把這一塊搬到本子上（.r2-ch），那張紙剛好兩行高、打字框自己有一條線，多 8 點就把上面那行的頭切掉 */
+.ch.mini{flex:none!important;margin-top:auto;padding-top:12px}.rm-sheet>.ch.mini{gap:8px}
 .ch.mini .ch-cap{position:static;display:flex;min-height:0}
 .ch.mini .ch-fake{position:static;flex:none;width:100%}
 

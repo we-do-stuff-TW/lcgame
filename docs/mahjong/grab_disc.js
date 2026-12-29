@@ -7,6 +7,7 @@
    所以紅色在這一段只出現一次，出現就是莊；門風也等到這時候才寫上名牌 */
 import { stage, dice, wash, THREE, V, Q, E, U, WIND, mix, clamp, reduced, sum } from "./grab_base.js";
 import { canvas, word, tex, reliefIn, gold, orm } from "./lian_kit.js";
+import { seam } from "./seam.js";
 
 const RI = 3.75, RO = 9.0, RM = 6.45, TS = 1.75;
 /* 盤面：拉絲的銅、兩道刻線、四個放牌的凹槽、一圈刻度。
@@ -170,7 +171,10 @@ export const play = async (K, o) => {
   const rise = () => {
     if(reduced) return;
     /* 直拿：上一頁的桌子是正的、三家排在對面。從那個樣子開始，一邊滑一邊轉成斜的、大家回到各自的那一邊（落座那一段倒過來）。一上來就是斜的話，淡掉那一下整個房間像跳了一格 */
-    if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
+    /* 上一頁本來就站在房間角落、斜斜看著桌子：桌子直接擺成斜的，鏡頭的起點跟著它轉，畫面一模一樣，大家也已經在自己那一邊。
+       照舊從正的轉過去的話，遠處那個人會從左邊滑到右邊 */
+    if(K.port && Math.abs(seam.az - R.a * Q) < .4) seam.turn(-R.a * Q);
+    else if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
     const hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); b.h = -1; put.k = 1; for(const t of T) t.up = -1.7; hole.visible = true; hole.scale.setScalar(.001); R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
     /* 洞全開了，盤邊才到洞口：早一點的話外圈會從還沒開的布裡穿出來 */ R.run(240, e => { hole.scale.setScalar(r * e + .001); }, {ease:E.io, delay:190}); R.at(350, () => R.snd("rise", 0, .8)); R.run(420, e => { b.h = e - 1; }, {delay:350}).then(() => { hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:640}).then(() => R.snd("place", 0, .5));
   };

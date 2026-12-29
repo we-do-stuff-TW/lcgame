@@ -445,7 +445,13 @@ async function dawn(){
   while(h === hop && room && !document.body.classList.contains("r2on") && performance.now() - t0 < 1500) await beat();
   await beat(); await beat(); if(h === hop) hush.up(420);
 }
-function depart(f){ if(leaving) return; leaving = true; const h = hop; seam.fade(furniture).then(() => { if(h !== hop) return; leaving = false; seam.hold(TB, true); f(); }); }
+/* 先問這一頁要不要收（等待畫面的 gate("leave")）：不是自己按開始的人，是伺服器說開了才知道，桌上的牌還堆著、鏡頭還站在別的地方，馬上抄就是一張淡掉的牌牆。
+   自己按的那條路早就收好了，它當場就說好了，不會收第二次。最多等一秒六；這時候牌局的事照收（net.js 存著），坐下來才從頭演。
+   go＝還要不要走，每等完一次問一次：收到一半牌局可能又不開了 */
+function depart(f, go){
+  if(leaving) return; leaving = true; const h = hop, off = () => { if(h !== hop) return true; if(!go || go()) return false; leaving = false; return true; };      /* 人已經在別頁了：leaving 是那一頁的事，不要碰 */
+  SHOW.gate("leave", null, 1600, true).then(() => off() || seam.fade(furniture)).then(() => { if(off()) return; leaving = false; seam.hold(TB, true); f(); });
+}
 function clear(keep){
   run++; hop++; leaving = false; if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
@@ -457,7 +463,8 @@ let up = false, onUp; const booted = new Promise(r => { onUp = r; });
 /* 坐到牌桌前：演出先掛好（鏡頭怎麼取景是它決定的）才擺牌。先擺牌的話，重新整理回來會看到手牌滑一張牌的寬度，剛好在你要按下去的時候。
    檔案平常在前一頁就拿好了，這裡等不到一格；網路太慢最多等四秒，晚到的自己補上 */
 function onTable(f){ const h = hop; SHOW.enter("table"); SHOW.ready(4000).then(() => { if(h === hop && at === "table"){ f(); dawn(); } }); }
-function toTable(live){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } if(live && at === "room" && !seam.on) return depart(() => { if(NET.room && NET.room.phase !== "lobby") toTable(true); else seam.drop(); }); clear(live); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; shy = !!live; $("seats").hidden = shy; G = null; clearBar(); paintSeats(); onTable(() => { if(live && !seam.on) TB.arrive(); ONLINE.start(live); CHAT.paint(); }); }
+/* live＝從等人的房間看著開的；gone＝那一頁已經收好、抄好了 */
+function toTable(live, gone){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toTable(live); }); } if(live && at === "room" && !gone) return depart(() => toTable(true, true), () => !!NET.room && NET.room.phase !== "lobby"); clear(live); at = "table"; ON = true; L.close(); TB.doze(false); scores = [0, 0, 0, 0]; $("bar").hidden = false; shy = !!live; $("seats").hidden = shy; G = null; clearBar(); paintSeats(); onTable(() => { if(live && !seam.on) TB.arrive(); ONLINE.start(live); CHAT.paint(); }); }
 function toSolo(){ if(!up){ const h = ++hop; return booted.then(() => { if(h === hop) toSolo(); }); } clear(); ON = false; G = null; L.close(); TB.doze(false); menu(); CHAT.paint(); dawn(); }
 const entered = d => walkIn(() => { if((NET.room || d.room).phase === "lobby") toRoom(); else toTable(false); });
 const login = next => { location.href = "../login.html?next=" + encodeURIComponent(location.pathname + (next || "")); };

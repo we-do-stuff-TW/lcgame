@@ -145,11 +145,12 @@ export function createShow({game, list, only}){
     has:slot => kits.some(k => k.slots[slot] || k.gates[slot]),
     /* 問有沒有人要畫這一塊：後掛的先問。都不要就回空的 */
     ask(slot, ...a){ for(const k of kits.slice().reverse()){ const f = k.slots[slot]; if(!f) continue; const v = safe(k, f, ...a); if(v !== undefined && v !== null && v !== false) return v; } },
-    /* 等有掛的人演完。ms 到了還沒演完就把那一題拆掉，牌局先走。回最後一個有給的東西 */
-    async gate(name, ctx, ms){
+    /* 等有掛的人演完。ms 到了還沒演完就把那一題拆掉，牌局先走。回最後一個有給的東西。
+       keep＝到了不拆、直接往下走：這一頁馬上就要換掉的時候用。拆了反而露出它底下原本那一頁，剛好在要抄最後一格的時候 */
+    async gate(name, ctx, ms, keep){
       let out = null;
       for(const k of kits.slice()){ const f = k.gates[name]; if(!f || k.dead) continue; let t = 0; const cap = new Promise(r => { t = setTimeout(r, ms, "cap"); });
-        const v = await Promise.race([Promise.resolve(safe(k, f, ctx)).catch(() => null), k.gone, cap]); clearTimeout(t); if(v === "cap") fail(k, new Error("「" + name + "」演太久")); else if(v) out = v; }
+        const v = await Promise.race([Promise.resolve(safe(k, f, ctx)).catch(() => null), k.gone, cap]); clearTimeout(t); if(v === "cap"){ if(!keep) fail(k, new Error("「" + name + "」演太久")); }else if(v) out = v; }
       return out;
     }
   };
