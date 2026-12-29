@@ -109,7 +109,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const lean = () => { const k = soft(grow); o.now = mix(o.hs, o.hs2, k); bar.fit(o.now, bar.z(o.hs) / U, o.al, o.len * mix(1, o.hs / o.hs2, k)); };
 
   /* ---- 誰在哪 ---- */
-  const crew = folk(K, R, {eye, snd, sat:r => { snd("seat", {pan:[0, .4, 0, -.4][r], gain:.5}); deck.build(r, seated[r].kind && seated[r].kind !== "open"); reveal(r, 620); }});
+  const crew = folk(K, R, {eye, snd, sat:r => { snd("seat", {pan:[0, .4, 0, -.4][r], gain:.5}); deck.build(r, seated[r].kind && seated[r].kind !== "open"); settled(r); }});
 
   /* ---- 尺上的牌 ---- 單位是一張牌的間距，0 是正中間 */
   const slot = () => A.code() ? {me:-3.55, code:-2.05, go:[2.6, 3.6]} : {me:-2.4, code:0, go:[-.5, .5]}, st = V(), flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Q, 0, 0));
@@ -129,13 +129,15 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 
   /* ---- 字 ---- */
   let cand = -1;
-  /* 名字跟著人：他坐定、牌疊起來、面前空出來了才浮出來；走的時候先等他起身 */
-  const seen3 = {1:1, 2:1, 3:1}, reveal = (r, wait) => { const a = seen3[r]; R.run("name" + r, 240, (_, k) => { seen3[r] = a + (1 - a) * k; }, null, reduced ? 0 : wait); };
+  /* 名字跟著人：人還在走過來，名字先亮在他的椅背上；坐定、牌疊起來、面前空出來了，才換到他面前的桌布。走的時候先等他起身。lit＝亮幾成、down＝已經在桌布上 */
+  const lit = {1:1, 2:1, 3:1}, down = {1:true, 2:true, 3:true};
+  const reveal = (r, wait) => { const a = lit[r]; R.run("name" + r, 240, (_, k) => { lit[r] = a + (1 - a) * k; fades(); }, null, reduced ? 0 : wait); };
+  const settled = r => { if(down[r] || seated[r].kind === "open") return reveal(r, 0); const a = lit[r]; R.run("name" + r, reduced ? 1 : 160, (_, k) => { lit[r] = a * (1 - k); if(k >= 1 && !down[r]){ down[r] = true; words(); K.later(0, () => reveal(r, 460)); } fades(); }); };
   const label = (r, s) => s.kind === "open" ? [[boss ? "放一個 AI" : "空位", boss ? GOLD : SOFT]] : [[s.name, s.away ? DIM : CREAM], ...(s.away ? [["離線", DIM]] : s.kind === "ai" && !s.plain ? [["AI", SOFT]] : [])];
   function words(){
     const {f, port, low} = o, big = port ? f : low ? 14 : f * 1.12;
     /* 空位的字在椅背上；有人坐就移到他面前的桌布，緊貼著他那面牆下緣：字壓在衣服上會跟著衣服的顏色忽明忽暗。橫的左右兩位旁邊本來就是暗的，立在手邊 */
-    for(const r of [1, 2, 3]){ const c = crew.spec(r).p, m = say[r], e = R.cam.position.z, over = seated[r].kind !== "open" || r === 2 && pk.on, z = over ? -3.03 : -5.3; if(port || r === 2) m.stand(V(c[0] * (e - z) / (e - (over ? c[2] : -7.4)), over ? 0 : port ? .84 : .68, z), o.say, over ? o.say * .95 : 0); else m.stand(V(Math.sign(c[0]) * (over ? 5.35 : 6.1), .98, .35), o.say); }
+    for(const r of [1, 2, 3]){ const c = crew.spec(r).p, m = say[r], e = R.cam.position.z, over = seated[r].kind !== "open" && down[r] || r === 2 && pk.on, z = over ? -3.03 : -5.3; if(port || r === 2) m.stand(V(c[0] * (e - z) / (e - (over ? c[2] : -7.4)), over ? 0 : port ? .84 : .68, z), o.say, over ? o.say * .95 : 0); else m.stand(V(Math.sign(c[0]) * (over ? 5.35 : 6.1), .98, .35), o.say); }
     const l = slot(), p = 1.022 * U * o.now, z = 5.69, px = f, sx = x => R.px(bar.at(x * p).p)[0]; mine.at(sx(l.me - .46), z, px, -1); share.at(sx(l.code + (tight() ? 3.42 : 1.5)), z, px, tight() ? 1 : 0); done.at(o.W / 2, z, px * 1.12, 0);
     const a = bar.at((l.go[0] + l.go[1]) / 2 * p); wait.stand(a.p.clone().add(V(0, .02, .1)), big);
   }
@@ -151,7 +153,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 哪些字現在該看得到 */
   function fades(){
     const g = 1 - lim(0, grow * 2.2, 1), r = 1 - lim(0, rise * 5, 1), c = 1 - lim(0, come * 1.6 - .1, 1), op = (m, v) => { m.material.opacity = v; m.visible = v > .01; };
-    say[1].fade(seen3[1] * g * r * c); say[3].fade(seen3[3] * g * r * c); say[2].fade((pk.on ? Math.max(g * seen3[2], lim(0, grow * 2.4 - 1.4, 1)) : seen3[2] * g) * r * c); wait.fade(boss ? 0 : g * r * c); op(mine, g * r); op(share, code.length ? g * r * (1 - lim(0, full * 2.4, 1)) : 0); op(done, lim(0, grow * 2.4 - 1.4, 1) * r); op(note, 1 - lim(0, grow * 1.8, 1)); if(ruleOn) note.visible = false;
+    say[1].fade(lit[1] * g * r * c); say[3].fade(lit[3] * g * r * c); say[2].fade((pk.on ? Math.max(g * lit[2], lim(0, grow * 2.4 - 1.4, 1)) : lit[2] * g) * r * c); wait.fade(boss ? 0 : g * r * c); op(mine, g * r); op(share, code.length ? g * r * (1 - lim(0, full * 2.4, 1)) : 0); op(done, lim(0, grow * 2.4 - 1.4, 1) * r); op(note, 1 - lim(0, grow * 1.8, 1)); if(ruleOn) note.visible = false;
   }
 
   /* ---- 看不見的按鈕 ---- */
@@ -235,7 +237,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
       if(i !== got[r] || old.kind !== s.kind){ got[r] = i; if(i >= 0) look(i); marks(); crew.set(r, i < 0 ? "" : CAST[i], fresh ? "walk" : "fade"); if(now) deck.build(r, i >= 0, true); else if(i < 0) deck.build(r, false); }
       if(!pk.on) crew.tint(r, s.away ? .5 : 1); const ai = hit["ai" + r], w = who[r], kick = w.firstChild; ai.hidden = s.kind !== "open" || !boss; ai.setAttribute("aria-label", SIDE[r] + "空位，放一個 AI"); ai.setAttribute("aria-disabled", !!s.busy);
       w.hidden = s.kind === "open" || !boss || !!s.keep; if(w.hidden || old.pid !== s.pid) w.classList.remove("on"); kick.textContent = "移除"; kick.setAttribute("aria-label", "移除 " + s.name); kick.setAttribute("aria-disabled", !!s.busy);
-      if(!now && (fresh || old.kind !== "open" && s.kind === "open")){ seen3[r] = 0; if(!fresh) reveal(r, 760); }
+      if(!now && (fresh || old.kind !== "open" && s.kind === "open")){ lit[r] = 0; down[r] = !fresh || !(o.port || r === 2); reveal(r, fresh ? 120 : 760); }
       if(!now && old.kind && (old.kind !== s.kind || old.pid !== s.pid)) tell(s.kind === "open" ? old.name + "離開了" : s.name + "坐下了"); letters(s.name);
     }
     if(names()) moved = true;
