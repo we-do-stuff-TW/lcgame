@@ -11,16 +11,20 @@ export const canvas = (w, h) => { const c = document.createElement("canvas"); c.
 export const word = (g, ch, x, y, s, o) => { o = o || {}; if(ch.length > 1){ /* 兩個字以上擠進一個字的格子：上下疊、各自縮小 */ const k = ch.length, q = s / k * 1.12, dy = s * (o.sy || 1) / k; for(let i = 0; i < k; i++) word(g, ch[i], x, y + (i - (k - 1) / 2) * dy, q, Object.assign({}, o, {sy:(o.sy || 1) / 1.12})); return; }
   const p = new Path2D(ch === "十" ? undefined : glyphPath(ch)); if(ch === "十"){ const one = new Path2D(glyphPath("一")); p.addPath(one, {a:1, b:0, c:0, d:1, e:0, f:-90}); p.addPath(one, {a:0, b:1.02, c:.92, d:0, e:0, f:20}); } g.save(); g.translate(x, y); g.scale(s / 1000, s / 1000 * (o.sy || 1)); g.lineJoin = "round"; g.lineWidth = o.fat === undefined ? 30 : o.fat; if(o.line){ g.stroke(p); } else{ g.fill(p); g.stroke(p); } g.restore(); };
 export const tex = (K, c, srgb) => { const t = new THREE.CanvasTexture(c); if(srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = K.S.maxAniso || 8; t.generateMipmaps = true; K.on(() => t.dispose()); return t; };
-/* 灰階高度→法線。先糊開再算差分，浮雕的邊才是圓的。不用 canvas 的 filter（iPhone 不認） */
-export function relief(K, c, k, rad){
-  const w = c.width, h = c.height, src = c.getContext("2d").getImageData(0, 0, w, h).data; let a = new Float32Array(w * h), b = new Float32Array(w * h); for(let i = 0; i < a.length; i++) a[i] = src[i * 4] / 255;
+/* 灰階高度→法線。先糊開再算差分，浮雕的邊才是圓的。不用 canvas 的 filter（iPhone 不認）。
+   一張一千點見方的要算四五十毫秒：reliefIn 每算幾十列就讓一次手，等待的畫面一格算一點（grab_ready.js）；急著要的用 relief，一口氣算完 */
+export function* reliefIn(K, c, k, rad){
+  const w = c.width, h = c.height, src = c.getContext("2d").getImageData(0, 0, w, h).data; yield; let a = new Float32Array(w * h), b = new Float32Array(w * h); for(let i = 0; i < a.length; i++) a[i] = src[i * 4] / 255; yield;
   const r = rad === undefined ? 2 : rad, n = 1 / (r * 2 + 1); if(r) for(let pass = 0; pass < 2; pass++){
-    for(let y = 0; y < h; y++){ const o = y * w; let s = 0; for(let x = -r; x <= r; x++) s += a[o + clamp(x, 0, w - 1)]; for(let x = 0; x < w; x++){ b[o + x] = s * n; s += a[o + Math.min(w - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } }
-    for(let x = 0; x < w; x++){ let s = 0; for(let y = -r; y <= r; y++) s += b[clamp(y, 0, h - 1) * w + x]; for(let y = 0; y < h; y++){ a[y * w + x] = s * n; s += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x]; } } }
+    for(let y = 0; y < h; y++){ const o = y * w; let s = 0; for(let x = -r; x <= r; x++) s += a[o + clamp(x, 0, w - 1)]; for(let x = 0; x < w; x++){ b[o + x] = s * n; s += a[o + Math.min(w - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } if(y % 64 === 63) yield; }
+    for(let x = 0; x < w; x++){ let s = 0; for(let y = -r; y <= r; y++) s += b[clamp(y, 0, h - 1) * w + x]; for(let y = 0; y < h; y++){ a[y * w + x] = s * n; s += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x]; } if(x % 64 === 63) yield; } }
   const [o, g] = canvas(w, h), im = g.createImageData(w, h), d = im.data;
-  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = y * w + x, dx = (a[y * w + Math.max(0, x - 1)] - a[y * w + Math.min(w - 1, x + 1)]) * k, dy = (a[Math.min(h - 1, y + 1) * w + x] - a[Math.max(0, y - 1) * w + x]) * k, L = 1 / Math.sqrt(dx * dx + dy * dy + 1), j = i * 4; d[j] = (dx * L * .5 + .5) * 255; d[j + 1] = (dy * L * .5 + .5) * 255; d[j + 2] = (L * .5 + .5) * 255; d[j + 3] = 255; }
+  for(let y = 0; y < h; y++){ for(let x = 0; x < w; x++){ const i = y * w + x, dx = (a[y * w + Math.max(0, x - 1)] - a[y * w + Math.min(w - 1, x + 1)]) * k, dy = (a[Math.min(h - 1, y + 1) * w + x] - a[Math.max(0, y - 1) * w + x]) * k, L = 1 / Math.sqrt(dx * dx + dy * dy + 1), j = i * 4; d[j] = (dx * L * .5 + .5) * 255; d[j + 1] = (dy * L * .5 + .5) * 255; d[j + 2] = (L * .5 + .5) * 255; d[j + 3] = 255; } if(y % 64 === 63) yield; }
   g.putImageData(im, 0, 0); return tex(K, o);
 }
+/* 一格做一點的那種，一口氣做完 */
+export const rush = g => { let r; do r = g.next(); while(!r.done); return r.value; };
+export const relief = (K, c, k, rad) => rush(reliefIn(K, c, k, rad));
 /* 粗糙度放綠、金屬放藍（three 讀的就是這兩格） */
 export const orm = (rough, metal) => `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`;
 /* 書房的環境光很暗，純金屬只照得出一片褐色；留一點漫射，燈打下來才是金的 */

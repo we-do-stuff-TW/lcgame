@@ -6,37 +6,39 @@
    坐哪裡＝白牌找盤上同一個字，亮的是金色；誰是莊＝紅色的莊牌先落在他面前，盤子才轉、把東送過去，這時候東才變紅。
    所以紅色在這一段只出現一次，出現就是莊；門風也等到這時候才寫上名牌 */
 import { stage, dice, wash, THREE, V, Q, E, U, WIND, mix, clamp, reduced, sum } from "./grab_base.js";
-import { canvas, word, tex, relief, gold, orm } from "./lian_kit.js";
+import { canvas, word, tex, reliefIn, gold, orm } from "./lian_kit.js";
 
 const RI = 3.75, RO = 9.0, RM = 6.45, TS = 1.75;
-/* 盤面：拉絲的銅、兩道刻線、四個放牌的凹槽、一圈刻度 */
-function plate(K){
+/* 盤面：拉絲的銅、兩道刻線、四個放牌的凹槽、一圈刻度。
+   盤子這三支都是做一點讓一次手（yield）：grab_ready.js 在等待的畫面閒著的時候一格做一點，來不及的進來才一口氣做完 */
+function* plate(K){
   const N = 1024, k = N / 2 / RO, [c, g] = canvas(N, N), [o, og] = canvas(N, N), [z, zg] = canvas(N, N); for(const x of [g, og, zg]) x.translate(N / 2, N / 2);
   g.fillStyle = "#c08a35"; g.fillRect(-N, -N, N * 2, N * 2); og.fillStyle = orm(.36, .85); og.fillRect(-N, -N, N * 2, N * 2); zg.fillStyle = "#999"; zg.fillRect(-N, -N, N * 2, N * 2);
-  for(let r = RI * k; r < RO * k; r += 1.1){ const v = Math.random(); g.strokeStyle = v < .5 ? `rgb(255 226 150 / ${.05 + v * .16})` : `rgb(70 36 6 / ${(v - .5) * .3})`; g.lineWidth = 1.2; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
+  let n = 0; for(let r = RI * k; r < RO * k; r += 1.1){ if(++n % 40 === 0){ g.getImageData(0, 0, 1, 1); /* 畫布會把筆畫存著，等有人要看才一次畫完：先叫它畫掉這一段 */ yield; } const v = Math.random(); g.strokeStyle = v < .5 ? `rgb(255 226 150 / ${.05 + v * .16})` : `rgb(70 36 6 / ${(v - .5) * .3})`; g.lineWidth = 1.2; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
   const line = (r, w) => { for(const [x, col] of [[g, "#6b430f"], [zg, "#333"]]){ x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.arc(0, 0, r * k, 0, 7); x.stroke(); } }; line(RI + .34, 5); line(RO - .34, 5); line(RO - .92, 2.5);
   for(let i = 0; i < 72; i++){ const a = i / 72 * Math.PI * 2, L = i % 18 === 0 ? 0 : i % 6 === 0 ? .5 : .32; if(!L) continue; for(const [x, col] of [[g, "#6b430f"], [zg, "#333"]]){ x.strokeStyle = col; x.lineWidth = i % 6 ? 2.4 : 4.5; x.beginPath(); x.moveTo(Math.sin(a) * (RO - .40) * k, Math.cos(a) * (RO - .40) * k); x.lineTo(Math.sin(a) * (RO - .40 - L) * k, Math.cos(a) * (RO - .40 - L) * k); x.stroke(); } }
-  for(let i = 0; i < 4; i++) for(const [x, col] of [[g, "#160a06"], [og, orm(.5, 0)], [zg, "#000"]]){ x.save(); x.rotate(Math.PI / 4 + i * Q); x.translate(0, RM * k); x.beginPath(); x.roundRect(-TS * .60 * k, -TS * .76 * k, TS * 1.2 * k, TS * 1.52 * k, .22 * k); x.fillStyle = col; x.fill(); if(x === g){ x.strokeStyle = "#ffe2a0"; x.lineWidth = 3; x.stroke(); } x.restore(); }
-  const om = tex(K, o); return new THREE.MeshPhysicalMaterial({map:tex(K, c, true), roughnessMap:om, metalnessMap:om, roughness:1, metalness:1, normalMap:relief(K, z, 1.8, 1), normalScale:new THREE.Vector2(.7, .7), envMapIntensity:3.2, emissive:0x3a1c00, emissiveIntensity:.5, clearcoat:.4, clearcoatRoughness:.15});
+  for(let i = 0; i < 4; i++) for(const [x, col] of [[g, "#160a06"], [og, orm(.5, 0)], [zg, "#000"]]){ x.save(); x.rotate(Math.PI / 4 + i * Q); x.translate(0, RM * k); x.beginPath(); x.roundRect(-TS * .60 * k, -TS * .76 * k, TS * 1.2 * k, TS * 1.52 * k, .22 * k); x.fillStyle = col; x.fill(); if(x === g){ x.strokeStyle = "#ffe2a0"; x.lineWidth = 3; x.stroke(); } x.restore(); } yield;
+  const om = tex(K, o), nor = yield* reliefIn(K, z, 1.8, 1); return new THREE.MeshPhysicalMaterial({map:tex(K, c, true), roughnessMap:om, metalnessMap:om, roughness:1, metalness:1, normalMap:nor, normalScale:new THREE.Vector2(.7, .7), envMapIntensity:3.2, emissive:0x3a1c00, emissiveIntensity:.5, clearcoat:.4, clearcoatRoughness:.15});
 }
 /* 四個風各一塊黑漆圓牌，字是描金浮雕；起莊的那一塊換成硃紅、升起來 */
-function medal(K, ch){
+function* medal(K, ch){
   const N = 320, [c, g] = canvas(N, N), [o, og] = canvas(N, N), [z, zg] = canvas(N, N); g.fillStyle = "#fff"; g.fillRect(0, 0, N, N); og.fillStyle = orm(.34, 0); og.fillRect(0, 0, N, N); zg.fillStyle = "#000"; zg.fillRect(0, 0, N, N);
   const [e, eg] = canvas(N, N); eg.fillStyle = "#000"; eg.fillRect(0, 0, N, N); for(const [x, col] of [[g, "#1c1206"], [og, orm(.36, .55)], [zg, "#fff"], [eg, "#ffc65a"]]){ x.fillStyle = x.strokeStyle = col; word(x, ch, N / 2, N / 2, N * .74, {fat:44}); x.lineWidth = 7; x.beginPath(); x.arc(N / 2, N / 2, N * .455, 0, 7); x.stroke(); }
-  const om = tex(K, o), mask = tex(K, e, true), mat = new THREE.MeshPhysicalMaterial({color:0x140705, map:tex(K, c, true) /* 字底下是暗的：紅底疊上金光會變粉紅 */, roughnessMap:om, metalnessMap:om, roughness:1, metalness:1, normalMap:relief(K, z, 1.7, 2), normalScale:new THREE.Vector2(.9, .9), specularIntensity:.22, envMapIntensity:1.5, emissive:0xffffff, emissiveMap:mask, emissiveIntensity:.62}), rim = new THREE.MeshPhysicalMaterial({color:0x140705, roughness:.3, clearcoat:1, clearcoatRoughness:.1, envMapIntensity:1.6});
+  yield; const om = tex(K, o), mask = tex(K, e, true), nor = yield* reliefIn(K, z, 1.7, 2), mat = new THREE.MeshPhysicalMaterial({color:0x140705, map:tex(K, c, true) /* 字底下是暗的：紅底疊上金光會變粉紅 */, roughnessMap:om, metalnessMap:om, roughness:1, metalness:1, normalMap:nor, normalScale:new THREE.Vector2(.9, .9), specularIntensity:.22, envMapIntensity:1.5, emissive:0xffffff, emissiveMap:mask, emissiveIntensity:.62}), rim = new THREE.MeshPhysicalMaterial({color:0x140705, roughness:.3, clearcoat:1, clearcoatRoughness:.1, envMapIntensity:1.6});
   const G = new THREE.Group(), top = new THREE.Mesh(new THREE.CircleGeometry(2.12, 64), mat), edge = new THREE.Mesh(new THREE.LatheGeometry([[2.28, -.5], [2.28, .16], [2.22, .24], [2.12, .26]].map(a => new THREE.Vector2(...a)), 64), rim); top.rotation.x = -Q; top.position.y = .261; edge.castShadow = top.receiveShadow = true; G.add(top, edge); G.tint = (k, red) => { mat.color.setHex(0x140705).lerp(WARM, k).lerp(RED, red); rim.color.setHex(0x140705).lerp(BRASS, k).lerp(RED, red); rim.emissive.copy(BRASS).multiplyScalar(.34 * k * (1 - red)); const m = Math.max(k * .95, red * .55); mat.emissiveIntensity = .62 + m; mat.specularIntensity = .22 * (1 - Math.max(k, red)); mat.envMapIntensity = 1.5 - 1.1 * Math.max(k, red); };      /* 燈照在我面前那一塊上會反白：亮起來的時候把亮面收掉 */ return G;
 }
 const RED = new THREE.Color(0xc0170f), WARM = new THREE.Color(0x301404), BRASS = new THREE.Color(0xd9a03c);
-function props(K){
-  const g = new THREE.Group(), side = gold({color:0xe0a644, roughness:.26, metalness:.9, envMapIntensity:3.6}), face = plate(K), H = .42;
+/* 整組道具，還沒放到桌上；做的、丟的都是 grab_ready.js。K 只用到 on（丟掉的時候叫誰）和 S.maxAniso */
+export function* props(K){
+  const g = new THREE.Group(), side = gold({color:0xe0a644, roughness:.26, metalness:.9, envMapIntensity:3.6}), face = yield* plate(K), H = .42;
   const ring = new THREE.Mesh(new THREE.RingGeometry(RI, RO, 160, 1), face), p = ring.geometry.attributes.position, u = ring.geometry.attributes.uv; for(let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / RO / 2 + .5, p.getY(i) / RO / 2 + .5); ring.rotation.x = -Q; ring.position.y = H; ring.receiveShadow = true;
-  const lathe = pr => { const m = new THREE.Mesh(new THREE.LatheGeometry(pr.map(a => new THREE.Vector2(a[0], a[1])), 160), side); m.castShadow = true; side.side = THREE.DoubleSide; return m; }; const spin = new THREE.Group(); spin.add(ring); g.add(spin, lathe([[RO + .30, 0], [RO + .30, H - .02], [RO + .20, H + .10], [RO + .04, H + .10], [RO, H]]), lathe([[RI, H], [RI - .02, H + .16], [RI - .14, H + .20], [RI - .28, H + .14], [RI - .34, .10]]));
+  const lathe = pr => { const m = new THREE.Mesh(new THREE.LatheGeometry(pr.map(a => new THREE.Vector2(a[0], a[1])), 160), side); m.castShadow = true; side.side = THREE.DoubleSide; return m; }; const spin = new THREE.Group(), rims = [lathe([[RO + .30, 0], [RO + .30, H - .02], [RO + .20, H + .10], [RO + .04, H + .10], [RO, H]]), lathe([[RI, H], [RI - .02, H + .16], [RI - .14, H + .20], [RI - .28, H + .14], [RI - .34, .10]])]; spin.add(ring); g.add(spin, ...rims);
   const bowl = new THREE.Mesh(new THREE.CircleGeometry(RI - .3, 80), new THREE.MeshPhysicalMaterial({color:0x4a0d10, roughness:.95, sheen:1, sheenRoughness:.5, sheenColor:new THREE.Color(0xff5a50)})); bowl.rotation.x = -Q; bowl.position.y = .10; bowl.receiveShadow = true; g.add(bowl);
-  const word = [0, 1, 2, 3].map(w => { const m = medal(K, WIND[w]); g.add(m); return m; }); K.put(g); const red0 = bowl.material.color.clone();
+  yield; const word = []; for(let w = 0; w < 4; w++){ const m = yield* medal(K, WIND[w]); g.add(m); word.push(m); yield; } const red0 = bowl.material.color.clone();
   /* 盤子進出桌上的洞：盤面和洞口差不多高的時候，兩層會互相咬成一圈鋸齒。洞（table.js 的 S.hole）為了不讓桌布透上來往前拉了一點，盤子不在定位的時候也往前拉一樣多，高低才比得準。
      整片過了洞口才畫，剛出洞口是暗的、再上來才亮；收下去倒過來 */
   const lay = [face, bowl.material], dim = (h, up) => .12 + .88 * Math.max(0, Math.min(1, h / up)); for(const m of lay){ m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; }
-  const skim = h => { const a = h + H - .02, b = h + .10 - .02, v = dim(a, .36); for(const m of lay) m.polygonOffset = h < 0; ring.visible = a > 0; bowl.visible = b > 0; face.color.setScalar(v); face.emissiveIntensity = .5 * v; face.envMapIntensity = 3.2 * v; const u = dim(b, .075); bowl.material.color.copy(red0).multiplyScalar(u); bowl.material.sheen = u; /* 絨布的紅大半是絨毛那一層的 */ };
+  const skim = h => { const a = h + H - .02, b = h + .10 - .02, v = dim(a, .36); for(const m of lay) m.polygonOffset = h < 0; ring.visible = a > 0; bowl.visible = b > 0; rims.forEach((m, i) => { m.visible = h + H + [.10, .20][i] > .10; });      /* 兩圈金邊是立起來的，往前拉會從布裡透出來：等它真的高過洞口再畫 */ face.color.setScalar(v); face.emissiveIntensity = .5 * v; face.envMapIntensity = 3.2 * v; const u = dim(b, .075); bowl.material.color.copy(red0).multiplyScalar(u); bowl.material.sheen = u; /* 絨布的紅大半是絨毛那一層的 */ };
   return {g, spin, word, H, side, skim};
 }
 
@@ -63,9 +65,10 @@ const BEAT = {
 const SPD = (() => { const v = x => x < .30 ? E.sine(x / .30) : x < .60 ? 1 : mix(1, .34, E.sine((x - .60) / .40)), l = [0]; for(let i = 1; i <= 100; i++) l.push(l[i - 1] + v((i - .5) / 100)); return x => { const f = clamp(x, 0, 1) * 100, i = Math.min(99, f | 0); return mix(l[i], l[i + 1], f - i) / l[100]; }; })();
 const drop = x => x < .42 ? .10 * E.sine(x / .42) : .10 + .90 * (1 - Math.pow(1 - (x - .42) / .58, 3)) + .05 * Math.sin((x - .42) / .58 * Math.PI) * (x - .42);
 
-/* 演完整段才回來（R.close 之後桌子就是空的、人坐在新的位子上，接著洗牌） */
+/* 演完整段才回來（R.close 之後桌子就是空的、人坐在新的位子上，接著洗牌）。o.kit＝備好的那一盒 */
 export const play = async (K, o) => {
-  const R = stage(K, o), {P, T, sfx, C, S} = R, low = innerHeight < 520, G = props(K), B = BEAT, big = K.port ? 3.1 : 2.7;
+  const R = stage(K, o), {P, T, sfx, C, S} = R, low = innerHeight < 520, G = o.kit.props, B = BEAT, big = K.port ? 3.1 : 2.7;
+  S.deck.add(G.g); K.on(() => G.g.removeFromParent());
   R.log = []; const mark = n => { R.log.push([n, C.t]); if(!R.jump) performance.mark("grab:" + n); };
   /* 直拿的手機：桌子斜著擺（轉八分之一圈），四個人在畫面的四個角，寬度才夠放大；正著擺的話左右兩位一定被切，或是全部縮小 */
   R.a = K.port ? -.5 : 0;
@@ -169,9 +172,9 @@ export const play = async (K, o) => {
     /* 直拿：上一頁的桌子是正的、三家排在對面。從那個樣子開始，一邊滑一邊轉成斜的、大家回到各自的那一邊（落座那一段倒過來）。一上來就是斜的話，淡掉那一下整個房間像跳了一格 */
     if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
     const hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); b.h = -1; put.k = 1; for(const t of T) t.up = -1.7; hole.visible = true; hole.scale.setScalar(.001); R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
-    R.run(260, e => { hole.scale.setScalar(r * e + .001); }, {ease:E.io, delay:200}); R.at(330, () => R.snd("rise", 0, .8)); R.run(420, e => { b.h = e - 1; }, {delay:330}).then(() => { hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:640}).then(() => R.snd("place", 0, .5));
+    /* 洞全開了，盤邊才到洞口：早一點的話外圈會從還沒開的布裡穿出來 */ R.run(240, e => { hole.scale.setScalar(r * e + .001); }, {ease:E.io, delay:190}); R.at(350, () => R.snd("rise", 0, .8)); R.run(420, e => { b.h = e - 1; }, {delay:350}).then(() => { hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:640}).then(() => R.snd("place", 0, .5));
   };
-  await R.ready(); performance.mark("grab:0"); const up = rise(); R.reveal(); await Promise.all([R.glide(B.enter), up]); R.M[0].show = R.chairs[0].show = true; await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
+  await R.ready(o.kit.done); performance.mark("grab:0"); const up = rise(); R.reveal(); await Promise.all([R.glide(B.enter), up]); R.M[0].show = R.chairs[0].show = true; await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
   /* 銅盤沉下去，換平常打牌的盤子升上來 */
   /* 牌、字牌、骰子先收進盤子裡，盤子再整塊沉進桌上的洞，洞合起來。直接往下沉的話，厚的東西會留在桌布上，看起來是盤子先不見 */
   if(!reduced){ const d0 = D.g.position.y, hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); R.snd("rise", 0, .8);
