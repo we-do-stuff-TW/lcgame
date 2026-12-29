@@ -6,6 +6,7 @@
    全程同一副牌：房號是我那排抽出來的四張，立在我面前；人到齊了翻回去，牆才補滿。換角色用的十八張臉是我那排的上層，一張一位。
 
    按「開始」：字、房號、本子先收掉，牌牆從縫裡降下去、還散著的牌滑進桌子中間的洞，鏡頭同時一路往桌子中間落下去。桌面乾淨了才送出去，換頁抄走的那一格（seam.js）就是一張空桌子，抓位的銅盤直接從那裡升上來。
+   別人按的也一樣收，只是反過來：先聽到開局了，收完才換頁（gate "leave"）。正在對面換角色就不收了，直接淡過去。
 
    鏡頭就是我坐的地方，所以平常看不到我自己，只看得到我面前的牌和印在布上的名字。換角色時鏡頭繞到對面，看坐在椅子上的我。
    印在布上的字：米白是資訊，金色才能按。HTML 只在上面放一層看不見的按鈕（滑鼠、鍵盤、報讀都靠它）。
@@ -20,7 +21,7 @@ import { hud, pad } from "./room_hud.js";
 import { START } from "./room_glyph.js";
 import { tiles, OUT } from "./wait_a_tiles.js";
 import { folk, CHAIR } from "./wait_a_folk.js";
-import { eye as spot, between, stand, lens } from "./seam.js";
+import { seam, eye as spot, between, stand, lens } from "./seam.js";
 
 const CREAM = "#e9e4cf", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", START_WORD = "開始", N = CAST.length, F = 96;
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x)), sm = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); };
@@ -47,7 +48,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 
   /* ---- 狀態 ---- 都是 0–1：grow 換角色、full 四排合起來、dive 按了開始往桌子中間去、mute 字和房號收掉、come 剛進來坐下。
      swept 按了開始之後桌上收到第幾毫秒；starting 1 正在收、2 送出去了 */
-  let o = null, grow = 0, full = 0, dive = 0, mute = 0, swept = 0, come = reduced ? 1 : 0, chat = 0, talk = A.talk(), boss = A.boss(), starting = 0, again = false, tuck = false;
+  let o = null, grow = 0, full = 0, dive = 0, mute = 0, swept = 0, come = reduced ? 1 : 0, chat = 0, talk = A.talk(), boss = A.boss(), starting = 0, tidied = null, again = false, tuck = false;
   /* 這一桌已經開打了（按的人不一定是我）。這時候外面的字全部會換成「牌局進行中」那一套，不能照抄 */
   const played = () => { const r = K.MJ.NET.room; return !!A.code() && !!r && r.phase !== "lobby"; };
 
@@ -213,7 +214,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 照 A 現在說的重擺。沒變的不動 */
   function sync(now){
     if(K.dead || !o && !now) return;
-    /* 開局的路上：桌上正在收，外面說什麼都不改字。別人按的：字和房號趕快收掉就好，換頁馬上就來 */
+    /* 開局的路上：桌上正在收，外面說什麼都不改字。別人按的：字和房號先收，桌上的等換頁來叫（gate "leave"） */
     if(!now && played()){ if(!mute){ tuck = true; hush(110); } return; } if(starting === 1 || starting === 2 && A.busy()) return;
     if(starting === 2 || mute === 1) undo();      /* 沒開成 */
     const L = A.seats(), old0 = boss; boss = A.boss(); let moved = old0 !== boss;
@@ -295,17 +296,23 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
      字收掉、桌上收乾淨、鏡頭往桌子中間落下去，三件事同一刻開始；桌面空了才送出去。換頁的時候抄走的是最後那一格（seam.js），上面還有什麼，就會一直留到下一頁搬好。
      鏡頭起步快、後面越走越慢，不停死：抄下來的那張圖會很慢地往前靠，剛好接上。只走到九成，剩下的換頁之後由抓位接著走，全程都是往前 */
   const hush = ms => { const a = mute; D.classList.add("off"); R.run("mute", ms, k => { mute = a + (1 - a) * k; table(); note(); }, k => k); }, FALL = 2600, fall = t => (1 - (1 + 5 * t) * Math.exp(-5 * t)) / (1 - 14 * Math.exp(-13));
-  K.listen(hit.go, "click", () => {
-    if(starting || pk.on || played()) return; again = A.word !== START_WORD; starting = 1; hit.go.setAttribute("aria-disabled", true); snd("slam"); const send = () => { starting = 2; A.start(); }; o.goal = again ? desk() : o.over; hush(220); if(reduced){ if(!again){ B.pack(); swept = 1e4; table(); } return send(); }
+  /* early＝桌面空了之前多久就說好了：後面還有等伺服器回話、字淡掉的時間。收過了不收第二次，自己按的人換頁的時候還會再被問一次 */
+  const tidy = early => tidied || (tidied = new Promise(ok => {
+    o.goal = again ? desk() : o.over; hush(220); if(reduced){ if(!again){ B.pack(); swept = 1e4; table(); } return ok(); }
+    /* 換角色才剛要去、快回來了：一邊坐回去一邊收 */
+    if(pk.on || grow){ const a = grow; pk.on = false; D.classList.remove("pick"); R.run("grow", 420, (_, k) => { grow = a * (1 - k); furniture(); if(k >= 1) pk.hidden = true; }); }
     /* 接回打到一半的那一桌：桌上本來就有牌，四面牆留著 */
     const keep = again && gather.at === 1 && full === 1, all = keep ? 0 : B.pack(), far = again ? 1 : .9; if(all > 700) for(const t of [240, 380, 520, 650]) K.later(t, () => snd("tumble", {gain:.5})); if(!keep) K.later(all > 700 ? 420 : 170, () => snd("rise", {gain:.5}));
     R.run("fall", FALL, k => { const t = k * FALL; dive = far * fall(t / 1000); if(!keep) swept = Math.max(1, t); table(); aim(); }, k => k);
-    /* 單機按下去之後還要四百毫秒才抄（show_start.js 的 250、字淡掉的 130）；連線最快一百多。抄的時候桌面要空、鏡頭要慢下來了 */
-    K.later(Math.max(all, 900) - (A.code() ? 150 : 380), send);
-  });
+    K.later(Math.max(all, 900) - early, ok);
+  }));
+  /* 單機按下去之後還要四百毫秒才抄（show_start.js 的 250、字淡掉的 130）；連線最快一百多。抄的時候桌面要空、鏡頭要慢下來了 */
+  K.listen(hit.go, "click", () => { if(starting || pk.on || played()) return; again = A.word !== START_WORD; starting = 1; hit.go.setAttribute("aria-disabled", true); snd("slam"); tidy(A.code() ? 150 : 380).then(() => { starting = 2; if(!played()) A.start(); }); });
+  /* 別人按的。正在對面看自己：桌子在背後，收了也看不到，鏡頭回來還要轉半圈，字淡掉就走 */
+  K.gate("leave", () => { if(tidied) return tidied; if(seam.aside(cam)) return; starting = 2; return tidy(130); });
   /* 沒開成（連不上、有人先走了）：牌原路回來、鏡頭退回座位、字再出來 */
   function undo(){
-    starting = 0; D.classList.remove("off"); hit.go.setAttribute("aria-disabled", false); const m = mute, d = dive, s = swept; const back = () => { mute = dive = swept = 0; tuck = false; if(s){ B.leave(0); B.close(full); } }, due = () => { for(const r of [1, 2, 3]) if(seated[r].kind !== "open" && (P.has(r) || flat[r] && flat[r].visible)) sat(r); gather(); lay(); }; if(reduced){ back(); due(); return; }
+    starting = 0; tidied = null; D.classList.remove("off"); hit.go.setAttribute("aria-disabled", false); const m = mute, d = dive, s = swept; const back = () => { mute = dive = swept = 0; tuck = false; if(s){ B.leave(0); B.close(full); } }, due = () => { for(const r of [1, 2, 3]) if(seated[r].kind !== "open" && (P.has(r) || flat[r] && flat[r].visible)) sat(r); gather(); lay(); }; if(reduced){ back(); due(); return; }
     R.run("mute", 1, () => {}); R.run("fall", 760, (_, k) => { const e = io(k); mute = m * (1 - sm(k * 2 - 1)); dive = d * (1 - e); swept = s && Math.max(1, Math.min(s, 1200) * (1 - e)); if(k >= 1) back(); table(); note(); aim(); if(k >= 1) due(); });
   }
   for(const b of D.querySelectorAll(".r2-t")) K.listen(b, "click", () => { snd("tap"); A[b.dataset.t](); });
@@ -353,7 +360,7 @@ body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!impor
 .r2-msg{position:absolute;z-index:7;top:calc(58px + var(--sat));left:50%;translate:-50% 0;margin:0;padding:8px 18px;max-width:calc(100% - 48px);border-radius:99px;font-size:max(14px,calc(var(--f)*.9));color:var(--ink);background:rgb(96 20 14/.94);box-shadow:0 6px 20px rgb(0 0 0/.45)}
 .r2.pick>:is(.hit,.r2-who){visibility:hidden}
 /* 開打了：字跟著桌上的一起收。按鈕留在原地只是按不到，藏起來的話打字打到一半的游標會掉 */
-.r2-top,.r2-msg{transition:opacity .2s ease-out}.r2.off>:is(.r2-top,.r2-msg){opacity:0}.r2.off .r2-kick{opacity:0!important}.r2.off :is(button,.r2-who){pointer-events:none;outline-color:transparent!important}
+.r2-top,.r2-msg,.r2-rule{transition:opacity .2s ease-out}.r2.off>:is(.r2-top,.r2-msg,.r2-rule){opacity:0}.r2.off .r2-kick{opacity:0!important}.r2.off :is(button,.r2-who){pointer-events:none;outline-color:transparent!important}
 .r2 [aria-disabled=true]{cursor:default}
 .r2-who{position:absolute;z-index:2;display:grid;place-items:end center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .r2-kick{min-height:44px;margin-bottom:-16px;padding:0 20px;font:700 max(15px,calc(var(--f)*1.02))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#ffe9b8;background:linear-gradient(#9c1d13,#7d130b);border-radius:6px;box-shadow:inset 0 0 0 3px #7d130b,inset 0 0 0 4px rgb(217 169 78/.8),0 5px 14px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
@@ -363,7 +370,7 @@ body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!impor
 .r2-ln{position:absolute;left:0;touch-action:pan-y;cursor:grab;z-index:1}.r2-ln:active{cursor:grabbing}
 /* 夾板上的聊天：話、重送、跳到最新、打字框都是 chat.js 那一份，這裡只換成寫在紙上的樣子 */
 .r2-ch{position:absolute;left:0;top:0;z-index:4;box-sizing:border-box;padding:calc(var(--f)*.5) calc(var(--f)*1) 0;color:${INK};--r:calc(var(--f)*1.75)}
-.r2-ch>:is(.ch,.ch-bar){position:relative;inset:auto;display:flex!important;flex-direction:column;gap:0!important /* chat.css 給的 8 點會把手機橫拿剛好兩行的本子擠掉一行的頭 */;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:none;font-size:var(--f);pointer-events:auto}
+.r2-ch>:is(.ch,.ch-bar){position:relative;inset:auto;display:flex!important;flex-direction:column;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:none;font-size:var(--f);pointer-events:auto}
 .r2-ch>[hidden],.r2-ch>:empty{display:none!important}
 .r2-ch .ch-hd{display:none}
 .r2-ch .ch-list{padding:0;-webkit-mask-image:none;mask-image:none;scrollbar-width:none}

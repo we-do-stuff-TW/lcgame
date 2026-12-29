@@ -21,9 +21,13 @@ const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 let pic = null, from = null, held = false, late = 0, TB = null;
 const wipe = p => { if(!p) return; p.remove(); p.width = p.height = 0;      /* 手機的記憶體小，一整張畫面大的圖不等瀏覽器自己收 */ };
 const read = cam => eye(cam.position.toArray(), cam.quaternion.toArray(), cam.fov);
+/* 上一頁的鏡頭繞到桌子旁邊、對面去了（換角色、看牆上的規則）：滑回來等於半圈，整間房間在眼前掃過去，誰坐哪裡也跟著轉暈。偏超過這麼多就不滑，直接淡過去。
+   七十度：站在房間角落看的那一案偏四十五度，照滑 */
+const WIDE = 1.2, aside = cam => Math.abs(read(cam).az) > WIDE;
 
 export const seam = {
   /* 蓋著，還沒有人接手 */ get on(){ return held; },
+  /* 這個鏡頭偏得太開，接下來不會滑。上一頁拿來決定要不要費工夫把桌子收好、鏡頭走回來 */ aside,
   /* 上一頁自己加在桌子上面的字先淡掉（底下的畫面還是活的），不然字會比桌子早一步不見。old＝一直都在的那幾塊，不碰 */
   async fade(old){
     const L = [...document.body.children].filter(n => !old.has(n) && n.offsetWidth && n.tagName !== "DIALOG").map(n => n.animate({opacity:0}, {duration:130, easing:"ease-out", fill:"forwards"})); if(!L.length) return;
@@ -32,9 +36,9 @@ export const seam = {
   /* 蓋上。已經蓋著就沿用：從等待畫面一路蓋到抓位搬好，中間經過好幾支程式，誰先叫都一樣 */
   hold(tb, near){
     if(held) return true; TB = tb; const S = tb.debug().S, p = S && tb.still(); if(!p) return false;
-    wipe(pic); pic = p; p.className = "seam"; from = read(S.camera); held = true; document.body.classList.add("seamed"); S.canvas.after(p);
-    /* 底下編材質的那半秒到一秒，那張圖是死的：很慢很慢往桌心靠近，接下來鏡頭就是往那裡去。這一段由顯示卡自己放大，程式忙也不會停。接下來不是往前的（跳過、直接回到座位）不要 */
-    if(near && !calm()) p.animate({transform:["none", "scale(1.045)"]}, {duration:1800, easing:"cubic-bezier(.45,0,.7,.7)", fill:"forwards"});
+    wipe(pic); pic = p; p.className = "seam"; const far = aside(S.camera); from = far ? null : read(S.camera); held = true; document.body.classList.add("seamed"); S.canvas.after(p);
+    /* 底下編材質的那半秒到一秒，那張圖是死的：很慢很慢往桌心靠近，接下來鏡頭就是往那裡去。這一段由顯示卡自己放大，程式忙也不會停。接下來不是往前的（跳過、直接回到座位、淡過去）不要 */
+    if(near && !far && !calm()) p.animate({transform:["none", "scale(1.045)"]}, {duration:1800, easing:"cubic-bezier(.45,0,.7,.7)", fill:"forwards"});
     addEventListener("resize", () => { if(pic === p) wipe(p); }, {once:true});      /* 手機轉方向：那張圖的形狀不對了 */
     clearTimeout(late); late = setTimeout(() => seam.land(), 7000);      /* 沒有人來接（伺服器一直沒有回）：不能一直給人看一張不會動的圖 */
     return true;
@@ -46,6 +50,9 @@ export const seam = {
   },
   /* 上一頁的鏡頭停在哪。拿走就沒了：只滑一次 */
   take(){ const f = from; from = null; return calm() ? null : f; },
+  /* 上一頁的鏡頭偏左右多少。底下的桌子自己轉了 a（直拿的抓位），起點連同看著的那一點繞著桌心跟著轉，兩邊的畫面才接得上 */
+  get az(){ return from ? from.az : 0; },
+  turn(a){ if(!from) return; const [x, y, z] = from.at, c = Math.cos(a), s = Math.sin(a); from.at = [x * c + z * s, y, z * c - x * s]; from.az += a; },
   /* 現在的鏡頭往起點拉回去一點：k＝0 還在起點、1 到了 */
   lead(cam, a, k){
     const e = between(a, eye(cam.position.toArray(), cam.quaternion.toArray(), lens()), k), p = stand(e); cam.position.set(...p); cam.lookAt(...e.at);

@@ -66,8 +66,7 @@ export function real(K){
   /* ---- 麻將牌：遊戲那一種，正面換成自己畫的 ---- */
   const base = own(kit.tileGeo(3, .085)), n = base.attributes.position.count, cell = new Float32Array(n * 2); for(let i = 0; i < n; i++){ cell[i * 2] = BLANK % kit.COLS; cell[i * 2 + 1] = BLANK / kit.COLS | 0; }
   base.setAttribute("aFace", new THREE.BufferAttribute(cell, 2)); base.setAttribute("aFx", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-  const skin = (body, back) => { const m = own(kit.tileMat({map:S.im.material.map, nor:S.im.material.normalMap})); m.userData.u.uBody.value.set(body); m.userData.u.uBack.value.set(back); return m; };
-  R.skin = {on:skin(0xfffaf0, 0x02704a), off:skin(0x6f695c, 0x04402b)};
+  R.skin = {on:own(bone(K, 0xfffaf0)), off:own(bone(K, 0x6f695c, .34))};
   /* 牌面放大比例 s＝這張牌多寬（房間單位）。draw 畫在 300×402 的紙上 */
   R.tile = (s, draw) => {
     const g = new THREE.Group(), b = new THREE.Mesh(base, R.skin.on); b.castShadow = b.receiveShadow = true; g.add(b); g.scale.setScalar(s); g.body = b;
@@ -87,6 +86,9 @@ export function real(K){
   R.person = (h, o) => { const m = board(1, Object.assign({bare:K.port}, o)), wear = m.wear; m.scale.setScalar(h); own(m.material); m.wear = x => { wear(x); K.wake(); return m; }; K.on(() => m.geometry.dispose()); R.after.push(() => m.quaternion.copy(cam.quaternion)); return m; };
   return R;
 }
+/* 牌的骨子。背面的顏色是玩家在設定裡選的（table.js 的 setLook 直接改那一個顏色物件），所以共用它、不另外抄一份色碼：以前抄的是綠的，選了琥珀的人等人的時候看到綠牌，一開局變琥珀。
+   dim＝被選走的那幾張：背面照同一個顏色暗下來 */
+export function bone(K, body, dim){ const M = K.S.im.material, m = K.TB.kit.tileMat({map:M.map, nor:M.normalMap}), u = m.userData.u, back = M.userData.u.uBack.value; u.uBody.value.set(body); u.uBack.value = dim ? back.clone().multiplyScalar(dim) : back; return m; }
 /* 刻進去的字：右下一道亮、左上一道暗，中間填漆 */
 export function carve(g, t, x, y, z, c, o){
   o = o || {}; g.font = `700 ${z}px ${o.font || SERIF}`; g.textAlign = o.align || "center"; g.textBaseline = "middle"; const k = z * .016; if(o.squeeze){ const w = g.measureText(t).width; if(w > o.squeeze){ g.font = g.font.replace(/[\d.]+px/, (z * o.squeeze / w).toFixed(1) + "px"); } }
