@@ -170,7 +170,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     tl.forEach((t, i) => { if(!faces[i]) return; const q = join([faces[i]]), c = (q[0] + q[2]) / 2, w = Math.max(o.step / 2, 22); R.fit(t, [c - w, q[1] - 6, c + w, q[3] + 4]); }); const d = done.box(); R.fit(hit.ok, [d[0] - 26, y[3] + 5, d[2] + 26, Math.min(o.h, Math.max(y[3] + 49, d[3] + 8))]);
   }
   /* 聊天的本子：橫的在右下角，直的是最下面一條。換角色的時候先收下去，尺要整條 */
-  function book(){ const px = o.port ? (o.W - o.pw) / 2 : o.W - o.pw - (o.low ? 12 + o.sr : 30), y = mix(o.py, o.h + 40, soft(lim(0, grow * 1.4, 1))) + (o.h - o.py + 30) * lim(0, rise * 2.5, 1), on = talk && y < o.h; pads(px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${px.toFixed(1)}px,${y.toFixed(1)}px)`; ch.hidden = !on; }
+  function book(){ const px = o.port ? (o.W - o.pw) / 2 : o.W - o.pw - (o.low ? 12 + o.sr : 30), y = mix(o.py, o.h + 40, soft(lim(0, grow * 1.4, 1))) + (o.h - o.py + 30) * lim(0, rise * 2.5, 1), on = talk && y < o.h; pads(px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${px.toFixed(1)}px,${y.toFixed(1)}px)`; /* 按了開始是滑出去、不藏：藏起來游標會掉，打到一半的字帶不到牌桌 */ ch.hidden = !(on || talk && rise > 0); }
   function draw(){ if(!o || K.dead) return; hand(); fades(); book(); K.wake(); }
   R.after.push(() => { if(!o) return; if(o.W !== S.boxW || o.h !== S.boxH) return; draw(); words(); if(!rise) hits(); });
   K.hear("size", () => { plan(); self(); names(); aim(); });
