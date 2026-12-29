@@ -74,7 +74,7 @@ button{transition:background .12s}
 }
 /* 手機寫字：一張紙從上面下來，鍵盤蓋不到 */
 @media (max-width:520px),(max-height:520px){
- #write{position:fixed;left:0;right:0;top:0;z-index:9;display:grid;grid-template-columns:1fr auto;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(10px + var(--sr)) 10px calc(10px + var(--sl));background:var(--paper);box-shadow:0 8px 30px rgb(30 20 8/.3);visibility:hidden;transform:translateY(-105%);transition:transform .2s cubic-bezier(.2,.8,.2,1),visibility .2s}#write.on{visibility:visible;transform:none}
+ #write{position:fixed;left:0;right:0;top:0;z-index:9;display:grid;grid-template-columns:1fr auto;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) calc(10px + var(--sr)) 10px calc(10px + var(--sl));background:var(--paper);box-shadow:0 8px 30px rgb(30 20 8/.3);visibility:hidden;transform:translateY(-105%);transition:transform .2s cubic-bezier(.2,.8,.2,1),visibility 0s .2s}#write.on{visibility:visible;transform:none;transition-delay:0s}
  #note{height:72px;font-size:16px}#done{display:block;min-width:64px;min-height:44px;align-self:end;background:var(--ink);color:var(--paper);font-weight:600}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}#opt .wait::before{animation-duration:2.4s}}
@@ -126,13 +126,15 @@ const drop = f => { if(!f) return; f.el.remove(); delete slot[f.b]; if(cur === f
 const give = (f, m) => { f.m = m; if(f.up) post(f, m); };
 const key = (b = v, st = s) => [T().k, b, st].join(), keepPic = (k, p) => { if(!p) return; const o = pics.get(k); if(o) o.close(); pics.delete(k); pics.set(k, p); if(pics.size > 3){ const [a, x] = pics.entries().next().value; pics.delete(a); x.close(); } };
 const lay = p => { if(!p) return false; cov.width = p.width; cov.height = p.height; cov.getContext("2d").drawImage(p, 0, 0); cov.hidden = false; return true; }, lift = () => { if(cov.hidden) return; cov.hidden = true; cov.width = cov.height = 1; };
+/* 圖蓋上去、真的畫出來了，才叫走的那份把畫布丟掉 */
+const painted = () => new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0))), off = f => new Promise(ok => { const t = setTimeout(ok, 400); f.off = () => { clearTimeout(t); ok(); }; post(f, {off:1}); });
 const bye = f => new Promise(ok => { const t = setTimeout(ok, 700, null); f.bye = p => { clearTimeout(t); ok(p); }; post(f, {bye:1}); });
 let was = null;      /* 手機：現在畫面上那一份是哪一題哪一案哪個狀態 */
 async function show(){
   const my = ++job, b = v === "0" ? "old" : "new", m = {q:T().k, v, s, n:++no}; at.n = m.n; at.t = performance.now(); at.f = b; const left = gone; gone = false; paint();
   if(ONE && !slot[b]){
     const old = cur || Object.values(slot)[0], k = key(), k0 = left || /^move/.test(was) ? "" : was; if(m.q !== "move" && pics.has(k)) lay(pics.get(k));      /* 動作那題不能先放舊的那張：那是上次演到一半的樣子 */
-    if(old){ const p = old === cur ? await bye(old) : null; if(cov.hidden) lay(p); if(k0) keepPic(k0, p); else if(p) p.close(); if(my !== job && slot[b]) return; for(const f of Object.values(slot)) drop(f); if(my !== job) return; }
+    if(old){ const p = old === cur ? await bye(old) : null; if(cov.hidden) lay(p); if(k0) keepPic(k0, p); else if(p) p.close(); await painted(); await Promise.all(Object.values(slot).map(off)); if(my !== job && slot[b]) return; for(const f of Object.values(slot)) drop(f); if(my !== job) return; }
   }
   const f = slot[b] || make(b); m.cold = f !== cur; f.el.classList.remove("off"); f.rest = false; give(f, m);
   clearTimeout(at.late); at.late = setTimeout(() => { if(at.f && my === job) fail("沒載到"); }, 40000);
@@ -149,6 +151,7 @@ addEventListener("message", e => {
   const m = e.data, f = Object.values(slot).find(x => x.el.contentWindow === e.source); if(!f || !m || !m.mj) return;
   if(m.ready){ f.up = true; if(f.m) post(f, f.m); return; }
   if(m.bye){ if(f.bye) f.bye(m.pic || null); else if(m.pic) m.pic.close(); return; }
+  if(m.gone){ if(f.off) f.off(); return; }
   if(m.rested){ if(f.rest && f !== cur) f.el.classList.add("off"); return; }
   if(m.at !== undefined){ if(m.at === at.n && at.f === f.b) land(f); return; }
   if(m.go){ if(f === cur && T().k === "wait") gone = true; return; }

@@ -92,9 +92,11 @@ new ResizeObserver(() => { if(now && now.q === "table") requestAnimationFrame(()
 
 /* ================= 三題 ================= */
 const calmed = () => { const s = MJ.SHOW.bag.sit; return !!s && s.missing() === 0; };
+/* 三位都真的看得到了（人是載好、編好材質之後才現身的，晚桌子兩三格） */
+const here = () => MJ.TB.debug().S.scene.children.filter(g => { let k = false; if(g.visible) g.traverse(o => { k = k || o.isSkinnedMesh; }); return k; }).length >= 3;
 const until = async (f, ms) => { const t = performance.now(); while(!f() && performance.now() - t < ms) await nap(30); };
 /* 坐到牌桌前。擺好、人到齊、牌都不動了才算 */
-const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy(), 8000));
+const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
 /* 電腦替我打，慢慢來 */
 let auto = 0; const hands = my => { clearInterval(auto); let since = 0, seen = null; auto = setInterval(() => { if(!live(my) || touched) return clearInterval(auto); const m = MJ.mine; if(!m || !MJ.G){ seen = null; return; } if(m !== seen){ seen = m; since = performance.now(); return; } if(performance.now() - since > 850) m.answer(E.think(MJ.G, 0)); }, 100); };
 /* 先示範推一次：手指按住一張、往上帶、放手。走的是遊戲自己收手指的那條路 */
@@ -107,10 +109,13 @@ async function shove(my){
   if(!stop()) send("pointerup", p[0] + 14, p[1] - far); tip.classList.remove("on"); setTimeout(() => tip.remove(), 260);
 }
 
+/* 輪到我抓的時候遊戲會等二十秒（他自己要的）。這裡是示範，沒有人碰就替我抓一張，不然看起來像停住 */
+async function grab(my){ await until(() => !live(my) || touched || document.querySelector(".gr-p button"), 30000); await nap(1500); const b = document.querySelectorAll(".gr-p button")[1]; if(b && live(my) && !touched) b.click(); }
+const same = m => m.q === "wait" && !!now && now.q === "wait" && now.v === m.v && !!R && !going && MJ.at === "start";
 const Q = {
   async wait(m, my){
     /* 就在這一案、還在等人：只有人來來去去，畫面不用換 */
-    if(now && now.q === "wait" && now.v === m.v && R && !going && MJ.at === "start"){ people(+m.s); return; }
+    if(same(m)){ people(+m.s); return; }
     await stage(m, my, m.v === "0" ? "" : m.v, +m.s);
   },
   async table(m, my){
@@ -119,7 +124,7 @@ const Q = {
   },
   async move(m, my){
     if(!m.cold) await cover(); if(!live(my)) return; LAB.rnd = rng(7);
-    if(m.s === "sit"){ await stage(m, my, "", 4); return () => nap(1100).then(() => { if(live(my) && R && !going) document.querySelector(".r2 [data-k=go]").click(); }); }
+    if(m.s === "sit"){ await stage(m, my, "", 4); return () => nap(1100).then(() => { if(live(my) && R && !going) document.querySelector(".r2 [data-k=go]").click(); return grab(my); }); }
     if(m.s === "push"){ await table(my, HIT.push()); return () => shove(my); }
     await table(my, HIT.look()); return () => { if(!live(my)) return; MJ.bench = FOUR; MJ.begin({seed:21, dealer:0}); hands(my); };
   }
@@ -138,7 +143,7 @@ async function go(m){
     PPL.keepOnly("lab", FOUR); if($("dlg").open) $("dlg").close();
     /* 牌桌覺得慢就自己降畫質，降了不會回來，後面看的案就比前面的醜：換的時候升回一開始那級 */
     if(!tier) tier = X.FX.tier; else if(X.FX.tier !== tier && !X.FX.forced) MJ.TB.autoFx();
-    if(was && was.q === "table" && m.q !== "table"){ if(!m.cold) await cover(); fly++; alone(false); document.body.classList.remove("lab-bare"); MJ.TB.reframe(0); at = null; } if(m.q !== "table") now = null;
+    if(was && was.q === "table" && m.q !== "table"){ if(!m.cold) await cover(); fly++; alone(false); document.body.classList.remove("lab-bare"); MJ.TB.reframe(0); at = null; } if(m.q !== "table" && !same(m)) now = null;
     const next = await Q[m.q](m, my); if(!live(my)) return; now = {q:m.q, v:m.v, s:m.s};
     /* 真的畫出來了才算好 */
     for(let i = 0; i < 3; i++) await beat(); if(!live(my)) return; uncover(); tell({at:m.n}); if(m.q === "wait") mark(); LAB.at = m.n; if(next) next();
@@ -149,11 +154,13 @@ async function go(m){
 const wake = on => { if(GATE.on === on) return; GATE.set(on); if(globalThis.MJ){ MJ.SND.setOn(on); const F = MJ.TB.debug().X.FX; F.builtT = performance.now(); F.skip = 0; F.debt = 0; MJ.TB.debug().S.dirty = 4; } };
 /* ⚠️ 等人物載好的這段時間，外殼可能已經又叫它上場（剛打開就按另一案）。那時候再停，它就永遠擺不好：停之前要問還是不是最後一句話 */
 const rest = async () => { const my = ++turn; now = now && now.q !== "move" && !going ? now : null; await booted; PPL.keepOnly("lab", FOUR); await Promise.all(FOUR.map(PPL.model)); await PPL.names(); if(!live(my)) return; wake(false); tell({rested:1}); };
-async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p}, p ? [p] : []); try{ const S = MJ.TB.debug().S; GATE.set(false); S.r.dispose(); S.r.forceContextLoss(); }catch(e){ /* 還沒開好 */ } }
+async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p}, p ? [p] : []); GATE.set(false); }
+/* 外殼把那一格蓋好了才丟畫布：早一步丟，蓋上之前那一格是全黑的 */
+function off(){ try{ const S = MJ.TB.debug().S; S.r.dispose(); S.r.forceContextLoss(); }catch(e){ /* 還沒開好 */ } tell({gone:1}); }
 
 /* 外殼怕漏接會重送，同一個號碼只演一遍 */
 let heard = parent === window, got = 0;
-addEventListener("message", e => { const m = e.data; if(e.source !== parent || !m || !m.mj) return; heard = true; if(m.bye) return bye(); if(m.rest) return rest(); if(!m.q || m.n === got) return; got = m.n; go(m); });
+addEventListener("message", e => { const m = e.data; if(e.source !== parent || !m || !m.mj) return; heard = true; if(m.bye) return bye(); if(m.off) return off(); if(m.rest) return rest(); if(!m.q || m.n === got) return; got = m.n; go(m); });
 for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(x && x.name === "Gone" || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
 addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key)) tell({key:e.key}); });
 /* 電腦上推牌：按住滑鼠拖，當成手指。只在推牌那一題 */
@@ -162,6 +169,6 @@ for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) add
   e.stopImmediatePropagation(); if(t === "pointermove" && !e.buttons) return; $("table").dispatchEvent(new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:e.pointerId, pointerType:"touch", isPrimary:true, clientX:e.clientX, clientY:e.clientY, button:e.button, buttons:e.buttons}));
 }, true);
 globalThis.LAB = {go, find, rest, bye, look, rnd:Math.random, at:0, home(){ const n = now || {q:"wait", v:PICK.wait || "0"}; if(n.q !== "wait") return go(Object.assign({n:0}, n)); return go({q:"wait", v:n.v, s:"1", n:0}); }, get now(){ return now; }, get room(){ return room; }};
-const css = document.createElement("style"); css.textContent = "#hush{visibility:hidden!important}body>.table{animation:none!important}.lab-lit>.table{opacity:1!important;transition:none!important}.lab-bare>*:not(#table){visibility:hidden!important}.lab-bare #table{pointer-events:none}.lab-tip{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:rgb(255 255 255/.42);pointer-events:none;z-index:90;opacity:0;scale:1.25;transition:opacity .16s,scale .16s}.lab-tip.on{opacity:1;scale:1}"; document.head.append(css);
+const css = document.createElement("style"); css.textContent = "#hush{visibility:hidden!important}body>.table{animation:none!important}.lab-lit>.table{opacity:1!important;transition:none!important}.lab-bare>*:not(#table){visibility:hidden!important}.lab-bare .table::after{display:none}.lab-bare #table{pointer-events:none}.lab-tip{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:rgb(255 255 255/.42);pointer-events:none;z-index:90;opacity:0;scale:1.25;transition:opacity .16s,scale .16s}.lab-tip.on{opacity:1;scale:1}"; document.head.append(css);
 /* 「我可以聽了」要喊到外殼回話為止 */
 const hello = () => { if(heard) return; tell({ready:1}); setTimeout(hello, 200); }; hello();
