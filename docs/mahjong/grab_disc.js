@@ -32,7 +32,12 @@ function props(K){
   const ring = new THREE.Mesh(new THREE.RingGeometry(RI, RO, 160, 1), face), p = ring.geometry.attributes.position, u = ring.geometry.attributes.uv; for(let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / RO / 2 + .5, p.getY(i) / RO / 2 + .5); ring.rotation.x = -Q; ring.position.y = H; ring.receiveShadow = true;
   const lathe = pr => { const m = new THREE.Mesh(new THREE.LatheGeometry(pr.map(a => new THREE.Vector2(a[0], a[1])), 160), side); m.castShadow = true; side.side = THREE.DoubleSide; return m; }; const spin = new THREE.Group(); spin.add(ring); g.add(spin, lathe([[RO + .30, 0], [RO + .30, H - .02], [RO + .20, H + .10], [RO + .04, H + .10], [RO, H]]), lathe([[RI, H], [RI - .02, H + .16], [RI - .14, H + .20], [RI - .28, H + .14], [RI - .34, .10]]));
   const bowl = new THREE.Mesh(new THREE.CircleGeometry(RI - .3, 80), new THREE.MeshPhysicalMaterial({color:0x4a0d10, roughness:.95, sheen:1, sheenRoughness:.5, sheenColor:new THREE.Color(0xff5a50)})); bowl.rotation.x = -Q; bowl.position.y = .10; bowl.receiveShadow = true; g.add(bowl);
-  const word = [0, 1, 2, 3].map(w => { const m = medal(K, WIND[w]); g.add(m); return m; }); K.put(g); return {g, spin, word, H, side};
+  const word = [0, 1, 2, 3].map(w => { const m = medal(K, WIND[w]); g.add(m); return m; }); K.put(g); const red0 = bowl.material.color.clone();
+  /* 盤子進出桌上的洞：盤面和洞口差不多高的時候，兩層會互相咬成一圈鋸齒。洞（table.js 的 S.hole）為了不讓桌布透上來往前拉了一點，盤子不在定位的時候也往前拉一樣多，高低才比得準。
+     整片過了洞口才畫，剛出洞口是暗的、再上來才亮；收下去倒過來 */
+  const lay = [face, bowl.material], dim = (h, up) => .12 + .88 * Math.max(0, Math.min(1, h / up)); for(const m of lay){ m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; }
+  const skim = h => { const a = h + H - .02, b = h + .10 - .02, v = dim(a, .36); for(const m of lay) m.polygonOffset = h < 0; ring.visible = a > 0; bowl.visible = b > 0; face.color.setScalar(v); face.emissiveIntensity = .5 * v; face.envMapIntensity = 3.2 * v; const u = dim(b, .075); bowl.material.color.copy(red0).multiplyScalar(u); bowl.material.sheen = u; /* 絨布的紅大半是絨毛那一層的 */ };
+  return {g, spin, word, H, side, skim};
 }
 
 /* ---- 每一拍多長（毫秒）----
@@ -67,7 +72,7 @@ export const play = async (K, o) => {
   /* 盤轉到哪：a＝東對著哪個座位（可以是小數）。盤面和凹槽一起轉，字的位置跟著轉、字本身不轉。glow 金色、red 紅色 */
   const b = {a:0, h:0}, glow = [0, 0, 0, 0], red = [0, 0, 0, 0], put = {k:0} /* 字牌收進盤子裡幾成（最後才用） */, LAY = K.port ? 11.5 : 12.2 /* 牌放在離桌心多遠。直拿的寬度緊，靠盤子近一點 */, pop = [0, 0, 0, 0], v = V(), pt = (f, r) => ({x:Math.sin(f * Q) * r, z:Math.cos(f * Q) * r}), Y = V(0, 1, 0), half = a => a - Math.round(a / Math.PI) * Math.PI;
   R.lay = f => Object.assign(pt(f, LAY), {s:big});      /* 每個人面前放牌的地方 */
-  R.pre.push(() => { G.g.position.y = b.h; G.spin.rotation.y = b.a * Q; for(let w = 0; w < 4; w++){ const q = pt(b.a + w, RM), m = G.word[w], k = Math.max(glow[w], red[w]); m.position.set(q.x, G.H + .45 * k + .5 * pop[w] - 1.5 * put.k, q.z); m.scale.setScalar(1 + .16 * glow[w] * (1 - red[w]) + .24 * red[w] + .08 * pop[w]); m.rotation.y = R.up(); m.tint(glow[w], red[w]); }
+  R.pre.push(() => { G.g.position.y = b.h; G.skim(S.hole.visible ? b.h : 0 /* 轉盤子停下來那一沉不算 */); G.spin.rotation.y = b.a * Q; for(let w = 0; w < 4; w++){ const q = pt(b.a + w, RM), m = G.word[w], k = Math.max(glow[w], red[w]); m.position.set(q.x, G.H + .45 * k + .5 * pop[w] - 1.5 * put.k, q.z); m.scale.setScalar(1 + .16 * glow[w] * (1 - red[w]) + .24 * red[w] + .08 * pop[w]); m.rotation.y = R.up(); m.tint(glow[w], red[w]); }
     for(const t of T) if(t.slot !== undefined){ const w = t.sw, f0 = b.a + t.slot + .5; let f = f0, q = pt(f, RM), up = 0; if(w){ const f1 = b.a + w.to + .5, q1 = pt(f1, RM), e = E.io(w.k), dx = q1.x - q.x, dz = q1.z - q.z, L = Math.hypot(dx, dz), o = Math.sin(e * Math.PI) * w.side * 1.25; q = {x:mix(q.x, q1.x, e) + dz / L * o, z:mix(q.z, q1.z, e) - dx / L * o}; up = Math.sin(e * Math.PI) * (L > 10 ? .55 : 1.5); f = f0 + half((f1 - f0) * Q) / Q * e; } t.x = q.x; t.z = q.z; t.h0 = b.h + G.H; t.h = t.h0 + (t.lift || 0) + (t.up || 0) + up; t.ry = f * Q; t.s = TS; } });
   T.forEach((t, w) => Object.assign(t, {slot:w, rx:-Q, on:true, up:0}));
   /* 一開始東南西北照順序擺；轉的時候兩張兩張對調，換完剛好是事先洗好的那一種（P.tiles）。真的在洗，不是蓋著轉一圈就算 */
