@@ -367,5 +367,6 @@ body.r2on .ch-sheet .pad .ch-box{border-color:rgb(90 60 26/.5)}body.r2on .ch-she
 .r2.low .r2-rule :is(.sm){margin-top:0;display:grid;grid-template-columns:1fr 1fr;column-gap:26px}
 @media (max-width:440px){.r2-rule .pk button{padding:0 6px;font-size:15px}.r2-rule .pk button[aria-pressed=true]::after{left:6px;right:6px}}
 @media (max-width:380px){.r2-rule{padding-inline:16px}}
-@media (prefers-reduced-motion:reduce){.r2-t,.r2-kick{transition:none}}
+/* 看不見的按鈕不准有過場：mahjong.css 在「減少動態」時給每樣東西 .01 毫秒的過場，收起換角色那一刻「換角色」還算藏著，鍵盤焦點就掉到頁面外面 */
+@media (prefers-reduced-motion:reduce){.r2-t,.r2-kick,.r2 .hit{transition:none!important}}
 `;
