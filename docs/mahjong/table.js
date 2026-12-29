@@ -20,6 +20,7 @@ import { kindOf, isFlower } from "./engine.js";
 import { swapIds } from "./veil.js";
 import * as W from "./motion.js";
 import { squareRug } from "./rug.js";
+import { dressRoom } from "./room_look.js";
 
 export const U = .36;
 export const TW = 1, TH = 1.34, TD = .84;             /* 台灣牌 36 號的比例：寬 : 高 : 厚 */
@@ -301,7 +302,7 @@ function build(canvas){
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 4.7, (X.TABLE_H - .3) / U, 48), new THREE.MeshStandardMaterial({color:0x17140f, roughness:.85})); leg.position.y = -D - (X.TABLE_H - .3) / U / 2; leg.castShadow = leg.receiveShadow = true; deck.add(leg);
 
   /* 房間、椅子、燈：11 原樣，地毯換成正方的。桌子大一圈，椅子往後挪 */
-  S.room = X.buildRoom(r, scene); squareRug(S.room.g);
+  S.room = X.buildRoom(r, scene); squareRug(S.room.g, {low, nap}); dressRoom(S.room, {low});
   /* 吊燈是圓桌那個鏡位的東西；方桌的鏡頭比較高，燈罩會切掉畫面上緣 */
   S.room.g.children.forEach(o => { if(o.children.some(c => c.geometry && c.geometry.type === "ConeGeometry" && c.position.y > 6)) o.visible = false; });
   for(let i = 0; i < 4; i++){ const c = S.room.chair(), a = i * Q; c.position.set(Math.sin(a) * 7.55, -X.TABLE_H, Math.cos(a) * 7.55); c.rotation.y = a + Math.PI; scene.add(c); fuse(c); if(!i) c.visible = false; }
