@@ -27,6 +27,9 @@ a{color:inherit;text-decoration:none}
 .table{position:fixed;inset:0;touch-action:none;opacity:0;transition:opacity .7s var(--e-std)}
 .table.on{opacity:1}
 #stage{width:100%;height:100%;display:block;outline:0}
+/* 換頁時蓋著的那張圖（seam.js）。在桌子裡面、桌邊的暗角底下 */
+.seam{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body.seamed>:is(.seats,.wait,.act,.calls){visibility:hidden}body.seamed>.bar{opacity:0}
 /* 上緣壓暗，標題列的字才讀得清楚（房間會轉，背後可能是壁爐或檯燈）。直拿時頭就在標題列下面，過了字就收掉；橫的時候字只在左右兩角，中間是對面那位的臉，不壓。邊要化開，不要看得出一條色帶 */
 .table::after{content:"";position:absolute;inset:0 0 auto;height:calc(76px + var(--sat));pointer-events:none;background:linear-gradient(rgb(6 5 4/.74) 55%,transparent)}
 @media (min-aspect-ratio:1/1){.table::after{height:min(120px,26vh);background:radial-gradient(min(34vw,460px) 100% at 0 0,rgb(6 5 4/.74) 38%,transparent),radial-gradient(min(34vw,460px) 100% at 100% 0,rgb(6 5 4/.84) 42%,transparent)}}

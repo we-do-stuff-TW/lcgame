@@ -39,6 +39,7 @@ function props(K){
    以前整段九秒，過場佔掉大半，要看懂的三件事反而一閃就過：翻開的字只停了四分之一秒。
    現在只有三個地方是停住給人看的：骰子停了（誰）、牌翻開了（什麼風）、莊牌落下（誰是莊）。其他都是過場，維持俐落 */
 const BEAT = {
+  enter:1150,                     /* 從上一頁的鏡頭停著的地方滑到盤子上方。大東西，慢慢帶動、慢慢停 */
   face:500,                       /* 四張牌亮著給你看 */
   cover:[80, 250],                /* 一張接一張蓋上：隔多久、一張多久 */
   spin:1580,                      /* 銅盤轉一圈，蓋著的牌同時兩張兩張換位子 */
@@ -157,7 +158,15 @@ export const play = async (K, o) => {
     for(let i = 0; i < 4; i++){ const x = (r.first + i) % 4; R.tag(r.at[x], r.own[x], !i); sfx.tick({i:[0, 2, 3, 5][i], gain:.6}); await R.wait(B.tag); } const late = R.late(); if(late) R.say(R.sum(), true); else if(r.first) R.say("你是" + WIND[r.own[0]] + "風"); /* 念的還落在後面就不逐句補了，直接念結果，不然開局了還在念誰抓到什麼 */ await R.wait(B.end); mark("end"); R.fin = true;
   };
   R.sum = () => { const r = R.R, m = name(r.at[r.first]); return `你抓到${WIND[r.wind[0]]}，${m}坐莊${r.first ? "，你是" + WIND[r.own[0]] + "風" : ""}`; };
-  await R.ready(); performance.mark("grab:0"); R.reveal(); await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
+  /* 銅盤從桌子裡升上來，跟最後沉下去是同一套：洞先開、盤子上來、字牌和四張牌才從盤子裡浮出來。鏡頭同時從上一頁停著的地方滑到盤子上方 */
+  const rise = () => {
+    if(reduced) return;
+    /* 直拿：上一頁的桌子是正的、三家排在對面。從那個樣子開始，一邊滑一邊轉成斜的、大家回到各自的那一邊（落座那一段倒過來）。一上來就是斜的話，淡掉那一下整個房間像跳了一格 */
+    if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
+    const hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); b.h = -1; put.k = 1; for(const t of T) t.up = -1.7; hole.visible = true; hole.scale.setScalar(.001); R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
+    R.run(260, e => { hole.scale.setScalar(r * e + .001); }, {ease:E.io, delay:200}); R.at(330, () => R.snd("rise", 0, .8)); R.run(420, e => { b.h = e - 1; }, {delay:330}).then(() => { hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:640}).then(() => R.snd("place", 0, .5));
+  };
+  await R.ready(); performance.mark("grab:0"); const up = rise(); R.reveal(); await Promise.all([R.glide(B.enter), up]); R.M[0].show = R.chairs[0].show = true; await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
   /* 銅盤沉下去，換平常打牌的盤子升上來 */
   /* 牌、字牌、骰子先收進盤子裡，盤子再整塊沉進桌上的洞，洞合起來。直接往下沉的話，厚的東西會留在桌布上，看起來是盤子先不見 */
   if(!reduced){ const d0 = D.g.position.y, hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); R.snd("rise", 0, .8);

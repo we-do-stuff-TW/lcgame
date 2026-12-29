@@ -6,6 +6,7 @@ import { chair, CHAIR } from "./people.js";
 import { ACTS, actor, facing } from "./actor.js";
 import { routes, track, trip, legs, tall, plant, sink, shade, OUT } from "./grab_walk.js";
 import { mulberry32 } from "./stage11.js";
+import { seam, lens } from "./seam.js";
 export { THREE, U, SEATQ, glyph, glyphPath, reduced, mulberry32 };
 const quit = e => { if(!(e instanceof Gone)) throw e; };
 
@@ -38,7 +39,7 @@ Object.assign(ACTS, {      /* 名字都是 grab_ 開頭，跟別的動作不會�
 
 /* K＝這一次抓位自己的工具箱（show_grab.js 做的：演完整個收掉，桌邊的別題還在）；g＝抽好的結果；names＝四個人的名字；ch＝我坐哪一位 */
 export function stage(K, {g, names, ch, t0}){
-  K.css(CSS); K.cls("grab"); const table = document.getElementById("table"); table.classList.add("gr-off"); K.on(() => table.classList.remove("gr-off"));
+  K.css(CSS); K.cls("grab"); seam.hold(K.TB);
   const S = K.S, X0 = K.TB.debug().X, T = [], sfx = new Proxy(K.SND.sfx, {get:(o, n) => a => { if(!R.jump && o[n]) o[n](a || {}); }});
   /* 桌子清空：牌全部沉到桌面底下，帳也歸零，接著開局就不演收牌那一段 */
   K.TB.empty();
@@ -76,12 +77,14 @@ export function stage(K, {g, names, ch, t0}){
   const read = () => { const h = S.shot, ce = Math.cos(h.el), se = Math.sin(h.el), y = h.cv * ce + h.d * se, t = y / se; home = {el:h.el, d:t, z:-h.cv * se + h.d * ce - ce * t}; }; read(); K.hear("size", read);
   const aim = c => { const ce = Math.cos(c.el), se = Math.sin(c.el); cam.position.set(c.x || 0, c.d * se, c.z + c.d * ce); cam.lookAt(c.x || 0, 0, c.z); cam.updateMatrixWorld(); };
   /* 讓這幾個點剛好裝進畫面的這一塊：pts 房間座標，box [左, 上, 右, 下] 像素 */
-  R.frame = (el, pts, box) => { const W = innerWidth, H = innerHeight, ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * W / H, ce = Math.cos(el), se = Math.sin(el); let d = 16, z = 0, x = 0 /* 只有一邊有人走到外圈的時候，鏡頭往那邊挪，不必整個退遠 */; for(let i = 0; i < 60; i++){ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for(const p of pts){ const a = p[1] - d * se, b = p[2] - z - d * ce, w = -(a * se + b * ce), sx = ((p[0] - x) / w / tx * .5 + .5) * W, sy = (.5 - (a * ce - b * se) / w / ty * .5) * H; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } d *= 1 + (Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1])) - 1) * .6; z += ((y0 + y1) / 2 - (box[1] + box[3]) / 2) * 2 * d * ty / H / se * .7; x += ((x0 + x1) / 2 - (box[0] + box[2]) / 2) * 2 * d * tx / W * .7; } return {el, d, z, x}; };
+  R.frame = (el, pts, box) => { const W = innerWidth, H = innerHeight, ty = Math.tan(lens() * Math.PI / 360) /* 取景永遠照牌桌的鏡頭算：從上一頁滑過來的路上，鏡頭還是別的長度 */, tx = ty * W / H, ce = Math.cos(el), se = Math.sin(el); let d = 16, z = 0, x = 0 /* 只有一邊有人走到外圈的時候，鏡頭往那邊挪，不必整個退遠 */; for(let i = 0; i < 60; i++){ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for(const p of pts){ const a = p[1] - d * se, b = p[2] - z - d * ce, w = -(a * se + b * ce), sx = ((p[0] - x) / w / tx * .5 + .5) * W, sy = (.5 - (a * ce - b * se) / w / ty * .5) * H; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } d *= 1 + (Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1])) - 1) * .6; z += ((y0 + y1) / 2 - (box[1] + box[3]) / 2) * 2 * d * ty / H / se * .7; x += ((x0 + x1) / 2 - (box[0] + box[2]) / 2) * 2 * d * tx / W * .7; } return {el, d, z, x}; };
   const now = () => { const b = shot ? shot() : home; return from && k < 1 ? {el:mix(from.el, b.el, k), d:mix(from.d, b.d, k), z:mix(from.z, b.z, k), x:mix(from.x || 0, b.x || 0, k)} : b; };
   R.up = () => R.a * Q;      /* 桌子轉了多少，字就轉回來多少 */
   R.look = (f, ms, x) => { from = now(); shot = f; k = 0; if(!ms || reduced){ k = 1; return Promise.resolve(); } return R.run(ms, e => { k = e; }, Object.assign({ease:E.io}, x)); };
   /* 牌桌自己有時候也會動鏡頭（開場從高處落下來、有人到了重新取景）：畫之前再擺一次，這一段一律聽這裡的 */
-  R.shoot = () => { if(!R.over) aim(now()); }; C.each.add(R.shoot); K.on(K.draw(R.shoot));
+  let led = null; R.shoot = () => { if(R.over) return; aim(now()); if(led) seam.lead(cam, led.from, led.k); }; C.each.add(R.shoot); K.on(K.draw(R.shoot));
+  /* 從上一頁的鏡頭停著的地方滑進來（seam.js）。沒有上一頁可以接就直接到 */
+  R.glide = ms => { const f = seam.take(); if(!f) return Promise.resolve(); const me = led = {from:f, k:0}; R.shoot(); return R.run(ms, e => { me.k = e; if(e >= 1 && led === me) led = null; }, {ease:E.io}); }; K.on(() => { led = null; if(cam.fov !== lens()){ cam.fov = lens(); cam.updateProjectionMatrix(); } });
 
   /* ---- 桌子與房間一起轉：我換到別邊坐，畫面上就是整個世界轉過來 ---- */
   const chairs = [0, 1, 2, 3].map(i => S.scene.children.find(c => c.isGroup && c !== S.deck && c !== S.room.g && Math.abs(c.position.y + X0.TABLE_H) < .01 && Math.hypot(c.position.x - Math.sin(i * Q) * 7.55, c.position.z - Math.cos(i * Q) * 7.55) < .5)).map((g, i) => ({g, a:i, out:0, show:true}));
@@ -205,7 +208,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* 新的道具第一次畫要編譯材質，會卡住幾百毫秒。先在幕後畫過兩格，亮起來才開始算時間 */
   R.ready = async () => { let n = 0; for(const g of R.warm) g.visible = true; S.deck.add(S.marker); S.marker.visible = true; /* 骰子和莊家牌要到一半才出場，也先畫過，不然擲出去那一下會頓 */ await new Promise(ok => { const t = K.tick(() => { if(++n === 3) for(const M of R.M) M.plain = false; if(n > 5){ t(); ok(); } }); }); K.live(); for(const g of R.warm) g.visible = false; S.marker.removeFromParent(); C.jobs.clear(); from = null; };
-  const begun = new Promise(ok => { R.reveal = () => { R.live = true; table.classList.remove("gr-off"); ok(); }; });
+  const begun = new Promise(ok => { R.reveal = () => { R.live = true; if(!R.skip) seam.lift(280); /* 還沒開演就按了跳過：一路蓋到結果出來 */ ok(); }; });
 
   /* ---- 念給螢幕閱讀器 ---- 一次一句，前一句留夠久才換下一句：四張牌一張接一張翻，直接換字的話只念得到最後一張 */
   const voice = K.add(`<div class="gr-live" role="status" aria-live="polite"></div>`), lines = []; let talking = false;
@@ -214,7 +217,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* ---- 跳過 ---- 按下去直接到「大家坐好、莊家定了」，還沒抓的就替他抓。離開分頁一陣子才回來也走這裡 */
   R.sum = () => "" /* 結果念成一句，由演的人填 */; const skip = K.add(`<button type="button" class="gr-skip">跳過</button>`);
-  R.leap = async () => { if(R.skip || R.over || R.fin) return; R.skip = true; skip.remove(); K.SND.unlock(); document.body.classList.add("gr-cut"); K.on(() => document.body.classList.remove("gr-cut")); await K.wait(reduced ? 0 : 170); await begun; K.live(); /* 手快、機器慢：還沒準備好就按了。等它開演才跳得過去，不然鈕沒了、整段還是要看完 */ if(R.giveup) R.giveup(); for(let i = 0; i < 12; i++) await null; await R.ff(() => R.fin); R.say(R.sum(), true); /* 中間那幾句不必補念，直接念結果 */ R.names(true); await K.wait(40); document.body.classList.remove("gr-cut"); if(!R.over) sfx.puck({}); };
+  R.leap = async () => { if(R.skip || R.over || R.fin) return; R.skip = true; skip.remove(); K.SND.unlock(); await begun; K.live(); /* 手快、機器慢：還沒準備好就按了。等它開演才跳得過去，不然鈕沒了、整段還是要看完 */ seam.hold(K.TB); R.names(false); if(R.giveup) R.giveup(); for(let i = 0; i < 12; i++) await null; await R.ff(() => R.fin); R.say(R.sum(), true); /* 中間那幾句不必補念，直接念結果 */ /* 按下去那一刻的畫面蓋著，淡成結果，鏡頭順著滑到座位上：不黑，也看得出來是同一張桌子 */ led = null; R.glide(640); await K.wait(40); seam.lift(320); if(!R.over){ R.names(true); sfx.puck({}); } };
   R.done = () => skip.remove(); skip.onclick = e => { e.stopPropagation(); R.leap().catch(quit); };
   let left = 0; K.listen(document, "visibilitychange", () => { if(document.hidden) left = performance.now(); else if(left && performance.now() - left > 3000) R.leap().catch(quit); });
   /* 莊家牌：跟牌局裡同一塊。先放大落在莊家面前（他的左手邊），一眼看得出是誰的；字朝著我。開局時才滑到牌局裡它平常待的桌角、轉向莊家，
@@ -258,9 +261,7 @@ export function dice(R, o){
 /* 牌在桌上搓：一把一把的碰撞，搓多久響多久 */
 export const wash = (R, ms, g) => { const r = mulberry32(5); for(let t = 0; t < ms; t += 38 + r() * 34) R.at(t, () => R.sfx.tumble({pan:(r() - .5) * .8, gain:(g || 1) * (.7 + r() * .9)})); };
 const CSS = `
-.gr-off{opacity:0!important;transition:none!important}
 .gr-live{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-body.gr-cut #table{opacity:0!important;transition:opacity .16s var(--e-std)!important}body.gr-cut :is(.gr-ns,.gr-c,.gr-p){opacity:0!important}
 .gr-skip{position:fixed;left:calc(24px + var(--sal));bottom:calc(24px + var(--sab));z-index:22;height:44px;padding:0 20px;border-radius:99px;background:var(--smoke);color:var(--ink);font-size:15px;font-weight:600;touch-action:manipulation;transition:background-color .15s,scale .18s var(--e-out)}.gr-skip:active{scale:.96}@media (hover:hover){.gr-skip:hover{background:oklch(.27 .012 90/.86)}}
 body.grab :is(.seats,.wait,.act,.calls){visibility:hidden!important}
 body.grab .now>:not(.gr-t){display:none}

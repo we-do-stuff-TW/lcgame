@@ -1,0 +1,55 @@
+/* 換頁的接縫：上一頁最後那一格畫面先抄下來蓋著，底下拆舊的、搬新的、編材質都看不到；搬好了蓋的那張淡掉，鏡頭從上一頁停著的地方滑過去。
+   以前這段是一片黑：上一頁一拆畫面就空了，新的還要編材質，只好先遮黑再亮起來，看的人像換了一個地方。
+   不認得上一頁是什麼（等待的畫面有好幾種，還會再換）：只拿兩樣東西，一張圖、一個鏡頭 */
+
+/* 鏡頭換成「看著哪一點、多遠、多斜、偏左右多少、鏡頭多長」。直接把兩個位置連成直線的話，中途會斜著看出去，桌子在畫面裡先滑走再滑回來。
+   看著哪一點＝視線上離桌心最近的那一點：平視的鏡頭（視線碰不到桌面）也算得出來 */
+export function eye(p, q, fov){
+  const [x, y, z, w] = q, dx = -2 * (x * z + w * y), dy = -2 * (y * z - w * x), dz = -(1 - 2 * (x * x + y * y)), d = Math.max(2, -(p[0] * dx + p[1] * dy + p[2] * dz));
+  return {at:[p[0] + dx * d, p[1] + dy * d, p[2] + dz * d], d, el:Math.asin(Math.max(-1, Math.min(1, -dy))), az:Math.atan2(-dx, -dz), fov};
+}
+export function between(a, b, k){
+  const m = (x, y) => x + (y - x) * k, t = Math.atan2(Math.sin(b.az - a.az), Math.cos(b.az - a.az));
+  return {at:a.at.map((v, i) => m(v, b.at[i])), d:m(a.d, b.d), el:m(a.el, b.el), az:a.az + t * k, fov:m(a.fov, b.fov)};
+}
+/* 換回位置：鏡頭站在哪裡 */
+export const stand = e => { const c = Math.cos(e.el); return [e.at[0] + Math.sin(e.az) * c * e.d, e.at[1] + Math.sin(e.el) * e.d, e.at[2] + Math.cos(e.az) * c * e.d]; };
+/* 牌桌平常用多長的鏡頭（table.js 的 fit）。滑到一半鏡頭是別的長度，要知道該還成多少 */
+export const lens = () => innerWidth / innerHeight < 1.02 ? 40 : 34;
+
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+let pic = null, from = null, held = false, late = 0, TB = null;
+const wipe = p => { if(!p) return; p.remove(); p.width = p.height = 0;      /* 手機的記憶體小，一整張畫面大的圖不等瀏覽器自己收 */ };
+const read = cam => eye(cam.position.toArray(), cam.quaternion.toArray(), cam.fov);
+
+export const seam = {
+  /* 蓋著，還沒有人接手 */ get on(){ return held; },
+  /* 上一頁自己加在桌子上面的字先淡掉（底下的畫面還是活的），不然字會比桌子早一步不見。old＝一直都在的那幾塊，不碰 */
+  async fade(old){
+    const L = [...document.body.children].filter(n => !old.has(n) && n.offsetWidth && n.tagName !== "DIALOG").map(n => n.animate({opacity:0}, {duration:130, easing:"ease-out", fill:"forwards"})); if(!L.length) return;
+    await new Promise(r => setTimeout(r, 130)); setTimeout(() => L.forEach(a => a.cancel()), 60);      /* 拆不掉的（整頁共用的）還它原來的樣子 */
+  },
+  /* 蓋上。已經蓋著就沿用：從等待畫面一路蓋到抓位搬好，中間經過好幾支程式，誰先叫都一樣 */
+  hold(tb){
+    if(held) return true; TB = tb; const S = tb.debug().S, p = S && tb.still(); if(!p) return false;
+    wipe(pic); pic = p; p.className = "seam"; from = read(S.camera); held = true; document.body.classList.add("seamed"); S.canvas.after(p);
+    addEventListener("resize", () => { if(pic === p) wipe(p); }, {once:true});      /* 手機轉方向：那張圖的形狀不對了 */
+    clearTimeout(late); late = setTimeout(() => seam.land(), 7000);      /* 沒有人來接（伺服器一直沒有回）：不能一直給人看一張不會動的圖 */
+    return true;
+  },
+  /* 搬好了，淡掉 */
+  lift(ms){
+    if(!held) return; held = false; clearTimeout(late); document.body.classList.remove("seamed"); const p = pic; pic = null; if(!p.isConnected) return;
+    const a = p.animate({opacity:0}, {duration:ms || 260, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"}); a.onfinish = a.oncancel = () => wipe(p);
+  },
+  /* 上一頁的鏡頭停在哪。拿走就沒了：只滑一次 */
+  take(){ const f = from; from = null; return calm() ? null : f; },
+  /* 現在的鏡頭往起點拉回去一點：k＝0 還在起點、1 到了 */
+  lead(cam, a, k){
+    const e = between(a, eye(cam.position.toArray(), cam.quaternion.toArray(), lens()), k), p = stand(e); cam.position.set(...p); cam.lookAt(...e.at);
+    if(cam.fov !== e.fov){ cam.fov = e.fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+  },
+  /* 中間沒有演出，直接坐到牌桌前 */
+  land(){ if(!held) return; const a = seam.take(); if(a) TB.arrive((cam, k) => seam.lead(cam, a, k)); seam.lift(300); },
+  drop(){ clearTimeout(late); held = false; from = null; wipe(pic); pic = null; document.body.classList.remove("seamed"); }
+};

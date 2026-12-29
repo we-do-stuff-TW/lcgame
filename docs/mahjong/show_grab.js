@@ -2,6 +2,7 @@
    結果進來之前就定好了（一個人打是 game.js 抽的，連線是伺服器抽的），這裡只負責演：不演、演到一半壞掉、演太久，照樣照結果開打。
    一場一個自己的小範圍：演完整個收掉，再打一場就從頭再來 */
 import { play } from "./grab_disc.js";
+import { seam } from "./seam.js";
 
 /* 有這一行，單機才會先抓位再開打、連線開桌才會請伺服器抓位 */
 export const grab = true;
@@ -26,7 +27,7 @@ export default K => {
     if(last) last.end(); tidy(); if(K.bag.furl) K.bag.furl(); const J = last = scope(K, f => left.push(f)), t0 = performance.now(), sit = K.bag.sit; let ok; const over = new Promise(r => { ok = r; }); J.on(ok);
     /* 保險：演太久就自己收掉，收得比外面那道（50 秒整題拆掉）乾淨 */ J.later(47000, J.end);
     (async () => {
-      document.getElementById("table").classList.add("gr-off"); J.on(() => document.getElementById("table").classList.remove("gr-off"));
+      /* 上一頁的畫面蓋著，底下才搬得動（seam.js）。演不成也要掀開 */ seam.hold(J.TB); J.on(() => seam.land());
       /* 桌邊的人還在路上就等一下下，還沒到的晚點自己走進來 */ while(sit && sit.missing() && performance.now() - t0 < 1200) await J.wait(60);
       await play(J, {g, names:seats.map(s => s.name), ch:seats[0].ch, t0});
     })().catch(e => { if(!J.dead) console.error("抓位沒演完，照抽好的開打", e); }).then(J.end);

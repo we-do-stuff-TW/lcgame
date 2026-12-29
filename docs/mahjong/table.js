@@ -70,7 +70,7 @@ class Tile{
     this.lift = 0; this.want = 0; this.lv = 0; this.glow = 0; this.wglow = 0; this.dim = 0; this.wdim = 0; this.hop = null;
   }
   rest(){ this.v = [0, 0, 0]; this.a = [0, 0, 0]; this.e = [0, 0, 0]; this.de = [0, 0, 0]; }
-  put(o){ this.leg = null; this.next.length = 0; this.rest(); this.p.copy(o.p); this.q.copy(o.q); this.s = o.s || 1; this.goal = o; this.hop = null; S.moved.add(this); wake(); }
+  put(o){ this.leg = null; this.next.length = 0; this.rest(); this.p.copy(o.p); this.q.copy(o.q); this.s = o.s || 1; this.goal = o; this.hop = null; this.air = 0; S.moved.add(this); wake(); }
   /* 去某個地方。沒給 chain 就是「現在改主意」：還沒走的不走了，正在走的走到新的這一段起步為止，速度接著用。
        dur       多久          delay／gap 晚多久起步／離上一段多久
        move      [從, 到]      橫著移動只在這一段時間裡（先提起來再走、到了上面再放下）
@@ -124,7 +124,7 @@ class Tile{
   }
   done(){ const g = this.leg; if(!g) return; this.leg = null; this.rest(); this.p.copy(g.to.p); this.q.copy(g.to.q); this.s = g.to.s || 1; if(g.k.end) g.k.end(); }
   /* 抬著的牌要拿走了：抬起的高度併進位置，從眼睛看到的地方出發 */
-  grab(){ if(this.lift){ this.p.copy(seen(this)); this.lift = 0; this.lv = 0; } this.want = 0; }
+  grab(){ if(this.lift){ this.p.copy(seen(this)); if(this.lv && !this.busy){ off.set(0, this.lv * .42 * this.s, 0).applyQuaternion(this.q); this.v = [this.v[0] + off.x / rate, this.v[1] + off.y / rate, this.v[2] + off.z / rate]; /* 還在往上抬的時候就打出去了：抬的速度也接著用 */ } this.lift = 0; this.lv = 0; } this.want = 0; }
   /* 原地跳一下（旁邊有東西拍在桌上）：跳起來、落下、再小小彈一次。疊在位置上面，不算在移動，牌局的帳不受影響 */
   jump(h, delay, rx, rz){ if(this.hop && this.hop.h > h && clk < this.hop.t0 + this.hop.T) return; this.hop = {t0:clk + (delay || 0), h, T:70 + 250 * Math.sqrt(h), rx:rx || 0, rz:rz || 0}; wake(); }
 }
@@ -372,7 +372,7 @@ function buildConsole(deck){
   });
   /* 收牌時中央升起來，底下是洞 */
   S.post = new THREE.Mesh(new THREE.CylinderGeometry(.82, .82, 5, 40), new THREE.MeshPhysicalMaterial({color:0x23211d, roughness:.34, metalness:.85, clearcoat:.4})); S.post.position.y = -2.6; S.post.castShadow = S.post.receiveShadow = true; S.post.visible = false; g.add(S.post);
-  S.hole = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({color:0x030303})); S.hole.rotation.x = -Q; S.hole.position.y = .006; S.hole.scale.setScalar(.001); S.hole.visible = false; deck.add(S.hole);
+  S.hole = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({color:0x030303, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-8 /* 離桌布只有一根頭髮高：直拿的手機鏡頭遠，桌布會從洞裡露出一條一條 */})); S.hole.rotation.x = -Q; S.hole.position.y = .006; S.hole.scale.setScalar(.001); S.hole.visible = false; deck.add(S.hole);
 }
 export function turnLight(r){ S.side.forEach((x, i) => { x.want = i === r ? 1 : 0; }); wake(); }
 export function setWinds(dealer){ "東南西北".split("").forEach((c, i) => { const r = (dealer + i) % 4; const m = S.side[r].w.material; if(m.map) m.map.dispose(); m.map = glyphTex(c, 256); m.needsUpdate = true; }); wake(); }
@@ -681,8 +681,9 @@ async function act(ev){
       const t = T(ev.id), from = isHand(r, ev.id), put = from < 0 ? null : D.drawn[r], n = D.river[r].length; pull(r, ev.id); D.river[r].push(ev.id); D.last = ev.id;
       /* 抽出來 → 斜斜地送到定點上空 → 帶著速度下去，靠自己這一邊的牌邊先碰到桌子 → 啪，整張貼平。前面是一條路，中間不停；只有碰到桌子那一下是硬的 */
       const g = riverPose(r, n, ev.id), sl = .17, lean = a => SEATQ[r].clone().multiply(qOf(0, jit(ev.id, 6) * .035, 0)).multiply(qOf(-Q + a, 0, 0)), hit = {p:g.p.clone(), q:lean(sl), s:g.s}, h = size(r), dur = r ? 392 : 335;
-      hit.p.y = (Math.sin(sl) * TH / 2 + Math.cos(sl) * TD / 2) * g.s; t.grab();
-      t.go(hit, {dur, move:[r || S.rows !== 2 ? 34 : 60, dur - 12], turn:[[22, dur - 95, lean(.40)], [dur - 95, dur]], rise:[[92, hurdle(r, 1.12) * h], [dur - 78, .62 * g.s]], drop:-.0105 * g.s});
+      hit.p.y = (Math.sin(sl) * TH / 2 + Math.cos(sl) * TD / 2) * g.s; const air = t.air || 0; t.air = 0; if(air) t.v = W.tame(t.v, arr(t.p), arr(hit.p), dur); t.grab();
+      /* air：手指推出來的（drag.js），已經在半空了，不必再從牌尺抽一次；手一放就走，不等 */
+      t.go(hit, {dur, move:[air ? 0 : r || S.rows !== 2 ? 34 : 60, dur - 12], turn:[[air ? 0 : 22, dur - 95, lean(.40)], [dur - 95, dur]], rise:[[92, Math.max(.12, hurdle(r, 1.12) * h - air)], [dur - 78, .62 * g.s]], drop:-.0105 * g.s});
       t.go(g, {chain:true, dur:46, fall:true, end:() => { snd("discard", r); t.jump(.016, 0, .01, jit(ev.id, 31) * .01); knock(ev.id, {p:g.p, h:.035, reach:1.9, but:ev.id}); }});
       /* 牌一離手，剛摸的那張就提起來插進去，其他的往空位靠攏 */
       await wait(150); insertDrawn(r); lay(r, {put, from:from < 0 ? undefined : from}); await wait(r ? 330 : 270); return;
@@ -882,7 +883,8 @@ let onFit = null; export const setOnFit = f => { onFit = f; };
    f({d, cv, el, port, short, aim}) 回 {d, cv, el}，回空的＝照原本的。aim(d, cv, el) 可以先試擺一下再量，量完不用擺回去 */
 let shotBy = null; export const setShot = f => { shotBy = f; };
 let shotNo = 0, landed = 1;                              /* landed：開場從高處落下來走到幾成 */
-const stand = () => { const s = S.now, el1 = Math.min(1.45, s.el + .5); aim(s.d * (1.32 - .32 * landed), s.cv, el1 + (s.el - el1) * landed, 0); };
+let led = null;                                          /* 從上一頁的機位滑過來（seam.js）：擺好之後再往起點拉回去一點 */
+const stand = () => { const s = S.now, el1 = Math.min(1.45, s.el + .5), l = led ? 1 : landed; aim(s.d * (1.32 - .32 * l), s.cv, el1 + (s.el - el1) * l, 0); if(led) led(S.camera, landed); };
 function frameUp(ms){
   const h = {d:S.home.d, cv:S.home.cv, el:S.el}, was = S.now, n = ++shotNo; let to = null;
   if(shotBy) to = shotBy(Object.assign({port:S.rows === 2, short:S.boxH < 520, aim:(d, cv, el) => aim(d, cv, el, 0)}, h));
@@ -898,8 +900,10 @@ function rackFit(){
 }
 /* 尺寸變了：手牌、名牌的位置跟著重擺，正在飛的牌讓它飛完 */
 function reseat(){ for(let r = 0; r < 4; r++) D.river[r].forEach((id, n) => { if(!T(id).busy) T(id).put(riverPose(r, n, id)); }); for(let r = 0; r < 4; r++) lieOrStand(r, true); placeMarker(D.dealer, true); }
-/* 開場：鏡頭從高處落到座位上 */
-export function arrive(){ if(REDUCED) return Promise.resolve(); landed = 0; stand(); return anim(1700, k => { landed = k; stand(); }, {ease:E.io, keep:true}); }
+/* 開場：鏡頭從高處落到座位上。from＝有上一頁可以接的話，從它停著的地方滑過來 */
+export function arrive(from){ if(REDUCED) return Promise.resolve(); led = from || null; landed = 0; stand(); return anim(from ? 1250 : 1700, k => { landed = k; stand(); if(k >= 1) led = null; }, {ease:E.io, keep:true}); }
+/* 現在這一刻的畫面抄成一張圖。要重畫一次、同一個步驟裡就抄走：畫布交給螢幕之後就清空了，晚一拍抄到的是一張黑的 */
+export function still(){ if(!S || !S.canvas.width) return null; const c = document.createElement("canvas"); c.width = S.canvas.width; c.height = S.canvas.height; paint(); c.getContext("2d").drawImage(S.canvas, 0, 0); return c; }
 
 /* ================= 給介面用的 ================= */
 const pv = V();
