@@ -1,13 +1,14 @@
 /* 等待畫面 a（wait_a.js）桌上那副牌：一百四十四張，全程同一副，沒有哪一張憑空出現或不見。
    還沒有人坐的那一邊＝洗過、蓋著、攤在桌上的散牌。人坐下就把離他最近的三十六張一張張砌成一排；人走了那一排散回去。
-   四面都砌好：四排一起往內推、合成一圈。合起來的位置跟開局前那四面牌牆一模一樣（room_set.js 的 wall 同一組數字），接著打的就是這一圈。
+   四面都砌好：四排一起往內推、合成一圈。合起來的位置跟開局前那四面牌牆一模一樣（room_set.js 的 wall 同一組數字）。
+   按了開始：砌好的從那四條縫降下去、還散著的滑進桌子中間的洞，桌面收乾淨才換頁（leave）。下一頁抓位要的是空桌子，抓完牌牆從同一條縫升上來（table.js 的 newHand）。
    還沒到齊的時候每一排都離桌沿近一點（OUT），真的在砌的人也是先砌在自己面前，到齊了才往中間推。
 
    座標是牌的單位（一張牌寬 1），x 往右、z 往我。a＝在桌面上轉了多少，h＝牌的中心離桌面多高。
    散牌是平面的推擠：蓋著的牌不會疊起來、不會互相穿過去（長方形對長方形推開）。沒有人推的時候整段不算，也就不重畫。 */
 import { THREE, U, reduced } from "./show_kit.js";
 
-const Q = Math.PI / 2, BLANK = 42 /* 圖集裡空白的那一格 */, HW = .52, HH = .69, LOW = .42, STEP = 1.022;
+const Q = Math.PI / 2, BLANK = 42 /* 圖集裡空白的那一格 */, DROP = 170 /* 滾到洞邊、掉下去多久 */, HW = .52, HH = .69, LOW = .42, STEP = 1.022;
 export const OUT = 10.4, IN = 9.12, SLIDE = .785 /* 推進去的時候順著自己的方向挪這麼多，四排的頭才會一個咬一個 */;
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x)), jerk = k => k * k * k * (10 + k * (6 * k - 15)) /* 起手慢慢加速、到了慢慢停 */;
 const turn = (r, x, z) => { const c = [1, 0, -1, 0][r], s = [0, 1, 0, -1][r]; return [x * c + z * s, -x * s + z * c]; };
@@ -27,14 +28,14 @@ function hit(p, q){
 export function tiles(K, own, snd, hole){
   const kit = K.TB.kit, g = own(kit.tileGeo(3, .085)), N = 144, rnd = K.TB.debug().X.mulberry32(29), T = [], full = v => new THREE.InstancedBufferAttribute(new Float32Array(N * 2).map((_, i) => v ? i % 2 ? BLANK / kit.COLS | 0 : BLANK % kit.COLS : 0), 2);
   g.setAttribute("aFace", full(1)); g.setAttribute("aFx", full(0));
-  const skin = own(kit.tileMat({map:K.S.im.material.map, nor:K.S.im.material.normalMap})), im = own(new THREE.InstancedMesh(g, skin, N)); skin.userData.u.uBody.value.set(0xfffaf0); skin.userData.u.uBack.value.set(0x02704a); skin.specularIntensity = .12; skin.clearcoat = .03; skin.roughness = .62;      /* 鏡頭坐得低，吊燈剛好反射在我面前那一排：亮面照原本的話，中間兩三張會白成一塊，比房號和角色的臉還搶眼 */ im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+  const skin = own(kit.tileMat({map:K.S.im.material.map, nor:K.S.im.material.normalMap})), im = own(new THREE.InstancedMesh(g, skin, N)); skin.userData.u.uBody.value.set(0xfffaf0); skin.userData.u.uBack.value.set(0x02704a); skin.specularIntensity = .12; skin.roughness = .62;      /* 鏡頭坐得低，吊燈剛好反射在我面前那一排：亮面照原本的話，中間兩三張會白成一塊，比房號和角色的臉還搶眼 */ im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
   for(let i = 0; i < N; i++) T.push({i, r:-1, j:0, y:0, x:0, z:0, a:0, h:LOW, b:0, vx:0, vz:0, va:0, fly:null, jx:(rnd() - .5) * .03, jz:(rnd() - .5) * .05, ja:(rnd() - .5) * .018, off:false});
-  const outs = [OUT, 9.9, 9.4, 9.9]; let shut = 0, clk = 0, live = 0, mask = () => false, heard = 0; const built = [false, false, false, false], poke = {x:0, z:0, vx:0, vz:0, w:0}, stir = {t:0, T:0, x:0, z:0, s:1};
+  const outs = [OUT, 9.9, 9.2 /* 對面那排也要離桌沿遠一點：名字印在它後面，近了「g」的尾巴會被牌擋住 */, 9.9]; let gone = null, shut = 0, clk = 0, live = 0, mask = () => false, heard = 0; const built = [false, false, false, false], poke = {x:0, z:0, vx:0, vz:0, w:0}, stir = {t:0, T:0, x:0, z:0, s:1};
 
   /* ---- 砌好的那一格在哪 ---- 另外三家的再進來一點（outs），不然從我這邊看，牌會擋住他們前面那條印名字的布 */
   const slot = (r, j, y, k, t) => { const lx = 9.47 - j * STEP - SLIDE * (1 - k) + (t ? t.jx : 0), lz = mix(outs[r], IN, k) + (t ? t.jz : 0), [x, z] = turn(r, lx, lz); return {x, z, a:r * Q + (t ? t.ja : 0), h:LOW + y * .84}; };
   /* ---- 散牌可以待在哪 ---- 砌好的那一邊不能去（牌牆站在那裡）；我這一邊再多讓一條：換角色的時候從對面看過來，名字印在那裡，前面有牌就擋住了 */
-  const edge = r => (built[r] ? r ? 8.7 : 6.2 : 10.4) - .4, into = t => Math.hypot((t.x - hole.x) / hole.rx, (t.z - hole.z) / hole.rz) || 1e-3, out = t => Math.abs(t.x) > edge(t.x > 0 ? 1 : 3) || Math.abs(t.z) > edge(t.z > 0 ? 0 : 2) || into(t) < 1;
+  const edge = r => (built[r] ? r ? 8.7 : A.near : 10.4) - .4, into = t => Math.hypot((t.x - hole.x) / hole.rx, (t.z - hole.z) / hole.rz) || 1e-3, out = t => Math.abs(t.x) > edge(t.x > 0 ? 1 : 3) || Math.abs(t.z) > edge(t.z > 0 ? 0 : 2) || into(t) < 1;
   /* k＝一次補多少，cap＝一次最多走多遠（桌上看得到的時候用滑的，不要跳） */
   const stay = (t, k, cap) => { const go = d => lim(-cap, d * k, cap); t.x += go(lim(-edge(3), t.x, edge(1)) - t.x); t.z += go(lim(-edge(2), t.z, edge(0)) - t.z);
     const d = into(t); if(d < 1){ t.x += go((t.x - hole.x) * (1 / d - 1)); t.z += go((t.z - hole.z) * (1 / d - 1)); } };
@@ -52,9 +53,25 @@ export function tiles(K, own, snd, hole){
 
   const heap = () => T.filter(t => t.r < 0 && !t.fly);
   const A = {
-    mesh:im, slot, outs, lay, get shut(){ return shut; }, built, heap,
+    mesh:im, slot, outs, near:5.0 /* 我那排砌好之後，散牌最近推到離我多近：再靠過來，換角色的鏡頭下緣會露出一排切掉的牌 */, lay, get shut(){ return shut; }, built, heap,
     /* 四排往內推幾成 */
     close(k){ if(k === shut) return; shut = k; lay(); },
+    /* 按了開始，桌上收乾淨。pack()＝記下現在每一張在哪、各走哪條路，回傳要幾毫秒；leave(ms)＝擺成按下去之後第幾毫秒的樣子。
+       全部只看 ms：伺服器說不行的時候倒著給，每一張原路回來，回到 0 就當沒按過。
+       砌好的四排先往內推到縫的正上方（到齊的已經在了）再降；還散著的、正在半空的被掃進中間的洞，離得近的先走 */
+    pack(){
+      const S = K.S, DOWN = 400, a0 = shut === 1 ? 150 : 400, rows = new Set(); let end = 0, far = 0;
+      const at = T.map(t => { const o = {x:t.x, z:t.z, a:t.a, h:t.h, b:t.b}, d = Math.hypot(t.x, t.z); if(t.r >= 0 && !t.fly){ rows.add(t.r); return o; } const w = Math.atan2(t.x, t.z) + (.45 + rnd() * .3); Object.assign(o, {roll:true, t0:80 + Math.max(0, d - 3) * 20 + rnd() * 60, T:320 + d * 6, mx:Math.sin(w) * 2.3, mz:Math.cos(w) * 2.3, up:rnd() * .5, da:(rnd() - .5) * 2.4}); far = Math.max(far, o.t0 + o.T + DROP); return o; });
+      end = rows.size ? a0 + DOWN : 0; gone = {at, shut, a0, DOWN, rows, end, far, all:Math.max(end, far) + 130}; if(!gone.off) gone.off = K.own(() => { S.hole.visible = false; S.hole.scale.setScalar(.001); for(const m of S.slots) m.visible = false; }); return gone.all;
+    },
+    leave(ms){
+      if(!gone) return; const S = K.S, {at, a0, DOWN, rows, end, far} = gone, io = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); };
+      if(ms <= 0){ shut = gone.shut; T.forEach((t, i) => { const {x, z, a, h, b} = at[i]; Object.assign(t, {x, z, a, h, b}); }); gone.off(); gone = null; lay(); live = 1; return; }
+      shut = mix(gone.shut, 1, io(ms / 340)); const down = io((ms - a0) / DOWN) * 1.9;
+      T.forEach((t, i) => { const f = at[i]; if(!f.roll){ Object.assign(t, slot(t.r, t.j, t.y, shut, t)); t.h -= down; } else{ const k = lim(0, (ms - f.t0) / f.T, 1), q = lim(0, (ms - f.t0 - f.T) / DROP, 1), e = k * k * (1.7 - .7 * k), v = 1 - q * .45; t.x = mix(f.x, f.mx, e) * v; t.z = mix(f.z, f.mz, e) * v; t.a = f.a + f.da * e; t.h = mix(f.h, LOW + f.up, Math.min(1, k * 2)) - 3.6 * q * q; t.b = mix(f.b, 0, k) + 1.2 * q; } put(t); });
+      S.slots.forEach((m, r) => { const k = rows.has(r) ? io((ms - a0 + 110) / 110) * (1 - io((ms - end) / 130)) : 0; m.visible = k > .001; m.scale.y = Math.max(.001, k); });
+      { const k = far ? io((ms - 60) / 260) * (1 - io((ms - far) / 130)) : 0; S.hole.visible = k > .001; S.hole.scale.setScalar(3.3 * k + .001); } show();
+    },
     /* 哪幾格先不要畫（牌被拿去刻房號、立起來選角色）：同一張牌只畫一次 */
     mask(f){ mask = f; for(const t of T) t.off = t.r >= 0 && !t.fly && mask(t.r, t.j, t.y); lay(); },
     /* 一開始：砌好的直接砌好，其他攤開。我那一邊 mask 掉的四張（刻著房號，另外畫）從頭就不在散牌裡 */
@@ -73,12 +90,12 @@ export function tiles(K, own, snd, hole){
       L.sort((a, b) => b.y - a.y || Math.abs(a.j - 8.5) - Math.abs(b.j - 8.5)).forEach((t, i) => { const p = S[i]; t.r = -1; t.off = false; t.fly = {x:t.x, z:t.z, a:t.a, h:t.h, b:t.b, t0:clk + i * 11 + rnd() * 40, T:reduced ? 1 : 420 + rnd() * 240, up:.25, to:p, w:i}; }); live = 1; K.wake();
     },
     /* 手（滑鼠、手指）從牌上面推過去：x z 在哪、vx vz 每秒走多少 */
-    push(x, z, vx, vz){ const k = Math.hypot(vx, vz), m = k > 15 ? 15 / k : 1; Object.assign(poke, {x, z, vx:vx * m, vz:vz * m, w:.05}); live = 1; K.wake(); },
+    push(x, z, vx, vz){ if(gone) return; const k = Math.hypot(vx, vz), m = k > 15 ? 15 / k : 1; Object.assign(poke, {x, z, vx:vx * m, vz:vz * m, w:.05}); live = 1; K.wake(); },
     /* 洗一下：兩手按著一堆牌慢慢轉一圈 */
-    wash(x, z, ms, s){ Object.assign(stir, {x, z, t:0, T:ms / 1000, s:s || 1}); live = 1; K.wake(); },
+    wash(x, z, ms, s){ if(!gone) Object.assign(stir, {x, z, t:0, T:ms / 1000, s:s || 1}); live = 1; K.wake(); },
     /* 這一格走多少。回 false＝沒有東西在動 */
     tick(dt){
-      if(!live) return false; dt = Math.min(.034, dt); clk += dt * 1000; let any = false, noise = 0, at = 0;
+      if(!live || gone) return false; dt = Math.min(.034, dt); clk += dt * 1000; let any = false, noise = 0, at = 0;
       for(const t of T) if(t.fly){ const f = t.fly, k = lim(0, (clk - f.t0) / f.T, 1); any = true; if(k <= 0) continue; const to = f.to || slot(t.r, t.j, t.y, shut, t), h1 = f.to ? LOW : to.h, e = jerk(k), hop = 16 * k * k * (1 - k) * (1 - k); t.x = mix(f.x, to.x, e); t.z = mix(f.z, to.z, e); t.a = f.a + near(to.a - f.a) * e; t.h = mix(f.h, h1, f.to ? jerk(lim(0, k * 1.5, 1)) : jerk(lim(0, k * 1.15, 1))) + f.up * hop; t.b = mix(f.b, 0, e) + (f.to ? .10 : .16) * hop;
         if(k >= 1){ t.fly = null; t.b = 0; t.h = h1; if(f.to) t.on = true; else t.off = mask(t.r, t.j, t.y); if(!reduced && !(f.w % 3) && clk - heard > 60){ heard = clk; const [x] = [t.x]; snd(f.to ? "tumble" : "grab", {gain:.16 + rnd() * .10, pan:lim(-.6, x / 14, .6), far:lim(0, .25 - t.z / 40, .5)}); } } put(t); }
       const L = heap(); if(stir.T){ stir.t += dt; const k = stir.t / stir.T; if(k >= 1) stir.T = 0; else{ any = true; const w = Math.sin(k * Math.PI) ** 2 * 1.9 * stir.s; for(const t of L){ const dx = t.x - stir.x, dz = t.z - stir.z, d = Math.hypot(dx, dz), c = 1 - d / 3.4; if(c <= 0) continue; const g2 = Math.min(1, c * 2.2) * Math.min(1, dt * 9); t.vx += (dz * w - t.vx) * g2; t.vz += (-dx * w - t.vz) * g2; t.va += (w * .7 - t.va) * g2; t.on = true; } } }
