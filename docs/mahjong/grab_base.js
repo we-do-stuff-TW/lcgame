@@ -46,7 +46,7 @@ export function stage(K, {g, names, ch, t0}){
   /* 直拿時燈剛好照在莊家牌上，紅的會白掉一半，先收一點亮面 */
   S.marker.traverse(m => { if(m.material){ const c = m.material.clearcoat, i = m.material.specularIntensity; m.material.clearcoat = .15; m.material.specularIntensity = .25; K.on(() => { m.material.clearcoat = c; m.material.specularIntensity = i; }); } });
   /* 燈剛好在我正前方，抓到的那張墨字會反光變灰，偏偏那張最要緊。這一段先收掉牌的亮面，開局前還回去 */
-  const im = S.im.material, gloss = [im.clearcoat, im.specularIntensity], shiny = () => { [im.clearcoat, im.specularIntensity] = gloss; for(const t of S.tiles) t.wdim = t.wglow = 0; }; im.clearcoat = .04; im.specularIntensity = .12; K.on(shiny);
+  const im = S.im.material, gloss = im.specularIntensity, shiny = () => { im.specularIntensity = gloss; for(const t of S.tiles) t.wdim = t.wglow = 0; }; im.specularIntensity = .12; K.on(shiny);
   const R = {K, S, sfx, T, over:false, mine:false, jump:false, P:plan(g), R:settle(g), took:[null, null, null, null], nameOf:p => names[p]}; K.bag.grab = R; K.on(() => { if(K.bag.grab === R) K.bag.grab = null; });
   /* 哪一格是他的：別人拿的就是蓋著他那張風的那一格。我自己沒按就照事先排好的順序拿還在的第一格 */
   R.auto = p => p ? R.P.tiles.indexOf(g.wind[p]) : R.P.pref.find(k => !R.took.includes(k));
@@ -224,7 +224,7 @@ export function stage(K, {g, names, ch, t0}){
   /* ---- 接到開局 ---- 人還給桌邊那一組（位置、姿勢、鏡頭都跟現在畫面上的一樣，看不出交接），中間的盤子升上來。
      莊家牌現在放大落在莊家面前，開局時才滑到它平常待的桌角。洗牌、發牌是牌桌自己的事 */
   R.close = () => {
-    R.over = true; C.jobs.clear(); C.each.clear(); R.solid(); S.deck.rotation.y = 0; R.give(); im.clearcoat = gloss[0]; im.specularIntensity = gloss[1];
+    R.over = true; C.jobs.clear(); C.each.clear(); R.solid(); S.deck.rotation.y = 0; R.give(); im.specularIntensity = gloss;
     if(!reduced){ const con = S.con, rack = S.rack, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); }, {keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
     const m = S.marker, p0 = m.position.clone().applyAxisAngle(Y, -R.a * Q), z0 = m.scale.x, b0 = m.rotation.y - R.a * Q; m.position.copy(p0); m.rotation.y = b0;
     if(reduced) return; const off = K.root.hear("deal restore", (_, type) => { off(); if(type === "deal") queueMicrotask(() => { const p1 = m.position.clone(), z1 = m.scale.x, b1 = m.rotation.y, d = b1 - b0 - Math.round((b1 - b0) / Math.PI / 2) * Math.PI * 2, go = k => { m.position.lerpVectors(p0, p1, k); m.scale.setScalar(mix(z0, z1, k)); m.rotation.y = b0 + d * k; }; go(0); K.TB.anim(520, go, {ease:E.io, keep:true}); }); });
