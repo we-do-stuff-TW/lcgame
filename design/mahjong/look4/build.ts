@@ -1,8 +1,8 @@
-// 給 Francis 挑的示範頁（等待畫面、牌桌、動作，每一題都有「現在的」）。重建：
+// 給 Francis 挑的示範頁（等待畫面、牌桌、動作，每一題都有「原本的」）。重建：
 //   deno run -A design/mahjong/look4/build.ts <輸出資料夾> <放人物素材的資料夾> [新版程式在哪個資料夾] [舊版程式在哪個資料夾]
 // 例（合好之後重建一次）：
 //   deno run -A design/mahjong/look4/build.ts /private/tmp/…/demo "$HOME/11 Up&Down/design/mahjong/v2/chars/head3d/r4/try2" /private/tmp/…/合好的那份
-// 兩個程式資料夾給 repo 的根或 docs/mahjong 都可以。新版不給＝這個 repo 現在的；舊版不給＝從 git 拿 OLD 那一版（12-30 改之前、線上的那一套）。
+// 兩個程式資料夾給 repo 的根或 docs/mahjong 都可以。新版不給＝這個 repo 現在的；舊版不給＝從 git 拿 OLD 那一版（12-30 這一輪改之前的那一套；是 mj-v3，還沒上線，比線上多做動作、亮燈條、大地毯，所以不叫「現在的」）。
 // 出：index.html（shell.html，選題、選案、記答案）、old.html／new.html（兩版的真遊戲各併成一個檔，lab.js 帶路）、ppl/（人物）。
 // ⚠️ 人物素材不在 repo 裡，也不准放進來：這裡只抄到輸出的資料夾，輸出的資料夾要在 repo 外面。
 // 外部網址只剩 three 的 CDN（版本照 docs/mahjong/index.html 那張表）。字型在建的時候就取好要用的字，包進檔案裡；連線的位址和鑰匙也拿掉，示範不會碰到線上。
