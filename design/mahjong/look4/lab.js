@@ -32,13 +32,13 @@ const seat = st => Object.assign(copy(st), {cast:FOUR.slice()});
 
 /* ================= 假的房間 ================= */
 const CODE = "8K3M", KIND = ["human", "human", "human", "ai"]; let room = [{ch:FOUR[0], kind:"human"}, null, null, null], R = null, going = false;
-const count = () => room.filter(Boolean).length, mark = () => tell({s:String(count())});
+const count = () => room.filter(Boolean).length, aim = {n:0}, mark = () => tell({s:String(aim.n || count())});      /* aim＝還有人正在走過來，最後會是幾位。報「走到一半的人數」的話，這時候換案就少一個人 */
 /* n 位在座：1 只有我，3 對面和右手邊坐了朋友，4 左手邊補一個 AI。先來的不動，後到的一個接一個 */
 const ORDER = [2, 1, 3], sit = r => { const used = room.filter(Boolean).map(s => s.ch); room[r] = {ch:used.includes(FOUR[r]) ? CAST.find(c => !used.includes(c)) : FOUR[r], kind:KIND[r]}; };
 let coming = 0;
 function people(n, at_once){
-  const my = ++coming; ORDER.slice(n - 1).forEach(r => { room[r] = null; }); const L = ORDER.slice(0, n - 1).filter(r => !room[r]); if(at_once || !R){ L.forEach(sit); mark(); return; }
-  R.sync(); L.forEach((r, i) => setTimeout(() => { if(my !== coming || !R || going) return; sit(r); R.sync(); mark(); }, i * 260)); mark();
+  const my = ++coming; ORDER.slice(n - 1).forEach(r => { room[r] = null; }); const L = ORDER.slice(0, n - 1).filter(r => !room[r]); if(at_once || !R || !L.length){ aim.n = 0; L.forEach(sit); if(R && !at_once) R.sync(); mark(); return; } aim.n = n;
+  R.sync(); L.forEach((r, i) => setTimeout(() => { if(my !== coming || !R || going) return; sit(r); if(i === L.length - 1) aim.n = 0; R.sync(); mark(); }, i * 260)); mark();
 }
 export default async K => {
   const {MJ} = K, old = $("start"); K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; going = false;
@@ -53,7 +53,7 @@ export default async K => {
     ai(r){ K.later(80, () => { if(room[r]) return; sit(r); room[r].kind = "ai"; R.sync(); mark(); }); }, kick(r){ room[r] = null; R.sync(); mark(); },
     copy:f => f(true), share:f => f(true), leave(){ people(1); },
     /* 空著的位子補電腦，跟線上按開始一樣。再來走的是遊戲自己的「坐下」 */
-    start(){ going = true; coming++; loose(); tell({go:1}); for(const r of [1, 2, 3]) if(!room[r]) sit(r); MJ.bench = room.map(s => s.ch); K.later(250, () => $("go").click()); },
+    start(){ going = true; coming++; aim.n = 0; loose(); tell({go:1}); for(const r of [1, 2, 3]) if(!room[r]) sit(r); MJ.bench = room.map(s => s.ch); K.later(250, () => $("go").click()); },
   };
   const r = await scene(K, A); K.live(); R = r; K.on(() => { if(R === r) R = null; });
 };
@@ -73,7 +73,7 @@ let lock = null; const loose = () => { if(!lock) return; const {r, v, t} = lock;
 const bright = () => { const r = MJ.TB.debug().S.r; if(!lock){ const v = r.toneMappingExposure; lock = {r, v}; Object.defineProperty(r, "toneMappingExposure", {configurable:true, get:() => v, set(){}}); document.body.classList.add("lab-lit"); } clearTimeout(lock.t); lock.t = setTimeout(loose, 1500); };
 
 /* ================= 看哪裡 ================= 站在哪、看著哪（房間的單位，桌心是 0）。直拿的手機往後退：back 倍 */
-const VIEW = {tile:{p:[.9, 2.2, 6.9], a:[-.2, .35, 3], back:1, alone:1, up:{p:[2.17, 2.27, 3.72], a:[0, .1, 0]}}, chair:{p:[4.3, 2.3, 4.3], a:[7.5, -.7, .1], back:1.3, alone:1}, rug:{p:[-1, 4.6, 12.4], a:[9.5, -2, .5], back:1, alone:1, up:{p:[5.2, 4.4, 12.6], a:[10.6, -1.3, -.4]}}, rim:{p:[-7.4, 2.0, 7.2], a:[-5.0, -.2, 5.0], back:1.45, alone:1 /* 很寬的螢幕會看到左邊那位的鞋子佔掉一大塊 */}};
+const VIEW = {tile:{p:[.9, 2.2, 6.9], a:[-.2, .35, 3], back:1, alone:1, up:{p:[2.17, 2.27, 3.72], a:[0, .1, 0]}}, chair:{p:[4.3, 2.3, 4.3], a:[7.5, -.7, .1], back:1.75, alone:1}, rug:{p:[-1, 4.6, 12.4], a:[9.5, -2, .5], back:1, alone:1, up:{p:[5.2, 4.4, 12.6], a:[10.6, -1.3, -.4]}}, rim:{p:[-7.4, 2.0, 7.2], a:[-5.0, -.2, 5.0], back:1.45, alone:1 /* 很寬的螢幕會看到左邊那位的鞋子佔掉一大塊 */}};
 const cam = () => MJ.TB.debug().S.camera; let view = "all", fly = 0;
 const polar = (p, a) => { const [x, y, z] = p.map((v, i) => v - a[i]), d = Math.hypot(x, y, z); return {a, d, el:Math.asin(y / d), az:Math.atan2(x, z)}; };
 /* 桌子自己的取景：讓牌桌擺一次，抄下來 */
@@ -96,17 +96,18 @@ const calmed = () => { const s = MJ.SHOW.bag.sit; return !!s && s.missing() === 
 const here = () => MJ.TB.debug().S.scene.children.filter(g => { let k = false; if(g.visible) g.traverse(o => { k = k || o.isSkinnedMesh; }); return k; }).length >= 3;
 const until = async (f, ms) => { const t = performance.now(); while(!f() && performance.now() - t < ms) await nap(30); };
 /* 坐到牌桌前。擺好、人到齊、牌都不動了才算 */
-const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
+const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 「原本的」那份還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
 /* 電腦替我打，慢慢來 */
 let auto = 0; const hands = my => { clearInterval(auto); let since = 0, seen = null; auto = setInterval(() => { if(!live(my) || touched) return clearInterval(auto); const m = MJ.mine; if(!m || !MJ.G){ seen = null; return; } if(m !== seen){ seen = m; since = performance.now(); return; } if(performance.now() - since > 850) m.answer(E.think(MJ.G, 0)); }, 100); };
+let letgo = null;      /* 示範的那根假手指還按著：真的手指一碰就要先放開，桌上只收一根，不放的話他第一次拖沒有反應 */
 /* 先示範推一次：手指按住一張、往上帶、放手。走的是遊戲自己收手指的那條路 */
 async function shove(my){
   await nap(1000); if(!live(my) || touched || !MJ.mine || !MJ.mine.own) return; const D = MJ.TB.view(), row = D.hand[0].concat(D.drawn[0] === null ? [] : [D.drawn[0]]), mid = row.length >> 1; let p = null;
   for(const id of row.slice(mid).concat(row.slice(0, mid).reverse())){ const b = MJ.TB.tileBox(id), x = b.reduce((s, q) => s + q.x, 0) / 4, y = b.reduce((s, q) => s + q.y, 0) / 4; if(MJ.TB.pick(x, y, 14) === id){ p = [x, y]; break; } } if(!p) return;
   const tip = document.createElement("i"); tip.className = "lab-tip"; document.body.append(tip); const send = (type, x, y) => { tip.style.translate = `${x}px ${y}px`; $("table").dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, pointerId:77, pointerType:"touch", isPrimary:true, clientX:x, clientY:y, button:0, buttons:type === "pointerup" ? 0 : 1})); };
-  const far = Math.min(170, innerHeight * .2), T = 900, stop = () => !live(my) || touched; send("pointerdown", ...p); tip.classList.add("on"); await nap(260); const t0 = performance.now();
-  for(;;){ const u = Math.min(1, (performance.now() - t0) / T), k = u * u * (3 - 2 * u); if(stop()){ $("table").dispatchEvent(new PointerEvent("pointercancel", {bubbles:true, pointerId:77, pointerType:"touch"})); break; } send("pointermove", p[0] + 14 * k, p[1] - far * k); if(u >= 1) break; await beat(); }
-  if(!stop()) send("pointerup", p[0] + 14, p[1] - far); tip.classList.remove("on"); setTimeout(() => tip.remove(), 260);
+  const far = Math.min(170, innerHeight * .2), T = 900, stop = () => !live(my) || touched; send("pointerdown", ...p); tip.classList.add("on"); letgo = () => { letgo = null; tip.classList.remove("on"); $("table").dispatchEvent(new PointerEvent("pointercancel", {bubbles:true, pointerId:77, pointerType:"touch"})); }; await nap(260); const t0 = performance.now();
+  for(;;){ const u = Math.min(1, (performance.now() - t0) / T), k = u * u * (3 - 2 * u); if(stop()){ if(letgo) letgo(); break; } send("pointermove", p[0] + 14 * k, p[1] - far * k); if(u >= 1) break; await beat(); }
+  if(!stop()) send("pointerup", p[0] + 14, p[1] - far); else if(letgo) letgo(); letgo = null; tip.classList.remove("on"); setTimeout(() => tip.remove(), 260);
 }
 
 /* 輪到我抓的時候遊戲會等二十秒（他自己要的）。這裡是示範，沒有人碰就替我抓一張，不然看起來像停住 */
@@ -154,7 +155,7 @@ async function go(m){
 const wake = on => { if(GATE.on === on) return; GATE.set(on); if(globalThis.MJ){ MJ.SND.setOn(on); const F = MJ.TB.debug().X.FX; F.builtT = performance.now(); F.skip = 0; F.debt = 0; MJ.TB.debug().S.dirty = 4; } };
 /* ⚠️ 等人物載好的這段時間，外殼可能已經又叫它上場（剛打開就按另一案）。那時候再停，它就永遠擺不好：停之前要問還是不是最後一句話 */
 const rest = async () => { const my = ++turn; now = now && now.q !== "move" && !going ? now : null; await booted; PPL.keepOnly("lab", FOUR); await Promise.all(FOUR.map(PPL.model)); await PPL.names(); if(!live(my)) return; wake(false); tell({rested:1}); };
-async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p}, p ? [p] : []); GATE.set(false); }
+async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p, odd:touched} /* odd＝他在裡面動過手（換了角色、開著哪一頁）：回來的時候是重新擺的，這張圖不能留著先放，不然會看到舊的再整個跳掉 */, p ? [p] : []); GATE.set(false); }
 /* 外殼把那一格蓋好了才丟畫布：早一步丟，蓋上之前那一格是全黑的 */
 function off(){ try{ const S = MJ.TB.debug().S; S.r.dispose(); S.r.forceContextLoss(); }catch(e){ /* 還沒開好 */ } tell({gone:1}); }
 
@@ -171,7 +172,7 @@ addEventListener("keydown", e => { if(e.metaKey || e.ctrlKey || e.altKey || e.ta
 addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key) && !(needs() && now.q === "move")) tell({key:e.key}); });      /* 摸打那一段輪到別人的時候遊戲不收，也不能轉給外殼：按著按著就跳題了 */
 /* 電腦上推牌：按住滑鼠拖，當成手指。只在推牌那一題 */
 for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(t, e => {
-  if(!e.isTrusted) return; if(t === "pointerdown") touched = true; if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;
+  if(!e.isTrusted) return; if(t === "pointerdown"){ touched = true; if(letgo) letgo(); } if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;
   e.stopImmediatePropagation(); if(t === "pointermove" && !e.buttons) return; $("table").dispatchEvent(new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:e.pointerId, pointerType:"touch", isPrimary:true, clientX:e.clientX, clientY:e.clientY, button:e.button, buttons:e.buttons}));
 }, true);
 globalThis.LAB = {go, find, rest, bye, look, rnd:Math.random, at:0, home(){ const n = now || {q:"wait", v:PICK.wait || "0"}; if(n.q !== "wait") return go(Object.assign({n:0}, n)); return go({q:"wait", v:n.v, s:"1", n:0}); }, get now(){ return now; }, get room(){ return room; }};

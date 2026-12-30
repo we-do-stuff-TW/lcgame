@@ -223,7 +223,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const box = (el, b, p) => R.fit(el, b, p === undefined ? 4 : p, 44), join = l => l.map(t => R.rect(t, R.corners)).reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[2]), Math.max(a[3], q[3])]);
   function hits(){
     const k = here > .5 ? 1 : 0, g = go.g[k], c = R.px(V(0, 0, 0)); hit.go.hidden = !boss; R.fit(hit.go, [c[0] - g * 1.12, c[1] - g * .56, c[0] + g * 1.12, c[1] + g * .56], 6);
-    hit.code.hidden = hit.share.hidden = !code.length || here > .01; if(code.length && here < .01){ const q = join(code), s = share.box(), y = Math.min(q[3] + 2, (q[3] + s[1]) / 2 + 2); R.fit(hit.code, [q[0] - 6, q[1] - 4, q[2] + 6, Math.max(y, q[1] + 40)]); R.fit(hit.share, [Math.min(s[0] - 10, q[0]), y, Math.max(s[2] + 10, q[2]), Math.max(s[3] + 8, y + 44)]); }
+    hit.code.hidden = hit.share.hidden = !code.length || here > .01; if(code.length && here < .01){ const q = join(code), s = share.box(), y0 = Math.min(q[3] + 2, (q[3] + s[1]) / 2 + 2), y = Math.min(y0, o.h - 44) /* 矮的手機那行字貼著畫面的底：往上借房號的下半截，不然有一半在畫面外面按不到 */; R.fit(hit.code, [q[0] - 6, Math.min(q[1] - 4, y - 44), q[2] + 6, y < y0 ? y : Math.max(y, q[1] + 40)]); R.fit(hit.share, [Math.min(s[0] - 10, q[0]), y, Math.max(s[2] + 10, q[2]), Math.max(s[3] + 8, y + 44)]); }
     box(hit.rule, rule.box(), 6); hit.sw.hidden = hit.me.hidden = !A.pick; const m = nam[0].box(); box(hit.sw, m, 6); box(hit.me, [m[0], m[1] + 2, m[2], m[3]], 0);
     for(const r of [1, 2, 3]){ const q = nam[r].box(), b = body(r); if(!hit["ai" + r].hidden) box(hit["ai" + r], b.map((v, i) => (i < 2 ? Math.min : Math.max)(v, q[i]))); if(!who[r].hidden) R.fit(who[r], b); }
   }

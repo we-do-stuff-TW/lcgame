@@ -1,5 +1,6 @@
 // 桌邊坐著的人、結算列四家：MJ_PEOPLE=<素材資料夾> deno run -A scripts/mahjong_people.ts [存圖的資料夾]
 //   solo    一個人打：三家坐對人；邊打邊轉手機、整桌重擺、換局；沒有一張牌留在半空；離開之後一個不剩
+//   again   抓位演到一半離開，再坐回一桌打到一半的牌：桌邊坐的要照那一桌的名單，不是照剛才抓到的位子
 //   miss    三位裡有一位載不到、三位都載不到：照樣打、椅子空著，鏡頭跟有人的時候一樣
 //   cut     喊吃碰槓胡：人切進來的時候離開椅子，那道漆退掉時要已經坐回去（不准看到空椅子）
 //   carry   牌在手上來去：碰吃槓拍下去之後不准沉進桌布；放槍後馬上有人胡（手還沒把牌拿走就被打斷），那張要自己回到河裡
@@ -53,6 +54,17 @@ const solo = async () => {
     await p.eval("document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); await p.until(three, "回來又坐好三個人", 30000); await calm(p, "回到打一半的牌桌");
     const m3 = await p.eval<Any>(mem); ok(m3.t <= m1.t + 2, `進出一次沒有越積越多（貼圖 ${m3.t}）`); const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); if (OUT) await p.shot(`${OUT}/solo-err.png`); }
+  await p.close();
+};
+const again = async () => {
+  const p = await Page.start();
+  try {
+    let O: string[] = [], D: string[] = [];      /* 抓位前坐的、抽到的。剛好一樣就分不出來，重抽 */
+    await start(p); for (let i = 0; i < 6; i++) { await p.until("MJ.SHOW.page==='table'&&!MJ.G&&" + three, "抓位開始", 40000); await sleep(1500); O = await p.eval<string[]>("[0,1,2,3].map(r=>MJ.seat(r).ch)"); D = await p.eval<string[]>("MJ.cast"); await p.eval("document.getElementById('back').click()"); await p.until("!document.getElementById('lobby').hidden", "回大廳"); if (O.join() !== D.join()) break; await p.eval("document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await p.eval("document.getElementById('go').click()"); }
+    ok(O.join() !== D.join() && O.slice().sort().join() === D.slice().sort().join(), "抓位換了位子，演到一半就離開");
+    await p.eval(`(()=>{const M=MJ.E.newMatch({seed:12,dealer:0}),G=MJ.E.startHand(M).G;localStorage.setItem("mj.save",JSON.stringify({v:1,M,G,cast:${JSON.stringify(O)}}))})()`); await p.eval("document.getElementById('lbSolo').click()"); await p.until("!document.getElementById('start').hidden", "開場"); await sleep(400); await p.eval("document.getElementById('go').click()"); await p.until("MJ.G&&" + three, "坐回那一桌", 30000); await sleep(1500);
+    const s = await p.eval<Any>(LOOK); ok(s.want.join() === O.slice(1).join() && s.ch.join() === s.want.join(), "桌邊坐的就是名單上那三位"); if (OUT) await p.shot(`${OUT}/again.png`); const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
+  } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); if (OUT) await p.shot(`${OUT}/again-err.png`); }
   await p.close();
 };
 const miss = async () => {
@@ -133,6 +145,6 @@ const carry = async () => {
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   await p.close();
 };
-const PARTS: Record<string, () => Promise<void>> = { solo, miss, cut, carry, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "cut", "carry", "net", "match"];
+const PARTS: Record<string, () => Promise<void>> = { solo, again, miss, cut, carry, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "again", "miss", "cut", "carry", "net", "match"];
 for (const k in PARTS) if (only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);

@@ -483,7 +483,7 @@ function depart(f, go, back){
   try_(() => SHOW.gate("leave", null, 1600, true)).then(() => off() || try_(() => seam.fade(furniture))).then(() => { if(off()) return; leaving = false; try{ seam.hold(TB, !back); }catch(e){ console.error(e); } f(); });
 }
 function clear(keep){
-  run++; hop++; leaving = false; TB.landNow(); if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
+  run++; hop++; leaving = false; TB.landNow(); if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; seatedAs = "" /* 下一桌一定要重新說誰坐哪裡。留著的話：抓位演到一半離開，再坐回名單跟抓位前一樣的那一桌，會以為說過了，桌邊的人照抓到的位子坐 */; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
 function toLobby(msg, code){ clear(); at = "lobby"; ON = false; G = null; try{ sessionStorage.removeItem("mj.solo"); }catch(e){ /* 無痕模式 */ } L.openLobby(msg, code); TB.doze(true); CHAT.paint(); hush.up(300); }
 /* 灰的那塊蓋太久（網路慢、伺服器沒回）：兩秒後上面有「連線中」和這顆（lobby.css），等不下去的人有路走。

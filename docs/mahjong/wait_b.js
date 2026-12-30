@@ -124,10 +124,13 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 
   /* ---- 牆上的價目表 ---- */
   const WX = 13.84 /* 牆在 14，護牆板最凸的地方 .11：紙和字要在它前面，不然會被凸條一段一段切掉 */, FLAT = 1.42, MID = -9.0 /* 腰線上面那一格護牆板：平的那一塊從多高開始、中間在哪（照 room_look.js 的 wainscot 算的）。字寫在平的地方，不壓線板；紙離壁爐台也夠遠 */, wall = sheet(K, R, V(WX, 3.95, MID), -Q), wtxt = R.print(2.4, .8, 160, null, {glow:.7}); wtxt.rotation.y = -Q; R.add(wtxt);
+  /* 橫拿的手機離牆遠，紙上的字只剩四點高：這一桌打幾圈、底台多少，在「改規則」上面再寫一行 */
+  const wsum = R.print(7, 1, 110, null, {glow:.7}); wsum.name = "字:牆上"; wsum.rotation.y = -Q; wsum.visible = false; R.add(wsum);
   /* 紙下面那行字：不管鏡頭站在角落還是牆邊，畫面上都一樣大。從角落看的時候量好：字寫在護牆板平的那一塊，紙再掛在字上面 */
-  const under = near => { const g = wall.g, z = g.position.z, half = wall.H / 2 * g.scale.x, y = near ? g.position.y - half : 1.5, a = R.px(V(WX, y, z)), b = R.px(V(WX, y - 1, z)), k = near ? lim(20, o.f * 1.5, 28) : Math.max(15, o.name), u = k / .6 / Math.max(1, b[1] - a[1]), c = near ? y - .34 - u * .36 : FLAT + u * .32; if(!near) for(let s = o.ws; s > .5; s -= .03){ g.scale.setScalar(s); g.position.y = c + u * .32 + .14 + wall.H / 2 * s; g.updateMatrixWorld(true); if(Math.min(...wall.pts().map(p => R.px(p)[1])) > o.st + 6) break; }      /* 橫的畫面不夠高：紙縮一點，兩顆釘子才都在畫面裡 */ wtxt.scale.setScalar(u); wtxt.position.set(WX - .05, c, z); wtxt.updateMatrixWorld(true); };
+  const under = near => { const g = wall.g, z = g.position.z, half = wall.H / 2 * g.scale.x, y = near ? g.position.y - half : 1.5, a = R.px(V(WX, y, z)), b = R.px(V(WX, y - 1, z)), k = near ? lim(20, o.f * 1.5, 28) : Math.max(o.low ? 14 : 15, o.name), u = k / .6 / Math.max(1, b[1] - a[1]), c = near ? y - .34 - u * .36 : FLAT + u * .32, u2 = 12.6 / .82 / Math.max(1, b[1] - a[1]), c2 = (A.link ? FLAT : c + u * .30) + u2 * .44, on = !near && o.low, foot = on ? c2 + u2 * .45 : c + u * .32; wsum.visible = on; wsum.scale.setScalar(u2); wsum.position.set(WX - .05, c2, z); wsum.updateMatrixWorld(true); if(!near) for(let s = o.ws; s > (o.low ? .34 : .5); s -= .03){ g.scale.setScalar(s); g.position.y = foot + (on ? .06 : .14) + wall.H / 2 * s; g.updateMatrixWorld(true); if(Math.min(...wall.pts().map(p => R.px(p)[1])) > o.st + 6) break; }      /* 橫的畫面不夠高：紙縮一點，兩顆釘子才都在畫面裡 */ wtxt.scale.setScalar(u); wtxt.position.set(WX - .05, c, z); wtxt.updateMatrixWorld(true); };
   const wsay = t => { if(wtxt.t === t) return; wtxt.t = t; wtxt.redraw((c, w, h) => { c.font = `700 96px ${SERIF}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = GOLD; c.fillText(t, w / 2, h / 2); }); };
-  const law = () => { const x = A.rule(), l = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", A.link ? l : l + "：" + x.brief.join("，")); wall.show(x); if(mode !== "rule") wsay(x.edit ? "改規則" : "看規則"); wtxt.visible = !A.link; again.say([[A.link || " ", GOLD]]); };
+  const wbrief = t => { if(wsum.t === t) return; wsum.t = t; wsum.redraw((c, w, h) => { c.font = `700 90px ${SERIF}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = CREAM; c.fillText(t, w / 2, h / 2, w * .98); }); };
+  const law = () => { const x = A.rule(), l = A.link || (x.edit ? "改規則" : "看規則"); hit.rule.setAttribute("aria-label", A.link ? l : l + "：" + x.brief.join("，")); wall.show(x); wbrief(x.brief.join(" ").replace(/(\D) (?=\d)/g, "$1")); if(mode !== "rule") wsay(x.edit ? "改規則" : "看規則"); wtxt.visible = !A.link; again.say([[A.link || " ", GOLD]]); };
 
   /* ---- 人 ---- 靠鏡頭的兩位（我和左家）本來是背影：身體往中間轉一點、隔著桌角互相看著，就看得到側臉。遠的兩位臉朝這邊；換角色時我轉過來看鏡頭。
      snug＝近處兩張椅子往桌子推近一點：牌局的鏡頭看不到椅背，站在這裡看得到人跟椅背中間空一截。只有這一頁推，升上去的路上滑回原位 */
@@ -231,7 +234,8 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 「開始」站起來的路上，按鈕每一格都跟著，房號那兩顆馬上收掉：不然看到它站起來了、點下去是「複製房號」 */
   const hitGo = () => { const kb = document.activeElement; hit.go.hidden = !boss; if(boss) box(hit.go, join(go)); hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(kb === hit.code || kb === hit.share) follow(kb, hit.go, hit.sw, D); };
   function hits(){
-    hitGo(); if(code.length){ const c = join(code), q = share.box(); box(hit.code, [c[0], c[1], c[2], Math.min(c[3], q[1] - 2)], 0); R.fit(hit.share, [q[0] - 8, q[1] - 2, q[2] + 8, Math.max(q[3] + 4, q[1] + 42)]); }
+    hitGo(); if(code.length){ /* 「分享連結」夾在房號和「開始」中間：往下只到「開始」那兩張的上緣，矮的畫面不夠高就往上借房號的下緣。以前兩塊疊著，橫拿手機按在字上按到的是「開始」 */
+      const c = join(code), q = share.box(), y1 = Math.max(q[3] + 3, Math.min(q[1] + 42, boss ? join(go)[1] - 1 : 1e4)), y0 = Math.min(q[1] - 2, Math.max(y1 - 44, c[1] + 32)); R.fit(hit.code, [c[0], c[1], c[2], Math.min(c[3], y0)]); R.fit(hit.share, [q[0] - 8, y0, q[2] + 8, y1]); }
     if(A.link) box(hit.rule, again.box()); else box(hit.rule, or(R.rect(wall.g, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * wall.W / 2, b * wall.H / 2, .04])), R.rect(wtxt, RP)));
     hit.sw.hidden = hit.me.hidden = !A.pick; box(hit.sw, nam[0].box()); box(hit.me, body(0), 0);
     for(const r of [1, 2, 3]){ if(!hit["ai" + r].hidden) box(hit["ai" + r], or(body(r), nam[r].box())); if(!who[r].hidden){ const b = body(r), w = 92 - (b[2] - b[0]); if(w > 0) b[0] < o.W / 2 ? b[2] += w : b[0] -= w; R.fit(who[r], b); } }
@@ -313,7 +317,7 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     if(!first) refresh();
   }
   /* 字型是用到哪個字才載哪個：名字裡的字到了，把印好的字重印一次 */
-  let had = 0; function font(){ if(need.size === had) return; had = need.size; fonts([...need].join("")).then(() => { if(K.dead) return; for(const m of prints) if(m.lines){ m.key = ""; m.say(...m.lines); } const t = wtxt.t; wtxt.t = ""; wsay(t); wall.redo(); code.forEach((t, i) => t.face(g => carve(g, [...A.code()][i], 150, 212, 262, INK, {squeeze:236}))); refresh(); if(rack.length) call(); }); }
+  let had = 0; function font(){ if(need.size === had) return; had = need.size; fonts([...need].join("")).then(() => { if(K.dead) return; for(const m of prints) if(m.lines){ m.key = ""; m.say(...m.lines); } const t = wtxt.t; wtxt.t = ""; wsay(t); const q = wsum.t; wsum.t = ""; wbrief(q); wall.redo(); code.forEach((t, i) => t.face(g => carve(g, [...A.code()][i], 150, 212, 262, INK, {squeeze:236}))); refresh(); if(rack.length) call(); }); }
 
   /* ---- 換機位 ---- */
   const clear = v => { const a = dn; R.run("dn", v ? 320 : 420, (_, k) => { dn = mix(a, v, io(k)); table(); if(k >= 1 && !v) refresh(); }, null, v ? 0 : 200); };      /* 全部擺好了再量一次按鈕在哪：中途量到的是還埋在桌子裡的牌 */
@@ -440,7 +444,7 @@ body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!impor
 .r2 [hidden]{display:none!important}
 .r2 .hit,.r2-rule button{position:absolute;display:block;z-index:2;cursor:pointer;border-radius:10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .r2 .hit:focus-visible,.r2-rule button:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
-.r2 .hit[data-k=me]{z-index:1}
+.r2 .hit[data-k=me]{z-index:1}.r2 .hit[data-k=share]{z-index:3}
 .r2-top{position:absolute;z-index:6;left:calc(26px + var(--sal));right:calc(14px + var(--sar));top:calc(12px + var(--sat));display:flex;align-items:center;justify-content:space-between;min-height:44px;pointer-events:none}
 .r2-top b{font:700 calc(var(--f)*1.34)/1 var(--serif);letter-spacing:.06em;text-shadow:0 1px 6px rgb(0 0 0/.8)}
 .r2-t{pointer-events:auto;min-height:44px;padding:0 12px;text-shadow:0 1px 5px rgb(0 0 0/.9);border-radius:8px;transition:scale .18s var(--e-out)}.r2-t:active{scale:.96;transition-duration:.07s}

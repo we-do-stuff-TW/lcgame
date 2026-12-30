@@ -216,7 +216,7 @@ async function fit(which: string[]) {
   try {
     await open(NINE[0]);
     for (const w of PART === "go" ? [] : which) {
-      const hits: string[] = [], small: string[] = [], lamps: string[] = [], split: string[] = [], over: string[] = [], off: string[] = []; let seen = 0;
+      const hits: string[] = [], small: string[] = [], lamps: string[] = [], split: string[] = [], over: string[] = [], off: string[] = [], taps: string[] = []; let seen = 0;
       // deno-lint-ignore no-explicit-any
       const lamp = (t: string, o: any) => { for (const [k, v] of Object.entries(o.lamps as Record<string, number>)) if (v > 0) lamps.push(`${t} ${k}切掉 ${v.toFixed(0)} 點`); };
       /* 最擠的時候：開著聊天的夾板（兩個人的時候右邊那句「放一個 AI」就在它旁邊）、名字長、名字後面還要寫「離線」 */
@@ -226,6 +226,8 @@ async function fit(which: string[]) {
           const t = `${z[0]} ${n} 人${who === "平常" ? "" : " " + who}${more}`; await size(z); const o = await still(t); seen++; lamp(t, o);
           for (const x of touch(o)) hits.push(t + " " + x);
           for (const x of o.words) if (x.em && x.em < 11.9) small.push(`${t} ${x.k} ${x.em.toFixed(1)}`);
+          /* 「分享連結」夾在房號、「開始」、畫面的底中間：按在字的哪裡都要是它，看得到的地方至少 28 高 */
+          for (const x of o.words.filter((x: { k: string }) => x.k === "分享連結")) { const X = x.p.map((q: number[]) => q[0]), Y = x.p.map((q: number[]) => q[1]), r = await p.eval<{ miss: string[]; h: number } | null>(`(()=>{const e=document.querySelector('.r2 [data-k=share]');if(!e||e.hidden)return null;const b=e.getBoundingClientRect(),m=new Set();for(const u of [.03,.25,.5,.75,.97])for(const v of [.05,.5,.95]){const t=document.elementFromPoint(${Math.min(...X)}+u*${Math.max(...X) - Math.min(...X)},${Math.min(...Y)}+v*${Math.max(...Y) - Math.min(...Y)});if(t!==e)m.add(t&&(t.dataset.k||t.className)||"外面")}return {miss:[...m],h:Math.min(b.bottom,innerHeight)-Math.max(0,b.top)}})()`); if (r && (r.miss.length || r.h < 28)) taps.push(`${t} ${r.miss.length ? "按到 " + r.miss.join("、") : "只有 " + r.h.toFixed(0) + " 高"}`); }
           /* 「開始」不能蓋到規則那張紙，也不能蓋到尺上我自己那張頭像牌 */
           for (const g of o.go.filter((g: { k: string }) => g.k === "開始")) for (const q of [...o.paper, ...o.go.filter((g: { k: string }) => g.k === "牌")]) { const d = apart(g.p, q.p); if (d < 0) over.push(`${t} ${q.k} ${d.toFixed(1)}`); }
           /* 橫的：對面那位坐在桌子的中線上，他的名字也要在（b 的桌子是斜的，不算；長名字可以讓開散牌） */
@@ -233,7 +235,7 @@ async function fit(which: string[]) {
           if (n === 4) { const l = o.words.filter((x: { k: string }) => x.k === "左").length; if (l !== 1) split.push(`${t} ${l} 行`); }
         }
       }
-      ok(!over.length, `${w}：「開始」沒有蓋到便條和我那張牌 ${some(over)}`); if (w !== "b") ok(!off.length, `${w}：對面那位的名字在他正前方 ${some(off)}`);
+      ok(!over.length, `${w}：「開始」沒有蓋到便條和我那張牌 ${some(over)}`); if (w !== "0") ok(!taps.length, `${w}：「分享連結」整行字按下去都是它 ${some(taps)}`); if (w !== "b") ok(!off.length, `${w}：對面那位的名字在他正前方 ${some(off)}`);
       await size(SIDE[0]); await room(w, 1); for (const z of SIDE) { await size(z); lamp(z[0], await look()); }
       ok(seen === 57 && !hits.length, `${w}：桌上的字沒有碰到金線、牌、人（${seen} 張）${some(hits)}`); ok(!small.length, `${w}：桌上的字都在 12 點以上 ${some(small)}`); ok(!split.length, `${w}：「AI」跟名字寫在同一行 ${some(split)}`); ok(!lamps.length, `${w}：燈罩沒有被畫面切到 ${some(lamps)}`);
     }

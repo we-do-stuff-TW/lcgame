@@ -200,7 +200,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   };
   const names = () => { let m = false; for(const r of [1, 2, 3]){ const s = seated[r]; if(!s.kind) continue; const l = label(r, s), w = say[r]; w.raw = [[l]]; m = w.say(w.raw, w.cut) || m; } return m; };
   const title = i => nameOf(i) || A.seats()[0].name;
-  const law = () => { const q = A.rule(), b = A.link || (q.edit ? "改規則" : "看規則"), l = q.brief.map(s => s.replace(/(\D) (?=\d)/g, "$1 ")); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + q.brief.join("，") : b); const key = l.join("|") + b; if(note.key === key) return false; note.key = key; note.redraw((g, w, h) => { g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = INK; const x = w * .09, line = (t, y, px) => { g.font = `700 ${px}px ${SERIF}`; const k = Math.min(1, w * .83 / g.measureText(t).width); g.font = `700 ${px * k}px ${SERIF}`; g.fillText(t, x, y); }; line(l[0] || "", h * .20, h * .215); line(l.slice(1).join("  "), h * .48, h * .205); g.fillStyle = RED; line(b, h * .78, h * .215); }); return true; };
+  const law = () => { const q = A.rule(), b = A.link || (q.edit ? "改規則" : "看規則"), low = !!o && o.low, l = q.brief.map(s => s.replace(/(\D) (?=\d)/g, low ? "$1" : "$1 ")); hit.rule.setAttribute("aria-label", b === "改規則" || b === "看規則" ? b + "：" + q.brief.join("，") : b); const key = l.join("|") + b + low; if(note.key === key) return false; note.key = key; note.redraw((g, w, h) => { g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = INK; const x = w * (low ? .06 : .09), line = (t, y, px) => { g.font = `700 ${px}px ${SERIF}`; const k = Math.min(1, w * (low ? .9 : .83) / g.measureText(t).width); g.font = `700 ${px * k}px ${SERIF}`; g.fillText(t, x, y); }; /* 橫拿的手機紙很小：字撐滿，數字前面不空，不然看不清楚 */ if(low){ line(l[0] || "", h * .19, h * .27); line(l.slice(1).join(" "), h * .50, h * .27); } else{ line(l[0] || "", h * .20, h * .215); line(l.slice(1).join("  "), h * .48, h * .205); } g.fillStyle = "#7d1410" /* 紙在暗處，RED 對紙不到 4.5 */; line(b, h * (low ? .81 : .78), h * (low ? .27 : .215)); }); return true; };
   /* 哪些字現在該看得到 */
   function fades(){
     const g = 1 - lim(0, grow * 2.2, 1), r = 1 - Math.max(lim(0, rise * 5, 1), mute), c = 1 - lim(0, come * 1.6 - .1, 1), op = (m, v) => { m.material.opacity = v; m.visible = v > .01; };
@@ -227,7 +227,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   function book(){ const px = o.px, y = mix(o.py, o.h + 40, soft(lim(0, grow * 1.4, 1))) + (o.h - o.py + 30) * Math.max(lim(0, rise * 2.5, 1), mute), on = talk && y < o.h; pads(px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${px.toFixed(1)}px,${y.toFixed(1)}px)`; /* 按了開始是滑出去、不藏：藏起來游標會掉，打到一半的字帶不到牌桌 */ ch.hidden = !(on || talk && (rise > 0 || mute)); }
   function draw(){ if(!o || K.dead) return; hand(); fades(); book(); K.wake(); }
   R.after.push(() => { if(!o) return; if(o.W !== S.boxW || o.h !== S.boxH) return; draw(); words(); if(!rise) hits(); });
-  K.hear("size", () => { yard = null; plan(); self(); names(); place(); aim(); });
+  K.hear("size", () => { yard = null; plan(); self(); names(); law(); place(); aim(); });
 
   /* ---- 換角色 ---- */
   let x = got[0], to = x, vel = 0;
