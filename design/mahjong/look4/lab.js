@@ -8,10 +8,10 @@ import * as E from "game:engine.js";
 import { CAST } from "game:cast.js";
 import { PPL, THREE, reduced } from "game:show_kit.js";
 import { MAHJONG } from "game:lobby.js";
-import { scene } from "game:scene";
+import { scene } from "game:room_scene.js";
 
 const $ = id => document.getElementById(id), nap = ms => new Promise(r => setTimeout(r, ms)), beat = () => new Promise(r => requestAnimationFrame(r)), copy = x => JSON.parse(JSON.stringify(x));
-const PICK = globalThis.PICK = {wait:""}, tell = (m, t) => { if(parent !== window) parent.postMessage(Object.assign({mj:1}, m), "*", t || []); };
+const tell = (m, t) => { if(parent !== window) parent.postMessage(Object.assign({mj:1}, m), "*", t || []); };
 const booted = new Promise(ok => { const f = () => globalThis.MJ && globalThis.MJ.G !== undefined && document.querySelector("#table.on") ? ok(globalThis.MJ) : setTimeout(f, 30); f(); });
 let turn = 0, fin = 0, now = null, touched = false, own = false /* 這一份裡他動過手沒有：換人數、換位置不算重來，重新擺一間房間才歸零 */;
 const live = my => my === turn;
@@ -90,13 +90,13 @@ async function look(s, now){
 }
 new ResizeObserver(() => { if(now && now.q === "table") requestAnimationFrame(() => look(view, true)); }).observe($("table"));
 
-/* ================= 三題 ================= */
+/* ================= 三種畫面：等人、牌桌、會動的 ================= */
 const calmed = () => { const s = MJ.SHOW.bag.sit; return !!s && s.missing() === 0; };
 /* 三位都真的看得到了（人是載好、編好材質之後才現身的，晚桌子兩三格） */
 const here = () => MJ.TB.debug().S.scene.children.filter(g => { let k = false; if(g.visible) g.traverse(o => { k = k || o.isSkinnedMesh; }); return k; }).length >= 3;
 const until = async (f, ms) => { const t = performance.now(); while(!f() && performance.now() - t < ms) await nap(30); };
 /* 坐到牌桌前。擺好、人到齊、牌都不動了才算 */
-const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 「原本的」那份還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
+const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 線上那一版還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
 let letgo = null;      /* 示範的那根假手指還按著：真的手指一碰就要先放開，桌上只收一根，不放的話他第一次拖沒有反應 */
 /* 先示範推一次：手指按住一張、往上帶、放手。走的是遊戲自己收手指的那條路 */
 async function shove(my){
@@ -115,7 +115,7 @@ const Q = {
   async wait(m, my){
     /* 就在這一案、還在等人：只有人來來去去，畫面不用換 */
     if(same(m)){ people(+m.s); return; }
-    await stage(m, my, m.v === "0" ? "" : m.v, +m.s);
+    await stage(m, my, +m.s);
   },
   async table(m, my){
     document.body.classList.add("lab-bare"); if(now && now.q === "table"){ look(m.s, m.cold); return; }
@@ -123,14 +123,14 @@ const Q = {
   },
   async move(m, my){
     if(!m.cold) await cover(); if(!live(my)) return; LAB.rnd = rng(7);
-    if(m.s === "sit"){ await stage(m, my, "", 4); return () => nap(1100).then(() => { if(live(my) && R && !going) document.querySelector(".r2 [data-k=go]").click(); return grab(my); }); }
+    if(m.s === "sit"){ await stage(m, my, 4); return () => nap(1100).then(() => { if(live(my) && R && !going) document.querySelector(".r2 [data-k=go]").click(); return grab(my); }); }
     if(m.s === "push"){ await table(my, HIT.push()); return () => shove(my); }
   }
 };
-/* 等待畫面站起來。w＝哪一案，n＝幾個人在座 */
-async function stage(m, my, w, n){
+/* 等待畫面站起來。n＝幾個人在座 */
+async function stage(m, my, n){
   if(!m.cold) await cover(); await Promise.all(FOUR.map(PPL.model)); if(!live(my)) return;
-  room = [{ch:FOUR[0], kind:"human"}, null, null, null]; R = null; own = false; people(n, true); PICK.wait = w; bright(); MJ.toSolo();
+  room = [{ch:FOUR[0], kind:"human"}, null, null, null]; R = null; own = false; people(n, true); bright(); MJ.toSolo();
   await until(() => !live(my) || R && document.body.classList.contains("r2on"), 9000); if(live(my) && !R) throw new Error("等待畫面沒有站起來");
 }
 
@@ -172,7 +172,7 @@ for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) add
   if(!e.isTrusted) return; if(t === "pointerdown"){ touched = own = true; if(letgo) letgo(); } if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;
   e.stopImmediatePropagation(); if(t === "pointermove" && !e.buttons) return; $("table").dispatchEvent(new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:e.pointerId, pointerType:"touch", isPrimary:true, clientX:e.clientX, clientY:e.clientY, button:e.button, buttons:e.buttons}));
 }, true);
-globalThis.LAB = {go, find, rest, bye, look, rnd:Math.random, at:0, home(){ const n = now || {q:"wait", v:PICK.wait || "0"}; if(n.q !== "wait") return go(Object.assign({n:0}, n)); return go({q:"wait", v:n.v, s:"1", n:0}); }, get now(){ return now; }, get room(){ return room; }};
+globalThis.LAB = {go, find, rest, bye, look, rnd:Math.random, at:0, home(){ const n = now || {q:"wait", v:"0"}; if(n.q !== "wait") return go(Object.assign({n:0}, n)); return go({q:"wait", v:n.v, s:"1", n:0}); }, get now(){ return now; }, get room(){ return room; }};
 const css = document.createElement("style"); css.textContent = "#hush{visibility:hidden!important}body>.table{animation:none!important}.lab-lit>.table{opacity:1!important;transition:none!important}.lab-bare>*:not(#table){visibility:hidden!important}.lab-bare .table::after{display:none}.lab-bare #table{pointer-events:none}.lab-tip{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:rgb(255 255 255/.42);pointer-events:none;z-index:90;opacity:0;scale:1.25;transition:opacity .16s,scale .16s}.lab-tip.on{opacity:1;scale:1}"; document.head.append(css);
 /* 「我可以聽了」要喊到外殼回話為止 */
 const hello = () => { if(heard) return; tell({ready:1}); setTimeout(hello, 200); }; hello();
