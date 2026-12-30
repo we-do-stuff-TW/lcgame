@@ -1,7 +1,7 @@
 // 演出的接頭（show_kit.js）與人物素材（people_store.js）：deno run -A scripts/mahjong_show.ts [存圖的資料夾]
 //   把 show.js 換成 _mjshow_test.js 那幾個小模組，真的開瀏覽器打一局。查：每一種掛法有沒有用、壞掉的只拆它自己、
 //   換頁拆得一點不剩、抓位抽到的跟坐下來的對得起來、人物素材拿得到和拿不到兩種都能打。
-//   ONLY=hooks,online 只跑那幾段（hooks stuck people thin online）
+//   ONLY=hooks,online 只跑那幾段（hooks stuck people thin rim online）
 //   MJ_PEOPLE=<素材資料夾> 才會查「拿得到」那半，沒給就只查「拿不到」。
 // 抓不到的：每一題真正的演出好不好看（那是各題自己的事）、真手機。
 import { Player, startNet } from "./_mjnet.ts";
@@ -121,6 +121,27 @@ const thin = async () => {
   } catch (e) { ok(false, String(e) + " " + p.logs.slice(-6).join(" | ").slice(0, 800)); }
   await p.close();
 };
-const PARTS: Record<string, () => Promise<void>> = { hooks, stuck, people, thin, online }, only = Deno.env.get("ONLY")?.split(",");
+/* 靠壁爐那張椅子：火從背後擦著邊過去，滾邊、縫線、釘扣不准斷成一粒一粒的橘點（soft_rim.js）。有人在呼吸的時候畫面停在第一格、不會往下疊，
+   所以拿「只畫一次」的那張跟「挪十六個位置再平均」的那張比，比平均紅出一截的就是砂粒。暖邊也要還在：開火跟關火差得出來。
+   房間那半查的是另一種粒：顏色推成負的，過了色調曲線變成白點（room_look.js 的 mood）。直接讀還沒調色的數字，一個負的都不准有 */
+const rim = async () => {
+  const p = await Page.start({ w: 1440, h: 900 });
+  try {
+    await p.go("/mahjong/?seed=9&fx=high&show=none"); await p.until("window.MJ&&MJ.mine", "輪到我", 60000); await sleep(800);
+    const r = await p.eval<Any>(`(async()=>{const T=await import("three"),{S,X}=MJ.TB.debug(),gl=S.r.getContext(),c=X.FX.comp,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,cam=S.camera,keep=[];let fire=null;S.scene.traverse(o=>{if(o.isPointLight&&o.distance===26)fire=o});const burn=fire.intensity;fire.intensity=104;      /* 火會跳，量的時候定住 */
+      const pose=[cam.position.clone(),cam.quaternion.clone(),cam.fov],look=(from,at,fov)=>{cam.position.copy(from);cam.fov=fov;cam.updateProjectionMatrix();cam.lookAt(at);cam.updateMatrixWorld()};
+      const chair=S.scene.children.find(o=>o.position.x>3&&o.children.length===1&&o.children[0].children.length===3&&o.children[0].children.every(m=>m.isMesh)),at=chair.position.clone();at.y+=1.4;
+      const rt=new T.WebGLRenderTarget(w,h,{type:T.FloatType,samples:4}),raw=new Float32Array(w*h*4);let neg=0;for(const e of [[-15,9,12],[-15,5,-4],[-2,6,15]]){look(at.clone().add(new T.Vector3(...e)),fire.getWorldPosition(new T.Vector3()),30);S.r.setRenderTarget(rt);S.r.clear();S.r.render(S.scene,cam);S.r.readRenderTargetPixels(rt,0,0,w,h,raw);S.r.setRenderTarget(null);for(let i=0;i<raw.length;i+=4)if(Math.min(raw[i],raw[i+1],raw[i+2])<-.001)neg++}rt.dispose();
+      const mine=new Set(chair.children[0].children);S.scene.traverse(o=>{if((o.isMesh||o.isSprite||o.isPoints)&&!mine.has(o)){keep.push([o,o.layers.mask]);o.layers.mask=0}});look(at.clone().add(new T.Vector3(-15,15,15)),at,22);
+      const one=(x,y)=>{const a=new Uint8Array(w*h*4),k=c.renderToScreen;cam.setViewOffset(S.boxW,S.boxH,x,y,S.boxW,S.boxH);c.renderToScreen=true;c.writeBuffer=c.renderTarget1;c.readBuffer=c.renderTarget2;c.render();gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);c.renderToScreen=k;cam.clearViewOffset();return a};
+      const a=one(0,-1/6),pic=${!!OUT}&&S.canvas.toDataURL("image/png").split(",")[1],sum=new Float32Array(a.length);for(let i=0;i<16;i++){const b=one((i+.5)/16-.5,(i*5%16+.5)/16-.5);for(let j=0;j<b.length;j++)sum[j]+=b[j]/16}fire.visible=false;const off=one(0,-1/6);fire.visible=true;
+      let cloth=0,wood=0,warm=0,px=0;for(let i=0;i<a.length;i+=4){if(sum[i+1]<8)continue;px++;if(a[i]-sum[i]-(a[i+2]-sum[i+2])>12){if(sum[i]<sum[i+1])cloth++;else wood++}if(a[i]-off[i]>40)warm++}
+      for(const [o,m] of keep)o.layers.mask=m;cam.position.copy(pose[0]);cam.quaternion.copy(pose[1]);cam.fov=pose[2];cam.updateProjectionMatrix();fire.intensity=burn;return {tier:X.FX.tier,px,cloth,wood,warm,neg,pic}})()`);
+    if (OUT) await Deno.writeFile(`${OUT}/rim.png`, Uint8Array.from(atob(r.pic), (c) => c.charCodeAt(0)));
+    ok(r.tier === "high" && r.px > 30000, `椅子有拍到（${r.px} 點）`); ok(r.cloth < 140, `布上的橘點 ${r.cloth} 粒（修之前 272）`); ok(r.wood < 128, `木頭上的橘點 ${r.wood} 粒（修之前 222）`); ok(r.warm > 110, `火照過來的暖邊還在（${r.warm} 點）`); ok(r.neg === 0, `房間裡推成負的顏色 ${r.neg} 點（修之前 20）`);
+  } catch (e) { ok(false, String(e) + " " + p.logs.slice(-6).join(" | ").slice(0, 800)); }
+  await p.close();
+};
+const PARTS: Record<string, () => Promise<void>> = { hooks, stuck, people, thin, rim, online }, only = Deno.env.get("ONLY")?.split(",");
 for (const k in PARTS) if (!only || only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);

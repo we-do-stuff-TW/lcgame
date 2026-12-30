@@ -91,6 +91,7 @@ function canvas(){
 /* ================= 材質 ================= */
 /* 暗的規矩寫在這裡，一支程式整間房共用（顯示卡只要編一次）。y＝離桌面多高；離桌心越遠越沉，天花板那頭幾乎看不見。
    hot：太靠近火、壁燈的地方，照度超過一個門檻就壓平（壓的是光，不是顏色，石頭跟石頭之間的深淺還在）。
+   顏色先擋在零以上：深淺畫在頂點上，零件只蓋到這個畫素一角的時候，顯示卡拿畫素正中央的那一份，在零件外面，往外推可以推成負的。負的顏色過了色調曲線變成全白，木柴和書緣上就冒出一粒白點。
    最後往暖灰收一成多：這張桌子的色調曲線（Neutral）會把暗處最弱的那個顏色扣掉，深綠、深藍在暗處會變成很純的綠和藍，書架就成了一排色塊 */
 const LIB = [["#include <common>", "#include <common>\nvarying vec3 vRoom;"]];
 function mood(m, more){
@@ -103,6 +104,7 @@ function mood(m, more){
         vRoom = (modelMatrix * rp).xyz; }`);
     s.fragmentShader = s.fragmentShader.replace(...LIB[0]).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       { vec3 on = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(.004)); float hot = max(on.r, max(on.g, on.b)); reflectedLight.directDiffuse /= 1. + max(0., hot - .60) * .60; hot = max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g); reflectedLight.directSpecular /= 1. + max(0., hot - .012) * 42.; }`)
+      .replace("#include <normal_fragment_begin>", "diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));\n#include <normal_fragment_begin>")
       .replace("#include <opaque_fragment>", `outgoingLight *= 1.12 * mix(1., .46, smoothstep(.2, 6.8, vRoom.y)) * mix(1., .74, smoothstep(9.5, 17., length(vRoom.xz)));
       outgoingLight = mix(dot(outgoingLight, vec3(.32, .52, .16)) * vec3(1.16, 1., .78), outgoingLight, .84);
       #include <opaque_fragment>`);
