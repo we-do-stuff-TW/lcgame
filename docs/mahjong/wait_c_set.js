@@ -3,6 +3,7 @@
 import { THREE, U, reduced } from "./show_kit.js";
 import { V, Q, SERIF, io } from "./room_set.js";
 import { MOUTH } from "./seam.js";
+import { inked } from "./wait_fit.js";
 
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x));
 const soft = k => k * k * (3 - 2 * k), SHUT = 70 /* 口關上 */, UNDER = 20 /* 整個到了桌布底下之後多久口才關 */, CATCH = 220 /* 還在半路上的牌這麼久之內到位 */, MO = 190 /* 中間的口打開 */;
@@ -30,8 +31,8 @@ export function rack(R){
   g.fit = (hs, z, al, len) => { Object.assign(g, {hs, mz:z, al, s:hs * U}); m.scale.set(len / long * hs, hs, hs); l.scale.set(len * hs, ls.y * hs, ls.z * hs); l.position.copy(lp).multiplyScalar(hs); g.position.set(0, 0, z * U); };
   /* 尺離桌心多遠：牌大一點就往外讓一點，跟牌桌同一套；但前緣不准壓到桌沿的銅線，金字就印在那外面，橫拿手機牌最大，壓過去會吃掉字的上半截 */
   m.geometry.computeBoundingBox(); const front = m.geometry.boundingBox.max.z; g.z = hs => Math.min((14.5 + (hs - 1) * .9) * U, 5.45 - front * hs * U);
-  /* 尺上第 x 個位置（房間單位）站一張牌：在哪、朝哪。跟 table.js 的 handPose 同一套算法 */
-  g.at = (x, up) => { const {hs, mz, al} = g, y0 = (.13 + .42 * Math.sin(al)) * hs, h = .67 * hs, t = (up || 0) * hs; return {p:V(x, (y0 + (h + t) * Math.cos(al)) * U, (mz - (h + t) * Math.sin(al)) * U), q:qe(-al, 0, 0), s:hs * U}; };
+  /* 尺上第 x 個位置（房間單位）站一張牌：在哪、朝哪。big＝這張的牌面放大幾倍（厚度不變，才站得進同一條溝）。跟 table.js 的 handPose 同一套算法 */
+  g.at = (x, up, big) => { const {hs, mz, al} = g, y0 = (.13 + .42 * Math.sin(al)) * hs, h = .67 * hs * (big || 1), t = (up || 0) * hs; return {p:V(x, (y0 + (h + t) * Math.cos(al)) * U, (mz - (h + t) * Math.sin(al)) * U), q:qe(-al, 0, 0), s:hs * U}; };
   return g;
 }
 
@@ -106,7 +107,9 @@ export function tiles(K, R){
   const back = () => { if(!left) return; left = null; im.visible = true; const t0 = performance.now(); for(const t of T){ const to = built[t.r] ? t.wall : t.pile; if(t.p.distanceTo(to.p) > .02) send(t, to, t0, 420, .1); } for(const r of [1, 2, 3]) if(want[r] !== built[r]) build(r, want[r]); };
   const step = now => { let hit = -1; for(const t of live){ const l = t.leg, u = (now - l.t0) / l.ms; if(u <= 0) continue; const k = lim(0, u, 1), e = io(k); t.p.lerpVectors(l.p0, l.to.p, e); t.p.y += Math.sin(Math.PI * k) * l.arc; t.q.slerpQuaternions(l.q0, l.to.q, io(lim(0, k * 1.15 - .05, 1))); write(t); if(u >= 1){ t.leg = null; live.delete(t); hit = t.r; } } flush(); return hit; };
   T.forEach(write); K.tick((s, ms) => { if(!live.size) return false; const r = step(ms); if(r >= 0 && im.tap) im.tap(r); return true; });
-  return Object.assign(im, {build, pack, sink, back});
+  /* 第 r 邊的散牌佔到哪，一張一份（四個角、底面和頂面）。位置是固定的，擺名字的時候要讓開（wait_fit.js）；整堆當成一塊的話，牌跟牌中間凹進去的地方也不能站，窄的手機就沒地方寫了 */
+  const pile = r => T.filter(t => t.r === r && t.pile).map(t => [-.5, .5].flatMap(x => [-.67, .67].flatMap(y => [-.42, .42].map(z => V(x, y, z).multiplyScalar(U).applyQuaternion(t.pile.q).add(t.pile.p)))));
+  return Object.assign(im, {build, pack, sink, back, pile});
 }
 
 /* ---- 一張紙 ---- 底邊貼著桌布、背靠著牌牆的上緣。畫在 w×h 的紙上，微微捲 */
@@ -144,12 +147,12 @@ export function chips(R, r, list){
    字高用畫面上的點給，遠近都一樣大。drop＝再往下讓幾個點 */
 export function word(R, o){
   o = o || {}; const F = 64, CW = 1024, CH = 256, t = R.tex(CW, CH), m = new THREE.Mesh(R.unit || (R.unit = R.own(new THREE.PlaneGeometry(1, 1))), R.own(new THREE.MeshBasicMaterial({map:t, transparent:true, depthWrite:false, depthTest:false, toneMapped:false}))); m.renderOrder = 40; R.add(m); m.w = m.n = 0; m.alpha = 1; m.px = 16;
-  /* parts：一行一行，每行是 [[字, 顏色], …]；cut＝最多幾個字高寬，放不下就把第一段截短。small＝先縮字，最多縮到幾成，還是放不下才截 */
-  m.say = (lines, cut, small) => { const key = JSON.stringify([lines, cut || 0, small || 1]); if(m.key === key) return false; m.key = key; m.lines = lines; const room = cut; if(cut) cut /= small || 1; t.redraw(g => {
-    g.font = `700 ${F}px ${SERIF}`; g.textBaseline = "middle"; g.textAlign = "left"; m.w = 0; m.n = lines.length; const L = lines.map(l => { l = l.map(x => x.slice()); const len = () => l.reduce((a, x) => a + g.measureText(x[0]).width, 0) + (l.length - 1) * F * .62; if(cut){ let s = [...l[0][0]]; while(s.length > 1 && len() > cut * F){ s.pop(); l[0][0] = s.join("") + "…"; } } return {l, w:len()}; }); const all = Math.max(...L.map(x => x.w)), k = Math.min(1, (CW - 60) / all); m.w = all * k / F; m.fit = room && m.w > room ? room / m.w : 1; m.w *= m.fit;
-    L.forEach(({l, w}, i) => { const y = CH / 2 + (i - (L.length - 1) / 2) * F * 1.36; for(let pass = 0; pass < 3; pass++){ g.save(); g.translate(CW / 2, y); g.scale(k, k); let x = o.left ? -all / 2 : -w / 2; if(pass < 2){ g.shadowColor = "rgba(7,4,2,1)"; g.shadowBlur = pass ? 10 : 30; } for(const [s, c] of l){ g.fillStyle = pass < 2 ? "rgba(7,4,2,.9)" : c; g.fillText(s, x, 0); x += g.measureText(s).width + F * .62; } g.restore(); } }); }); return true; };
+  /* parts：一行一行，每行是 [[字, 顏色, 截短也要留著的尾巴], …]；cut＝最多幾個字高寬，放不下就把第一段截短。full＝不截的話整行有幾個字高那麼長 */
+  m.say = (lines, cut) => { const key = JSON.stringify([lines, cut || 0]); if(m.key === key) return false; m.key = key; m.lines = lines; m.full = m.least = 0; t.redraw(g => {
+    g.font = `700 ${F}px ${SERIF}`; g.textBaseline = "middle"; g.textAlign = "left"; m.w = 0; m.n = lines.length; m.ink = inked(g, F, lines.map(l => l.map(x => x[0] + (x[2] || "")).join(" "))); const L = lines.map(l => { l = l.map(([t, c, tail]) => [t, c, tail || ""]); const len = () => l.reduce((a, x) => a + g.measureText(x[0] + x[2]).width, 0) + (l.length - 1) * F * .62; m.full = Math.max(m.full, len() / F); { const s = l[0][0], w = len(); l[0][0] = [...s][0] + "…"; m.least = Math.max(m.least, Math.min(w, len()) / F); l[0][0] = s; } if(cut){ let s = [...l[0][0]]; while(s.length > 1 && len() > cut * F){ s.pop(); l[0][0] = s.join("") + "…"; } } return {l, w:len()}; }); const all = Math.max(...L.map(x => x.w)), k = Math.min(1, (CW - 60) / all); m.w = all * k / F;
+    L.forEach(({l, w}, i) => { const y = CH / 2 + (i - (L.length - 1) / 2) * F * 1.36; for(let pass = 0; pass < 3; pass++){ g.save(); g.translate(CW / 2, y); g.scale(k, k); let x = o.left ? -all / 2 : -w / 2; if(pass < 2){ g.shadowColor = "rgba(7,4,2,1)"; g.shadowBlur = pass ? 10 : 30; } for(const [s, c, tail] of l){ g.fillStyle = pass < 2 ? "rgba(7,4,2,.9)" : c; g.fillText(s + tail, x, 0); x += g.measureText(s + tail).width + F * .62; } g.restore(); } }); }); return true; };
   /* 站在 v 那裡，字高 px 個點 */
-  m.stand = (v, px, drop) => { if(v) m.position.copy(v); if(px) m.px = px; m.quaternion.copy(R.cam.quaternion); const c = R.cam, d = V().subVectors(m.position, c.position).dot(V(0, 0, -1).applyQuaternion(c.quaternion)), u = 2 * d * Math.tan(c.fov * Math.PI / 360) / R.S.boxH; if(drop) m.position.addScaledVector(V(0, 1, 0).applyQuaternion(c.quaternion), -drop * u); const k = m.px / F * u * (m.fit || 1); m.scale.set(CW * k, CH * k, 1); m.updateMatrixWorld(true); m.visible = m.alpha > .01 && m.n > 0; m.material.opacity = m.alpha; };
+  m.stand = (v, px, drop) => { if(v) m.position.copy(v); if(px) m.px = px; m.quaternion.copy(R.cam.quaternion); const c = R.cam, d = V().subVectors(m.position, c.position).dot(V(0, 0, -1).applyQuaternion(c.quaternion)), u = 2 * d * Math.tan(c.fov * Math.PI / 360) / R.S.boxH; if(drop) m.position.addScaledVector(V(0, 1, 0).applyQuaternion(c.quaternion), -drop * u); const k = m.px / F * u; m.scale.set(CW * k, CH * k, 1); m.updateMatrixWorld(true); m.visible = m.alpha > .01 && m.n > 0; m.material.opacity = m.alpha; };
   m.fade = a => { m.alpha = a; m.visible = a > .01 && m.n > 0; m.material.opacity = a; K_(R); };
   /* 畫面上佔的框 */
   m.box = () => { const [x, y] = R.px(m.position), w = m.w * m.px / 2, h = m.n * m.px * .68; return [x - w, y - h, x + w, y + h]; };
