@@ -7,6 +7,7 @@ import { THREE, reduced } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { trip, legs, tall, sink, plant, shade, OUT, UP } from "./grab_walk.js";
 import { tex } from "./room_board.js";
+import { chair, CHAIR } from "./people.js";
 
 const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), lim = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, sm = k => { k = lim(k, 0, 1); return k * k * (3 - 2 * k); }, near = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
 const SIT = {r:6.86, y:-.88, k:.9};                   /* 坐著的時候離桌心多遠、多高、多大。跟牌桌上左右兩家同一組，手才剛好擱在桌沿 */
@@ -14,8 +15,18 @@ export const SEATED = SIT.r;
 const FAR = [9, 5.2, 0], HALFWAY = .40;               /* 起點往外讓多遠、走到幾成才算進場（之前都在畫面外） */
 const LATE = 3200;                                    /* 立體的人這麼久還沒到，先讓平面的那張坐著 */
 export const HEAD = 3.72;                             /* 坐著時頭頂在桌面上多高（最高的那位），取景和按鈕都認這個 */
-/* 下一頁大家坐在哪、多大（第 s 個座位）：抓位是 grab_base.js 的 where，單機「繼續」直接回牌桌是 people.js 的 CHAIR.wide。鏡頭升上去的路上從等待的樣子慢慢換成那一組，換頁淡過去的時候才疊得起來 */
-const NEXT = {grab:[{r:7.05, k:.86}, {r:6.95, k:1, dz:.1, turn:.30}, {r:6.75, k:.86}, {r:6.95, k:1, dz:.1, turn:-.30}], table:[{r:SIT.r, k:SIT.k}, {r:6.85, k:.9, dz:.1, turn:.30}, {r:6.75, k:1.13, y:-1.66}, {r:6.85, k:.9, dz:.1, turn:-.30}]};
+/* 下一頁大家坐在哪、多大（第 s 個座位）。鏡頭升上去的路上從等待的樣子慢慢換成那一組，換頁的時候交過去的就是移完的樣子（folk.js）。
+   grab、slant：抓位（grab_base.js 的 where；直拿的桌子斜著擺，四個人一樣大）。table、row：單機「繼續」直接回牌桌（people.js 的 CHAIR；直拿三家在上面排成一排）。
+   back＝連人帶椅子再往後退多少，只有我自己：下一頁從我的眼睛看，桌邊沒有我。鏡頭到位的時候還看得到一隻鞋、一頂帽子的話，換頁那一下就在原地淡掉 */
+const SAT = ([x, y, z], yaw, k) => ({p:[x, y, z], yaw, k}), row = l => [1, 2, 3].map(r => SAT(l[r].p, l[r].face + l[r].to, l[r].k));
+const NEXT = {
+  grab:[{r:7.05, k:.86, back:.5}, {r:6.95, k:1, dz:.1, turn:.30}, {r:6.75, k:.86}, {r:6.95, k:1, dz:.1, turn:-.30}],
+  slant:[{r:7, turn:.212, back:1.6}, {r:6.85, turn:.212}, {r:6.85, turn:-.212}, {r:7, turn:-.212}].map(n => ({...n, k:.93, dx:-.035, dz:.035})),
+  table:[{r:SIT.r, k:SIT.k, back:3}, ...row(CHAIR.wide)],
+  row:[{r:SIT.r, k:SIT.k}, ...row(CHAIR.port)]
+};
+/* 直拿「繼續」：左右兩位從桌邊換到上面那一排，從外面繞過桌角。鏡頭這時候在轉，兩位本來就會從畫面兩邊出去：看不到了才在外面繞，再從同一邊的上面進來。[幾成開始, 幾成到] */
+const ROUND = {1:[.25, 1], 3:[.36, 1]}, OUTSIDE = [[11, -3], [10.5, -8.5]], bend = (a, b, c, d, t) => { const u = 1 - t; return a * u * u * u + 3 * b * u * u * t + 3 * c * u * t * t + d * t * t * t; };
 
 /* at(r)＝坐在桌子的哪一邊（0～3，跟牌局的座位同一種數法）、turn(r)＝身體往畫面中間轉多少（換機位會變，人慢慢轉過去）、snug(r)＝椅子往桌子推近多少、see(r)＝臉往哪邊看（回給 rebase 的角度，或回一個點＝看著那裡）；from(r)＝從哪一邊的隔壁走過來（1 或 -1） */
 export function folk(K, R, o){
@@ -26,8 +37,13 @@ export function folk(K, R, o){
   /* ---- 椅子 ---- 位置和方向離開時要還：牌局裡的人坐在同一張椅子上 */
   for(const m of M){ const c = R.chairs.find(x => Math.hypot(x.position.x - Math.sin(m.s * Q) * 7.55, x.position.z - Math.cos(m.s * Q) * 7.55) < .5); if(!c) continue; const p = c.position.clone(), y = c.rotation.y, on = c.visible; m.chair = c; m.y = p.y; c.visible = true; K.on(() => { c.position.copy(p); c.rotation.y = y; c.visible = on; }); }
   const SKEW = [.30, -.16, .20, -.26];                /* 四張椅子歪得不一樣，才像是人拉開的 */
-  const put = m => { if(!m.chair) return; const a = m.s * Q, r = 7.55 + OUT * m.out - (o.snug ? o.snug(m.r) : 0) * (1 - m.out) * (1 - gone); m.chair.position.set(Math.sin(a) * r, m.y, Math.cos(a) * r); m.chair.rotation.y = a + Math.PI + SKEW[m.s] * m.out; };
-  const seat = (m, to) => { const a = m.s * Q, n = next[m.s], e = to === undefined ? gone : to, r = mix(SIT.r, n.r, e); return {x:Math.sin(a) * r, y:mix(SIT.y, n.y || SIT.y, e), z:Math.cos(a) * r + (n.dz || 0) * e, yaw:a + Math.PI + mix(to === undefined ? m.tw : o.turn(m.r), n.turn || 0, e), k:mix(SIT.k, n.k, e)}; };
+  /* 椅子收好的時候離桌心多遠 */ const home = m => 7.55 - (o.snug ? o.snug(m.r) : 0) * (1 - gone) + (next[m.s].back || 0) * gone;
+  const put = m => { if(!m.chair) return; const a = m.s * Q, r = home(m) + OUT * m.out + (o.snug ? o.snug(m.r) : 0) * m.out * (1 - gone); m.chair.position.set(Math.sin(a) * r, m.y, Math.cos(a) * r); m.chair.rotation.y = a + Math.PI + SKEW[m.s] * m.out; };
+  const seat = (m, to) => {
+    const a = m.s * Q, n = next[m.s], w = next === NEXT.row && ROUND[m.s], g = to === undefined ? gone : to, e = w ? sm((g - w[0]) / (w[1] - w[0])) : g, tw = to === undefined ? m.tw : o.turn(m.r), y = a + Math.PI + tw, r = SIT.r, k = mix(SIT.k, n.k, e);
+    if(n.p){ const x0 = Math.sin(a) * r, z0 = Math.cos(a) * r, sg = Math.sign(n.p[0]), at = w ? [bend(x0, sg * OUTSIDE[0][0], sg * OUTSIDE[1][0], n.p[0], e), bend(z0, OUTSIDE[0][1], OUTSIDE[1][1], n.p[2], e)] : [mix(x0, n.p[0], e), mix(z0, n.p[2], e)]; return {x:at[0], y:mix(SIT.y, n.p[1], e), z:at[1], yaw:y + near(n.yaw - y) * e, k}; }
+    const d = mix(r, n.r + (n.back || 0), e); return {x:Math.sin(a) * d + (n.dx || 0) * e, y:SIT.y, z:Math.cos(a) * d + (n.dz || 0) * e, yaw:a + Math.PI + mix(tw, n.turn || 0, e), k};
+  };
   const place = (m, to) => { const z = seat(m, to); m.g.position.set(z.x, z.y, z.z); m.g.rotation.y = z.yaw; m.g.scale.setScalar(z.k); m.g.updateMatrixWorld(true); };
 
   /* ---- 臉往哪邊 ---- 換機位的時候只改「平常的方向」，頭自己慢慢轉過去，不會一格就換臉 */
@@ -36,9 +52,13 @@ export function folk(K, R, o){
   const settle = m => { m.tw = o.turn(m.r); place(m); const s = Object.assign({look:0, nod:4, tilt:0}, gazeOf(m)); m.A.rebase({}); m.A.rebase(s); floor(m); };
 
   /* 坐著的人腳搆不到地（椅子的高度是照手擱得到桌沿定的）。近處這兩位整個人都在畫面裡，腳底下沒有影子就像飄著：地上補兩塊淡的 */
-  const floor = m => { if(!o.snug || !o.snug(m.r)) return; const on = !!m.A && !m.trip; if(!m.floor){ if(!on) return; m.floor = shade(K); } const f = m.floor; f.g.visible = on && gone < .9; if(!on) return; const a = m.s * Q, r = 7.55 - o.snug(m.r) * (1 - gone); f.body.position.set(Math.sin(a) * r, FLOOR + .006, Math.cos(a) * r); f.body.rotation.y = a; f.body.material.opacity = .62 * (1 - gone); f.foot.forEach((q, i) => { m.A.B[i ? "RightFoot" : "LeftFoot"].getWorldPosition(v); q.position.set(v.x + Math.sin(m.g.rotation.y) * .14, FLOOR + .012, v.z + Math.cos(m.g.rotation.y) * .14); q.rotation.y = m.g.rotation.y; q.material.opacity = .80 * (1 - gone); }); };
-  /* 接下來要坐成另一個樣子（轉身、到抓位那一組）：先站過去把手該放哪量好，再站回來，手和頭自己慢慢過去。做到一半的小動作、正在看誰都收掉 */
-  const plan = (m, e) => { if(!m.A || m.trip) return; const was = {...m.A.cur}, act = m.A.acting; place(m, e); const s = Object.assign({look:0, nod:4, tilt:0}, gazeOf(m)); m.A.eye(null); if(act){ Object.assign(m.A.base, m.A.place(), s); place(m); m.A.relax(); return; } m.A.rebase({}); m.A.rebase(s); place(m); m.A.set(was); };
+  const floor = m => { if(!o.snug || !o.snug(m.r)) return; const on = !!m.A && !m.trip; if(!m.floor){ if(!on) return; m.floor = shade(K); } const f = m.floor; f.g.visible = on && gone < .9; if(!on) return; const a = m.s * Q, r = home(m); f.body.position.set(Math.sin(a) * r, FLOOR + .006, Math.cos(a) * r); f.body.rotation.y = a; f.body.material.opacity = .62 * (1 - gone); f.foot.forEach((q, i) => { m.A.B[i ? "RightFoot" : "LeftFoot"].getWorldPosition(v); q.position.set(v.x + Math.sin(m.g.rotation.y) * .14, FLOOR + .012, v.z + Math.cos(m.g.rotation.y) * .14); q.rotation.y = m.g.rotation.y; q.material.opacity = .80 * (1 - gone); }); };
+  /* 接下來要坐成另一個樣子（轉身、到下一頁那一組）：先站過去把手該放哪量好，再站回來，手和頭自己慢慢過去。做到一半的小動作、正在看誰都收掉。
+     下一頁的手是這樣量出來的：先坐上牌桌那張椅子（面前立著一排牌，手擱近一點不去碰），再挪到抓位的位子，桌子擺正量一次。這裡照同一個順序量，掀開來手才在同一個地方；桌面多高認他真正坐的那裡（直拿四個人都是 .93） */
+  const plan = (m, e) => {
+    if(!m.A || m.trip) return; const A = m.A, was = {...A.cur}, to = next; A.eye(null); if(e && m.r) chair(m.g, A, m.r, K.port); if(e && next === NEXT.slant) next = NEXT.grab; place(m, e); next = to; const s = Object.assign({look:0, nod:4, tilt:0}, gazeOf(m)); if(next === NEXT.row && e && m.r) s.lean = 2;      /* 跟 people.js 一樣坐直一點 */ A.rebase({}); A.rebase(s); A.wall = null;
+    place(m, e); const f = Object.assign({look:0, nod:4, tilt:0}, gazeOf(m)); Object.assign(A.base, f); A.desk = -m.g.position.y / m.g.scale.x; place(m); if(reduced) return; A.set(was); A.play("relax", {T:480});
+  };
   const swing = r => { const m = M[r], a = m.tw, b = o.turn(r); if(Math.abs(a - b) < .001) return; plan(m, 0); R.run("turn" + r, 620, k => { m.tw = mix(a, o.turn(r), k); if(m.A && !m.trip){ place(m); floor(m); } }, sm); };
   /* k＝0 等待、1 下一頁。鏡頭在升的時候每一格叫一次 */
   const leave = k => { gone = k; for(const m of M){ if(m.A && !m.trip) place(m); put(m); floor(m); } };
@@ -93,5 +113,5 @@ export function folk(K, R, o){
     return any;
   });
   for(const m of M) put(m);
-  return {set, face, swing, leave, ready(table){ next = NEXT[table ? "table" : "grab"]; for(const m of M) plan(m, 1); }, stay(){ for(const m of M) plan(m, 0); }, has:r => !!M[r].A, at:r => M[r], leaving:() => going.map(([, x]) => x.ch), busy:() => going.length > 0 || M.some(m => m.trip), dim(r, x){ const m = M[r]; if(m.dim === x) return; m.dim = x; tint(m); }, go:(r, n, x) => { const m = M[r]; if(m.A && !m.trip && !reduced) m.A.go(n, x); }};
+  return {set, face, swing, leave, ready(to){ next = NEXT[to]; for(const m of M) plan(m, 1); }, stay(){ for(const m of M) plan(m, 0); }, has:r => !!M[r].A, at:r => M[r], leaving:() => going.map(([, x]) => x.ch), busy:() => going.length > 0 || M.some(m => m.trip), dim(r, x){ const m = M[r]; if(m.dim === x) return; m.dim = x; tint(m); }, go:(r, n, x) => { const m = M[r]; if(m.A && !m.trip && !reduced) m.A.go(n, x); }};
 }
