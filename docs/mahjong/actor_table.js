@@ -28,7 +28,11 @@ export function watch(K, live){
      ease：in 越來越快、拍下去；fly 丟出去、落地時還在往前；其他＝到了慢慢停 */
   const plan = (o, ms) => {
     const A = xyz(o.p), B = xyz(o.tp), d = B.map((x, i) => (x - A[i]) / ms), hit = o.ease === "in" ? d.map(x => x * 2) : o.ease === "fly" ? [d[0] * .35, 0, d[2] * .35] : null;
-    o.path = W.spline([0, ms], [A, B], o.v, null, hit); o.up = o.arc ? W.spline([0, ms * .42, ms], [[0], [o.arc], [0]], [0], [0], [o.ease === "io" ? 0 : -o.arc * 3.4 / ms]) : null; o.arc = 0; o.pt = now - o.vt < 60 ? o.vt : now; /* 位置是上一格的，時間也從上一格算起，不然換手的那一格牌會原地停一下 */ o.pms = ms; o.tt.copy(o.tp); o.q0.copy(o.q); o.s0 = o.s;
+    o.path = W.spline([0, ms], [A, B], o.v, null, hit); o.up = o.arc ? W.spline([0, ms * .42, ms], [[0], [o.arc], [0]], [0], [0], [o.ease === "io" ? 0 : -o.arc * 3.4 / ms]) : null;
+    /* 拍到一半被打斷：往下的速度是真的，剩下的高度不夠它煞車，會鑽進桌布再浮上來。比頭尾兩端都低就把往下的起步速度壓到剛好不過頭
+       （頭尾加速度 0、尾速 0 的五次曲線，上限是 2.5 × 高度差 ÷ 時間）。沒有鑽下去的路一個數字都不動 */
+    const y = Math.min(A[1], B[1]) - .02; for(let i = 1; i < 12; i++){ o.path.at(ms * i / 12, tx); ty[0] = 0; if(o.up) o.up.at(ms * i / 12, ty); if(tx[1] + ty[0] < y){ o.path = W.spline([0, ms], [A, B], [o.v[0], Math.max(o.v[1], -2.5 * Math.max(0, A[1] - B[1]) / ms), o.v[2]], null, hit); break; } }
+    o.arc = 0; o.pt = now - o.vt < 60 ? o.vt : now; /* 位置是上一格的，時間也從上一格算起，不然換手的那一格牌會原地停一下 */ o.pms = ms; o.tt.copy(o.tp); o.q0.copy(o.q); o.s0 = o.s;
   };
   const step = o => {
     const t = K.tile(o.id); if(o.mode === "stay"){ o.v = [0, 0, 0]; o.vt = now; return; }
@@ -43,7 +47,8 @@ export function watch(K, live){
     if(now < o.t0 + o.delay){ o.v = [0, 0, 0]; o.vt = now; return; }
     /* 還在路上，牌桌又要它去別的地方（剛打出去就被碰走、剛摸進來就打掉、整排又往旁邊讓一格）：從現在的速度轉過去 */
     if(!o.path) plan(o, o.ms); else if(o.tt.distanceToSquared(o.tp) > 1e-6){ const far = o.tt.distanceToSquared(o.tp) > .04; if(far) o.ease = "io"; plan(o, far ? pace(o.p, o.tp, o.pt + o.pms - now) : Math.max(60, o.pt + o.pms - now)); }
-    const u = Math.min(o.pms, now - o.pt), k = u / o.pms; o.path.at(u, tx, tv); o.p.set(tx[0], tx[1], tx[2]); if(o.up){ o.up.at(u, ty, tw); o.p.y += ty[0]; tv[1] += tw[0]; } o.v = tv.slice(); o.vt = now;
+    /* 走完就是停住，速度歸零：不歸零的話每一格還在回報落地那一刻往下的速度，碰牌拍下去之後要往旁邊推，就從那個速度起步，整組沉進桌布 0.15 秒 */
+    const u = Math.min(o.pms, now - o.pt), k = u / o.pms; o.path.at(u, tx, tv); o.p.set(tx[0], tx[1], tx[2]); if(o.up){ o.up.at(u, ty, tw); o.p.y += ty[0]; tv[1] += tw[0]; } o.v = k < 1 ? tv.slice() : [0, 0, 0]; o.vt = now;
     const h = io(Math.min(1, k * 1.2)); o.q.slerpQuaternions(o.q0, o.tq, h); o.s = o.s0 + (o.ts - o.s0) * io(k);
     if(k >= 1){ if(o.end){ const x = o.end; o.end = null; x(); } if(o.goal && (!t.busy || t.p.distanceToSquared(o.tp) < 1e-4)) free(o.id); }
   };
@@ -102,7 +107,8 @@ export function watch(K, live){
         const w = rig.w, o = ov.get(id), i = w.ids.indexOf(id); if(o && o.mode === "hand" && now - o.t0 > o.delay + o.ms * .7){ if(!only) lineup(w, i); return {held:true, at:arr(loc(o.p, c)), q:o.q}; }
         if(only || i < 0) return {at:arr(loc(vis(id).p, c)), q:vis(id).q, far:true};
         let j = i; if(!drawn){ let best = 9; for(let k = 0; k < w.n - (w.dr === null ? 0 : 1); k++){ const x = loc(w.pose[k].p, c).x, d = Math.abs(x + .55) + Math.random() * .55; if(d < best){ best = d; j = k; } } }
-        lineup(w, j); const h = hold(id), g = w.pose[j]; h.p.copy(g.p); h.q.copy(g.q); return {at:arr(loc(g.p, c)), q:h.q, far:drawn};
+        /* 按住的時候就記是誰按的：手還沒拿走就被打斷（放槍後馬上有人胡），cut 才認得它。不記的話沒有人負責，它會站在他面前到下一局 */
+        lineup(w, j); const h = hold(id), g = w.pose[j]; h.rig = rig; h.p.copy(g.p); h.q.copy(g.q); return {at:arr(loc(g.p, c)), q:h.q, far:drawn};
       },
       /* 牌排靠右那一頭，手要推的地方 */
       end(){ const h = K.D.hand[r]; loc(K.tile(h[h.length - 1] === undefined ? 0 : h[h.length - 1]).goal.p, c); return [c.x + .12, A.wall.top + Math.max(A.thick.Right + .03, A.drop("Right", 12, .1) + .02), c.z - .30]; },
@@ -128,8 +134,8 @@ export function watch(K, live){
     const tidy = ms => { rig.slots = null; const l = row().filter(id => ov.has(id) && !ov.get(id).goal); if(!l.length) return; const d = right(), g = l.map(id => { const o = ov.get(id); return {p:o.p.clone(), q:o.q.clone(), x:o.p.dot(d)}; }).sort((x, y) => x.x - y.x); l.sort((x, y) => K.tile(x).goal.p.dot(d) - K.tile(y).goal.p.dot(d)).forEach((id, k) => { const o = hold(id); o.p.copy(g[k].p); o.q.copy(g[k].q); if(o.p.distanceToSquared(K.tile(id).goal.p) < 1e-4) free(id); else back(id, ms); }); };
     rig.T = T; rig.tidy = tidy; rig.carry = carry; rig.place = place; rig.loc = loc;
     rig.follow = () => { if(rig.slots){ const l = row(); if(l.length === rig.slots.length && l.join() !== rig.key){ rig.key = l.join(); l.forEach((id, k) => { const s = rig.slots[k], o = hold(id); o.p.copy(s.p); o.q.copy(s.q); }); } } };
-    /* 還抓在手上的（動作被打斷）送回牌桌 */
-    rig.cut = next => { hush(next);  for(const o of ov.values()) if(o.rig === rig && o.mode === "hand" && o.id !== rig.keep) back(o.id, 110); tidy(110); };
+    /* 還抓在手上的、按住還沒拿走的（動作被打斷）送回牌桌。後面那種是從自己那排牌裡出去，要越過牌牆（兩層高 1.68），所以提高 1.9 */
+    rig.cut = next => { hush(next);  for(const o of ov.values()) if(o.rig === rig && o.mode !== "to" && o.id !== rig.keep){ const wait = o.mode === "stay", b = back(o.id, 110); if(wait) b.arc = 1.9; } tidy(110); };
     /* 牌桌叫聲音的那一刻，這裡還不知道發生什麼事（同一格稍後才看得到），所以先收下；沒有動作要接手就馬上補放 */
     const hush = rig.hush = next => { for(const k in rig.mute) if(rig.mute[k] && !(next && next.includes(k))){ if(rig.mute[k] === 2) sound(r, k); rig.mute[k] = 0; } rig.arm = next; };
     snap(rig); return rig;
