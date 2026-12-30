@@ -2,6 +2,7 @@
 //   solo    一個人打：三家坐對人；邊打邊轉手機、整桌重擺、換局；沒有一張牌留在半空；離開之後一個不剩
 //   miss    三位裡有一位載不到、三位都載不到：照樣打、椅子空著，鏡頭跟有人的時候一樣
 //   cut     喊吃碰槓胡：人切進來的時候離開椅子，那道漆退掉時要已經坐回去（不准看到空椅子）
+//   carry   牌在手上來去：碰吃槓拍下去之後不准沉進桌布；放槍後馬上有人胡（手還沒把牌拿走就被打斷），那張要自己回到河裡
 //   net     連線（本機假伺服器，兩個真人兩個電腦）：座位是誰就是誰、伺服器給的假編號翻開時手上的牌不跳
 //   match   電腦代打整整一圈，三個人從頭坐到尾，每一步對帳
 //   fps     流暢度：同一局、同一個速度，沒人坐跟有人坐各量二十秒（ONLY=fps 才跑）
@@ -115,6 +116,23 @@ const cut = async () => {
   } catch (e) { ok(false, String(e) + " " + p.logs.slice(-6).join(" | ").slice(0, 800)); }
   await p.close();
 };
-const PARTS: Record<string, () => Promise<void>> = { solo, miss, cut, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "cut", "net", "match"];
+/* 量的是畫出來的那一層，不是牌桌的帳：沉下去的時候帳上的位置一直是對的，別的幾段看不到。
+   容許 .15（牌厚 .84）：理牌把牌插回去的時候手低了一點，牌底會陷 .13，本來就這樣、看不出來；要抓的是 1.30 那種 */
+const carry = async () => {
+  const p = await Page.start();
+  try {
+    await p.go("/mahjong/?ppl=/__ppl/&seed=21&rate=1.7&show=sit"); await p.until("window.MJ&&MJ.G", "開局", 40000); await p.until(three, "三個人", 30000); await p.until("MJ.mine", "輪到我", 60000);
+    await p.eval(`(()=>{const k=MJ.SHOW.kit("sit"),B=k.body,S=MJ.TB.debug().S,o=window.__c={low:0,n:0,call:0,arm:0,cut:[]},was={};k.draw(()=>{const a=S.im.instanceMatrix.array;for(const id of B.ov.keys()){const i=id*16,y=a[i+13];if(y<-1)continue;const m=y-.5*Math.abs(a[i+1])-.67*Math.abs(a[i+5])-.42*Math.abs(a[i+9]);if(m<-.15){o.n++;o.low=Math.min(o.low,m)}}
+      for(const r of [1,2,3]){const g=B.rigs[r];if(!g)continue;const A=g.A,x=A.acting;if(x!==was[r]){was[r]=x;if(x==="call")o.call++}
+        if(o.arm&&x==="discard"&&g.x){const id=g.x.id,h=B.ov.get(id);if(h&&h.mode==="stay"){o.arm--;g.cut();A.go("lose",{hold:900});o.cut.push({id,r,t:performance.now()})}}}
+      for(const c of o.cut)if(c.ok===undefined&&performance.now()-c.t>900)c.ok=!B.ov.has(c.id)})})()`);
+    const play = async (done: string, max: number) => { for (const t0 = Date.now(); Date.now() - t0 < max && !(await p.eval(done));) { await p.eval(GO); await sleep(80); if (await p.eval("MJ.G.phase==='over'&&!document.getElementById('res').hidden")) { await p.eval("document.querySelector('#res .big').click()"); await p.until("MJ.G.phase!=='over'&&MJ.mine", "下一局", 60000); } } return p.eval<Any>("__c"); };
+    let c = await play("__c.call>=3", 120000); ok(c.call >= 3 && !c.n, `別家碰吃槓 ${c.call} 次，牌沒有沉進桌布${c.n ? `（沉了 ${c.n} 張次，最低 ${c.low.toFixed(2)}）` : ""}`);
+    await p.eval("__c.arm=3"); c = await play("__c.cut.filter(x=>x.ok!==undefined).length>=3", 60000); ok(c.cut.length >= 3 && c.cut.every((x: Any) => x.ok), `手還沒把牌拿走就被打斷 ${c.cut.length} 次，牌都回到牌桌了（沒回去的 ${c.cut.filter((x: Any) => !x.ok).length}）`);
+    const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
+  } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
+  await p.close();
+};
+const PARTS: Record<string, () => Promise<void>> = { solo, miss, cut, carry, net, match, fps }, only = Deno.env.get("ONLY")?.split(",") ?? ["solo", "miss", "cut", "carry", "net", "match"];
 for (const k in PARTS) if (only.includes(k)) { console.log(k); await PARTS[k](); }
 console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);
