@@ -33,7 +33,7 @@ function hit(p, q){
 export function tiles(K, own, snd, holes){
   const kit = K.TB.kit, g = own(kit.tileGeo(3, .085)), N = 144, rnd = K.TB.debug().X.mulberry32(29), T = [], full = v => new THREE.InstancedBufferAttribute(new Float32Array(N * 2).map((_, i) => v ? i % 2 ? BLANK / kit.COLS | 0 : BLANK % kit.COLS : 0), 2);
   g.setAttribute("aFace", full(1)); g.setAttribute("aFx", full(0));
-  const skin = own(bone(K, 0xfffaf0)), im = own(new THREE.InstancedMesh(g, skin, N)); skin.specularIntensity = .12; skin.roughness = .62;      /* 鏡頭坐得低，吊燈剛好反射在我面前那一排：亮面照原本的話，中間兩三張會白成一塊，比房號和角色的臉還搶眼 */ im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+  const skin = own(bone(K, 0xfffaf0)), im = own(new THREE.InstancedMesh(g, skin, N)); skin.specularIntensity = .12; skin.roughness = .62; skin.clearcoat = .02;      /* 鏡頭坐得低，吊燈剛好反射在我面前那一排：亮面和外面那層釉照牌局的份量，中間兩三張會白成一塊，比房號和角色的臉還搶眼。釉留一點點不歸零：歸零就是另一支著色器，要多編一次 */ im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
   for(let i = 0; i < N; i++) T.push({i, r:-1, j:0, y:0, x:0, z:0, a:0, h:LOW, b:0, vx:0, vz:0, va:0, fly:null, jx:(rnd() - .5) * .03, jz:(rnd() - .5) * .05, ja:(rnd() - .5) * .018, off:false});
   const outs = [OUT, 9.9, 9.2 /* 對面那排也要離桌沿遠一點：名字印在它後面，近了「g」的尾巴會被牌擋住 */, 9.9]; let gone = null, shut = 0, clk = 0, live = 0, mask = () => false, heard = 0, rest = 0 /* 沒有人碰、沒有牌在飛，散牌自己互相推了幾秒。推滿一秒還沒停，就在下一秒裡慢慢放掉力氣：擠的時候（矮的橫拿、名字又長）牌推牌、字又把牌推回來，不放就永遠在抖、手機也一直在算 */; const built = [false, false, false, false], poke = {x:0, z:0, vx:0, vz:0, w:0}, stir = {t:0, T:0, x:0, z:0, s:1};
   /* 四條縫和中間的口是牌桌的，走的時候照原樣還回去：下一頁自己擺自己的 */

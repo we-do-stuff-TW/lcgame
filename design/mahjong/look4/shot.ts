@@ -15,9 +15,9 @@ const done = (what: string) => p.until("window.LOOK&&!LOOK.busy&&LOOK.cur", what
 const oks = () => p.logs.filter((l) => /^(例外|error|warn|載不到)/.test(l) && !/ERR_ABORTED/.test(l));
 try {
   if (box) {      /* 框裡是別的來源，問不到它：先在外面走一遍記下每顆鈕在哪，再進框裡照著按 */
-    await p.cdp("Page.navigate", { url: base + "/index.html" }); await done("第一次"); const at = (q: string) => p.eval<{ x: number; y: number }>(`(()=>{const b=document.querySelector(${JSON.stringify(q)}).getBoundingClientRect();return{x:b.left+b.width/2,y:b.top+b.height/2}})()`), next = await at("#next"), map: any[] = [];
-    for (const t of topics) { map.push(await Promise.all(t.o.map(async (o: any) => [t.k + "-" + o[0], await at(`#opt [data-v="${o[0]}"]`)]))); await press("#next"); await done("換題"); }
-    p.logs.length = 0; await p.cdp("Page.navigate", { url: base + "/box" }); await sleep(5000); for (const l of map) { for (const [n, b] of [...l.slice(1), l[0]]) { await TAP(b.x, b.y); await sleep(sz === "mac" ? 1800 : 2600); await p.shot(`${to}/box-${n}-${sz}.png`); } await TAP(next.x, next.y); await sleep(1500); } console.log("沒有來源的框：每題每案都按過");
+    await p.cdp("Page.navigate", { url: base + "/index.html" }); await done("第一次"); const at = (q: string) => p.eval<{ x: number; y: number }>(`(()=>{const b=document.querySelector(${JSON.stringify(q)}).getBoundingClientRect();return{x:b.left+b.width/2,y:b.top+b.height/2}})()`), next = topics.length > 1 ? await at("#next") : null, map: any[] = [];
+    for (const t of topics) { map.push(await Promise.all(t.o.map(async (o: any) => [t.k + "-" + o[0], await at(`#opt [data-v="${o[0]}"]`)]))); if (topics.length > 1) { await press("#next"); await done("換題"); } }
+    p.logs.length = 0; await p.cdp("Page.navigate", { url: base + "/box" }); await sleep(5000); for (const l of map) { for (const [n, b] of [...l.slice(1), l[0]]) { await TAP(b.x, b.y); await sleep(sz === "mac" ? 1800 : 2600); await p.shot(`${to}/box-${n}-${sz}.png`); } if (next) { await TAP(next.x, next.y); await sleep(1500); } } console.log("沒有來源的框：每題每案都按過");
   }
   else {
     const t0 = Date.now(); await p.cdp("Page.navigate", { url: base + "/index.html" }); await done("第一次"); console.log(`${sz} 第一次看到作品 ${Date.now() - t0}ms`);
@@ -26,7 +26,7 @@ try {
       const [n, ms] = j.split("@"), [k, v, s] = n.split("-"), L0 = await p.eval<number>("LOOK.log.length"); let hit = false;
       for (let g = 0; g < 4 && (await p.eval<string>("location.hash.slice(1).split('-')[0]")) !== k; g++) { await press("#next"); await done("換題 " + k); hit = true; } q = k;
       const cur = () => p.eval<string[]>("[document.querySelector('#opt [aria-pressed=true]')?.dataset.v,document.querySelector('#sta [aria-pressed=true]')?.dataset.s]");
-      if ((await cur())[1] !== s) { await press(`#sta [data-s="${s}"]`); await done(j); hit = true; } if ((await cur())[0] !== v) { if (edge) await strip(n, () => press(`#opt [data-v="${v}"]`)); else await press(`#opt [data-v="${v}"]`); await done(j); hit = true; } else if (!hit && k === "move") { await press("#sta .re"); await done(j); }
+      if ((await cur())[1] !== s) { await press(`#sta [data-s="${s}"]`); await done(j); hit = true; } if ((await cur())[0] !== v) { if (edge) await strip(n, () => press(`#opt [data-v="${v}"]`)); else await press(`#opt [data-v="${v}"]`); await done(j); hit = true; } else if (!hit && topics.find((t: any) => t.k === k).s.find((x: any) => x[0] === s)[3] === "move") { await press("#sta .re"); await done(j); }
       const log = await p.eval<any[]>(`LOOK.log.slice(${L0})`), last = log.at(-1); await sleep(+(ms ?? 1500)); if (pic) await p.shot(`${to}/${n}${ms ? "_" + ms : ""}-${sz}.png`); const live = await p.eval<number>("LOOK.live"); rows.push(`${j}\t${last ? last[2] + "ms\t從 " + last[0] : "已經在這裡"}\t開著 ${live} 份`); console.log(rows.at(-1));
     };
     /* 換的那一刻：畫面送出來的每一格都收，看最亮、最暗有沒有跳 */

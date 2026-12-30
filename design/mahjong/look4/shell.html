@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>台灣麻將：挑畫面</title>
-<meta name="claude:search" content="台灣十六張麻將的畫面挑選頁。用真的遊戲做的立體示範，三題：等待畫面（原本的、砌牌等人、走進書房、坐下來等）、牌桌（原本的、新的）、動作（原本的、新的），每一題切換著看、挑一個、可以寫一句話。">
+<title>台灣麻將：線上的和新的</title>
+<meta name="claude:search" content="台灣十六張麻將上線前的對照頁。用真的遊戲做的立體示範，線上那一版和挑好的新版切換著看：等人、到齊、按開始、整桌、牌、推牌，可以寫一句話。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f1e6">
 <style>
@@ -40,7 +40,7 @@ button{cursor:pointer;border:0;background:none;padding:0;border-radius:6px;touch
 #ok{min-height:48px;background:var(--red);color:#fff;font-weight:600}#ok[aria-pressed=true]{background:var(--tint);color:var(--red)}
 #note{width:100%;height:92px;padding:10px 12px;border:0;border-radius:6px;background:#fff;box-shadow:inset 0 0 0 1px #8f8269;resize:none;font-size:15px;line-height:1.5}#note::placeholder{color:var(--mut);opacity:1}
 #bad{font-size:13px;color:var(--red)}#bad:empty{display:none}
-#nav{display:flex;gap:2px}#nav button{flex:1;min-height:44px;display:grid;place-items:center}
+#nav[hidden],#num:empty{display:none!important}#nav{display:flex;gap:2px}#nav button{flex:1;min-height:44px;display:grid;place-items:center}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #pen,#done,#num2{display:none}
 button{transition:background .12s}
@@ -59,9 +59,12 @@ button{transition:background .12s}
  #pen{display:grid;place-items:center;width:44px;height:44px;position:relative}#pen.has::after{content:"";position:absolute;right:9px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--red)}
  #bad{position:fixed;left:12px;bottom:calc(106px + var(--sb));padding:6px 10px;border-radius:6px;background:var(--paper)}
 }
-@media (max-width:374px){#ok{min-width:0;padding:0 6px}#opt button{padding:0 6px}}
+ /* 只有一題：上排是哪一版和「選這個」，下排整排給「看哪裡」 */
+@media (max-width:520px){.one #top{display:none}.one #opt{grid-area:1/1/2/3;justify-content:flex-start}.one #say{grid-area:1/3}.one #sta{grid-area:2/1/3/4;justify-content:space-between}}
+@media (max-width:374px){#ok{min-width:0;padding:0 6px}#opt button{padding:0 6px}.one #sta button{padding:0 3px}}
 /* 手機橫拿：一排。瀏海那一邊讓開 */
 @media (max-height:520px) and (min-width:521px){
+ .one #top{display:none}
  #stage{inset:0 0 calc(50px + var(--sb)) 0}
  #ctl{left:0;top:auto;width:auto;height:calc(50px + var(--sb));flex-direction:row;align-items:center;gap:8px;padding:3px calc(8px + var(--sr)) calc(3px + var(--sb)) calc(8px + var(--sl))}
  #top{order:0;padding:0;width:60px;flex:none;text-align:center}#num{font-size:12px;line-height:1.25}#name{font:600 14px/1.25 var(--sans);white-space:nowrap}
@@ -94,13 +97,13 @@ button{transition:background .12s}
 (() => {
 "use strict";
 const TOPICS = /*TOPICS*/[];
-const $ = id => document.getElementById(id), stage = $("stage"), cov = $("cov"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), KEY = "mj.look4";
+const $ = id => document.getElementById(id), stage = $("stage"), cov = $("cov"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), KEY = "mj.look5";
 const ls = {get(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }, set(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){ /* 這個視窗不給存：雲端那份照存 */ } }};
 
-/* ================= 答案 ================= 一題一筆：picks/look4_題 {v 哪一案, note, at}。先存這台，連得上再存雲端；沒有資料庫就只存這台 */
+/* ================= 答案 ================= 一題一筆：picks/look5_題 {v 哪一案, note, at}。先存這台，連得上再存雲端；沒有資料庫就只存這台 */
 let ans = ls.get(), db = null, loaded = false, i = 0, v = "0", s = "", gone = false;      /* gone＝在等待的畫面裡按了開始，已經去打牌了 */
-const T = () => TOPICS[i], id = t => "look4_" + (t || T()).k, mine = t => ans[id(t)] || {v:"", note:"", at:0};
-const oops = (w, x) => { console.error(w, x); if(db && loaded) db.doc("diag/look4_" + w.replace(/[^\w]+/g, "_")).set({w, x:String(x).slice(0, 400), at:Date.now()}).catch(() => {}); };
+const T = () => TOPICS[i], kind = () => (T().s.find(x => x[0] === s) || T().s[0])[3] /* 現在看的是哪一種畫面：wait 等人、table 牌桌、move 會動的 */, id = t => "look5_" + (t || T()).k, mine = t => ans[id(t)] || {v:"", note:"", at:0};
+const oops = (w, x) => { console.error(w, x); if(db && loaded) db.doc("diag/look5_" + w.replace(/[^\w]+/g, "_")).set({w, x:String(x).slice(0, 400), at:Date.now()}).catch(() => {}); };
 const put = k => db.doc("picks/" + k).set({v:ans[k].v, note:ans[k].note, at:ans[k].at || Date.now()});
 async function save(p){
   const k = id(); ans[k] = Object.assign({}, mine(), p, {at:Date.now()}); ls.set(ans); paint(); if(!db || !loaded) return;      /* 還在載：載好會補存 */
@@ -110,8 +113,8 @@ async function save(p){
 (async () => { try{
   db = window.claude && window.claude.use ? await window.claude.use("db") : null; if(!db) return;
   let q = null; for(let n = 1; !q; n++){ try{ const x = await db.collection("picks").get(); if(!(x.metadata && x.metadata.fromCache)) q = x; }catch(e){ /* 再試 */ } if(!q) await new Promise(ok => setTimeout(ok, Math.min(4000, 1000 * n))); }
-  const up = new Set(TOPICS.map(t => id(t)).filter(k => ans[k])); q.docs.forEach(d => { if(!/^look4_/.test(d.id)) return; const x = d.data(), me = ans[d.id]; if(me && (me.at || 0) > (x.at || 0)) return; up.delete(d.id); ans[d.id] = {v:x.v || "", note:x.note || "", at:x.at || 0}; });
-  loaded = true; ls.set(ans); paint(); for(const k of up) await put(k); await db.doc("diag/look4_open").set({at:Date.now(), w:innerWidth, h:innerHeight});
+  const up = new Set(TOPICS.map(t => id(t)).filter(k => ans[k])); q.docs.forEach(d => { if(!/^look5_/.test(d.id)) return; const x = d.data(), me = ans[d.id]; if(me && (me.at || 0) > (x.at || 0)) return; up.delete(d.id); ans[d.id] = {v:x.v || "", note:x.note || "", at:x.at || 0}; });
+  loaded = true; ls.set(ans); paint(); for(const k of up) await put(k); await db.doc("diag/look5_open").set({at:Date.now(), w:innerWidth, h:innerHeight});
 }catch(e){ console.info("沒有雲端，存在這台"); } })();
 
 /* ================= 牌桌 =================
@@ -124,7 +127,7 @@ const post = (f, m) => { try{ f.el.contentWindow.postMessage(Object.assign({mj:1
 function make(b){ const el = document.createElement("iframe"); el.title = "牌桌"; el.allow = "autoplay; clipboard-write"; el.tabIndex = -1; el.src = b + ".html"; const f = slot[b] = {b, el, up:false, m:null}; stage.append(el); return f; }
 const drop = f => { if(!f) return; f.el.remove(); delete slot[f.b]; if(cur === f) cur = null; };
 const give = (f, m) => { f.m = m; if(f.up) post(f, m); };
-const key = (b = v, st = s) => [T().k, b, st].join(), keepPic = (k, p) => { if(!p) return; const o = pics.get(k); if(o) o.close(); pics.delete(k); pics.set(k, p); if(pics.size > 3){ const [a, x] = pics.entries().next().value; pics.delete(a); x.close(); } };
+const key = () => [kind(), v, s].join(), keepPic = (k, p) => { if(!p) return; const o = pics.get(k); if(o) o.close(); pics.delete(k); pics.set(k, p); if(pics.size > 3){ const [a, x] = pics.entries().next().value; pics.delete(a); x.close(); } };
 const lay = p => { if(!p) return false; cov.width = p.width; cov.height = p.height; cov.getContext("2d").drawImage(p, 0, 0); cov.hidden = false; return true; }, lift = () => { if(cov.hidden) return; cov.hidden = true; cov.width = cov.height = 1; };
 /* 圖蓋上去、真的畫出來了，才叫走的那份把畫布丟掉 */
 const painted = () => new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0))), off = f => new Promise(ok => { const t = setTimeout(ok, 400); f.off = () => { clearTimeout(t); ok(); }; post(f, {off:1}); });
@@ -132,10 +135,10 @@ const bye = f => new Promise(ok => { const t = setTimeout(ok, 700, null); f.bye 
 let was = null;      /* 手機：現在畫面上那一份是哪一題哪一案哪個狀態 */
 /* 手機：把現在這一份收掉。同時只准收一次，開始收就收到完；收的時候又按了別的，等收完再看最後要的是哪一個。
    ⚠️ 以前每按一下各收各的：前一下收到一半，後一下已經要用回那一份了，前一下照樣把它拿掉，結果一份都不剩，停在蓋著的圖上，再按也沒用 */
-let taking = null, miss = false; const old1 = () => { if(T().k !== "move" && pics.has(key())) lay(pics.get(key())); };      /* 動作那題不能先放舊的那張：那是上次演到一半的樣子 */
+let taking = null, miss = false; const old1 = () => { if(kind() !== "move" && pics.has(key())) lay(pics.get(key())); };      /* 動作那題不能先放舊的那張：那是上次演到一半的樣子 */
 async function away(k0){ try{ old1(); const o = cur, p = o ? await bye(o) : null; if(cov.hidden) lay(p); if(k0 && !(o && o.odd)) keepPic(k0, p); else if(p) p.close(); await painted(); await Promise.all(Object.values(slot).map(off)); }finally{ for(const f of Object.values(slot)) drop(f); taking = null; } }
 async function show(){
-  const my = ++job, b = v === "0" ? "old" : "new", m = {q:T().k, v, s, n:++no}; at.n = m.n; at.t = performance.now(); at.f = b; const left = gone, bad = miss; gone = miss = false; paint();
+  const my = ++job, b = v === "0" ? "old" : "new", m = {q:kind(), v, s, n:++no}; at.n = m.n; at.t = performance.now(); at.f = b; const left = gone, bad = miss; gone = miss = false; paint();
   if(ONE && (taking || Object.keys(slot).length && (bad || !slot[b]))){ await (taking = taking || away(left || /^move/.test(was) ? "" : was)); if(my !== job) return; old1(); } else if(bad) drop(slot[b]);      /* 沒載到的那一份不要了，重新開一份 */
   const f = slot[b] || make(b); m.cold = f !== cur; f.el.classList.remove("off"); f.rest = false; give(f, m);
   clearTimeout(at.late); at.late = setTimeout(() => { if(at.f && my === job) fail("沒載到"); }, 40000);
@@ -155,31 +158,31 @@ addEventListener("message", e => {
   if(m.gone){ if(f.off) f.off(); return; }
   if(m.rested){ if(f.rest && f !== cur) f.el.classList.add("off"); return; }
   if(m.at !== undefined){ if(m.at === at.n && at.f === f.b) land(f); return; }
-  if(m.go){ if(f === cur && T().k === "wait") gone = true; return; }
-  if(m.s !== undefined){ if(f === cur && !at.f && T().k === "wait"){ s = m.s; was = key(); paint(); } return; }
+  if(m.go){ if(f === cur && kind() === "wait") gone = true; return; }
+  if(m.s !== undefined){ if(f === cur && !at.f && kind() === "wait" && T().s.some(x => x[0] === m.s)){ s = m.s; was = key(); paint(); } return; }
   if(m.key) return press(m.key);
   if(m.err){ oops(f.b + " " + key(), m.err); if(m.bad === at.n && at.f) fail("沒載到"); }
 });
 addEventListener("error", e => oops("shell", e.message)); addEventListener("unhandledrejection", e => oops("shell", String(e.reason)));
 
 /* ================= 控制 ================= */
-const seen = {}, go = (n, w) => {
+const seen = {}, go = (n, w) => { if(TOPICS.length < 2 && (cur || at.f) && !w) return;      /* 只有一題的時候，左右鍵沒有地方去 */
   closeNote();      /* 字要先存進現在這一題，再換題：反過來就會寫進下一題 */
   if(cur || at.f) seen[T().k] = [v, s]; i = (n + TOPICS.length) % TOPICS.length; const t = T(), k = seen[t.k], a = mine().v, b = at.f || cur && cur.b;
-  /* 看過就回到剛才那一案；沒看過先看挑的那一案，都沒有就留在現在這一版，不用重載 */
-  v = w && t.o.some(x => x[0] === w[0]) ? w[0] : k ? k[0] : t.o.some(x => x[0] === a) ? a : b === "new" ? t.o[1][0] : "0"; s = w && t.s.some(x => x[0] === w[1]) ? w[1] : k && k[1] || t.s[0][0]; $("note").value = mine().note || ""; show(); hash();
+  /* 看過就回到剛才那一案；沒看過先看挑的那一案，都沒有就留在現在這一版，不用重載；剛打開先看新的 */
+  v = w && t.o.some(x => x[0] === w[0]) ? w[0] : k ? k[0] : t.o.some(x => x[0] === a) ? a : b === "old" ? "0" : t.o[1][0]; s = w && t.s.some(x => x[0] === w[1]) ? w[1] : k && k[1] || t.s[0][0]; $("note").value = mine().note || ""; show(); hash();
 }, hash = () => { try{ history.replaceState(null, "", "#" + [T().k, v, s].join("-")); }catch(e){ /* 不給改網址 */ } };
 /* 電腦：字多了框就往上長，用掉中間空著的地方 */
 const tall = () => { const n = $("note"); n.style.height = ""; if(matchMedia("(min-width:521px) and (min-height:521px)").matches && n.scrollHeight > n.clientHeight) n.style.height = Math.min(n.scrollHeight + 2, innerHeight * .38) + "px"; };
 const RE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4h-4"/></svg>';
 function paint(){
   const t = T(), a = mine(), foc = document.activeElement, fd = foc && foc.dataset && (foc.dataset.v !== undefined ? `[data-v="${foc.dataset.v}"]` : foc.dataset.s !== undefined ? `[data-s="${foc.dataset.s}"]` : ""), brief = matchMedia("(max-width:520px),(max-height:520px)").matches;
-  $("num").textContent = `${i + 1}／${TOPICS.length}`; $("name").textContent = brief && t.n.length > 3 ? t.n.slice(0, 2) : t.n;
-  const o = t.o.map(([k, n, w]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}" aria-label="${esc(w ? n + " " + w : n)}${a.v === k ? "，選了" : ""}" class="${a.v === k ? "got" : ""}${k === v && at.f ? " wait" : ""}">${w ? `<b>${n}</b><span>${esc(w)}</span>` : esc(n)}</button>`).join(""), q = t.s.map(([k, n, w]) => `<button type="button" data-s="${k}" aria-pressed="${k === s}" aria-label="${esc(n)}">${esc(brief && w || n)}</button>`).join("") + (t.again ? `<button type="button" class="re" data-re aria-label="重播">${RE}<span>重播</span></button>` : "");
+  $("num").textContent = TOPICS.length > 1 ? `${i + 1}／${TOPICS.length}` : ""; $("nav").hidden = TOPICS.length < 2; $("ctl").classList.toggle("one", TOPICS.length < 2); $("name").textContent = brief && t.n.length > 3 ? t.n.slice(0, 2) : t.n;
+  const o = t.o.map(([k, n, w]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}" aria-label="${esc(w ? n + " " + w : n)}${a.v === k ? "，選了" : ""}" class="${a.v === k ? "got" : ""}${k === v && at.f ? " wait" : ""}">${w ? `<b>${n}</b><span>${esc(w)}</span>` : esc(n)}</button>`).join(""), q = t.s.map(([k, n, w]) => `<button type="button" data-s="${k}" aria-pressed="${k === s}" aria-label="${esc(n)}">${esc(brief && w || n)}</button>`).join("") + (kind() === "move" ? `<button type="button" class="re" data-re aria-label="重播">${RE}<span>重播</span></button>` : "");
   for(const [e, h] of [[$("opt"), o], [$("sta"), q]]) if(e.__h !== h){ e.innerHTML = e.__h = h; } if(fd && !document.activeElement.dataset.v && !document.activeElement.dataset.s){ const b = document.querySelector("#ctl " + fd); if(b) b.focus({preventScroll:true}); }
   const k = $("ok"), on = a.v === v; k.textContent = on ? "已選" : "選這個"; k.setAttribute("aria-pressed", on); $("pen").classList.toggle("has", !!a.note); if(document.activeElement !== $("note")){ $("note").value = a.note || ""; tall(); }
 }
-$("opt").onclick = e => { const b = e.target.closest("button"); if(!b || b.dataset.v === v && !T().again && !gone && !miss) return; v = b.dataset.v; show(); hash(); };
+$("opt").onclick = e => { const b = e.target.closest("button"); if(!b || b.dataset.v === v && kind() !== "move" && !gone && !miss) return; v = b.dataset.v; show(); hash(); };
 $("sta").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.s !== undefined) s = b.dataset.s; show(); hash(); };
 const choose = () => save({v:mine().v === v ? "" : v}); $("ok").onclick = choose; $("prev").onclick = () => go(i - 1); $("next").onclick = () => go(i + 1);
 /* 他真的打過字才存。以前是「框裡的跟存的不一樣就存」：剛開頁框還是空的，一換題就把上次寫的蓋成空白，雲端那份也跟著被蓋 */

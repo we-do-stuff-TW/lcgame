@@ -1,13 +1,13 @@
-// 給 Francis 挑的示範頁（等待畫面、牌桌、動作，每一題都有「原本的」）。重建：
+// 給 Francis 看的示範頁。第一輪（12-30）三題各自挑，頁面在 d8d23a6；這一份是挑完合起來的樣子，跟線上那一版切著看，看完決定要不要上線。重建：
 //   deno run -A design/mahjong/look4/build.ts <輸出資料夾> <放人物素材的資料夾> [新版程式在哪個資料夾] [舊版程式在哪個資料夾]
 // 例（合好之後重建一次）：
 //   deno run -A design/mahjong/look4/build.ts /private/tmp/…/demo "$HOME/11 Up&Down/design/mahjong/v2/chars/head3d/r4/try2" /private/tmp/…/合好的那份
-// 兩個程式資料夾給 repo 的根或 docs/mahjong 都可以。新版不給＝這個 repo 現在的；舊版不給＝從 git 拿 OLD 那一版（12-30 這一輪改之前的那一套；是 mj-v3，還沒上線，比線上多做動作、亮燈條、大地毯，所以不叫「現在的」）。
+// 兩個程式資料夾給 repo 的根或 docs/mahjong 都可以。新版不給＝這個 repo 現在的；舊版不給＝從 git 拿 OLD 那一版（線上現在的）。上線之後 OLD 要跟著換。
 // 出：index.html（shell.html，選題、選案、記答案）、old.html／new.html（兩版的真遊戲各併成一個檔，lab.js 帶路）、ppl/（人物）。
 // ⚠️ 人物素材不在 repo 裡，也不准放進來：這裡只抄到輸出的資料夾，輸出的資料夾要在 repo 外面。
 // 外部網址只剩 three 的 CDN（版本照 docs/mahjong/index.html 那張表）。字型在建的時候就取好要用的字，包進檔案裡；連線的位址和鑰匙也拿掉，示範不會碰到線上。
 import * as esbuild from "npm:esbuild@0.25.12";
-const OLD = "9161cee", here = new URL("./", import.meta.url), path = (u: URL) => decodeURIComponent(u.pathname), HERE = path(here), REPO = path(new URL("../../../", here));
+const OLD = "dd95458", here = new URL("./", import.meta.url), path = (u: URL) => decodeURIComponent(u.pathname), HERE = path(here), REPO = path(new URL("../../../", here));
 const [out, ppl, newer, older] = Deno.args; if (!out || !ppl) throw new Error("要給輸出的資料夾、放人物素材的資料夾");
 const read = (f: string) => Deno.readTextFile(f), is = async (f: string) => { try { return await Deno.stat(f); } catch { return null; } };
 await Deno.mkdir(out, { recursive: true }); const OUT = await Deno.realPath(out); if ((OUT + "/").startsWith(await Deno.realPath(REPO) + "/")) throw new Error("輸出的資料夾不可以在 repo 裡（人物素材不准進 repo）");
@@ -24,7 +24,7 @@ const PATCH: Record<string, [string | RegExp, string][]> = {
     ["const Q = new URLSearchParams(location.search)", 'const Q = new URLSearchParams("")'], [/const SB_URL = "[^"]*"/, 'const SB_URL = ""'], [/SB_KEY = "[^"]*"/, 'SB_KEY = ""'],
     ["const load = (k, d) => {", "const load = (k, d) => Object.assign({}, d), load_ = (k, d) => {"], ["const store = (k, v) => {", "const store = () => {}, store_ = (k, v) => {"],
     ["const keep = {get(k){", "const BAG = new Map(), keep = {get:k => BAG.has(k) ? BAG.get(k) : null, set:(k, v) => { v === null ? BAG.delete(k) : BAG.set(k, v); }}, keep_ = {get(k){"],
-    ["openPref, openRules, openScore, resume, redraw,", 'openPref, openRules, openScore, resume, redraw, begin, toSolo, toPlay(f){ clear(); at = "table"; ON = false; G = null; L.close(); TB.doze(false); $("bar").hidden = false; $("seats").hidden = false; onTable(f); },'],
+    ["openPref, openRules, openScore, resume, redraw,", 'openPref, openRules, openScore, resume, redraw, begin, toSolo, toPlay(f){ clear(); at = "table"; ON = false; G = null; L.close(); TB.doze(false); $("bar").hidden = false; $("seats").hidden = false; /* 線上那一版還沒有 onTable */ if(typeof onTable === "function") onTable(f); else{ SHOW.enter("table"); f(); } },'],
     ['$("back").onclick = () => {', '$("back").onclick = () => { if(globalThis.LAB) return LAB.home();'],
     ["{seed:(Math.random() * 1e9) | 0,", "{seed:(LAB.rnd() * 1e9) | 0,"], ["dealer:Math.floor(Math.random() * 4)}", "dealer:Math.floor(LAB.rnd() * 4)}"], ["grabSeats(n => Math.floor(Math.random() * n))", "grabSeats(n => Math.floor(LAB.rnd() * n))"],
   ],
@@ -34,9 +34,9 @@ const PATCH: Record<string, [string | RegExp, string][]> = {
 const three = ["three", "three/*"], common = { bundle: true, write: false, charset: "utf8", minify: true, legalComments: "none", external: three } as const;
 /** 一版併成一段程式 */
 async function bundle(docs: string) {
-  const brush = (await esbuild.build({ ...common, entryPoints: [docs + "/brush_worker.js"], format: "iife" })).outputFiles[0].text, done = new Set<string>(), pick = !!await is(docs + "/room_pick.js");
+  const brush = (await esbuild.build({ ...common, entryPoints: [docs + "/brush_worker.js"], format: "iife" })).outputFiles[0].text, done = new Set<string>();
   const plug: esbuild.Plugin = { name: "look4", setup(b) {
-    b.onResolve({ filter: /^game:/ }, (a) => { const n = a.path.slice(5); return { path: `${docs}/${n === "scene" ? pick ? "room_pick.js" : "room_scene.js" : n}` }; });
+    b.onResolve({ filter: /^game:/ }, (a) => { const n = a.path.slice(5); return { path: `${docs}/${n}` }; });
     /* 一個人打的開場換成假的房間（就是 lab.js 自己）；連線的房間用不到 */
     b.onResolve({ filter: /^\.\/show_start\.js$/ }, () => ({ path: HERE + "lab.js" }));
     b.onLoad({ filter: /\.js$/ }, async (a) => { const n = a.path.split("/").pop()!; if (!PATCH[n] || a.path !== `${docs}/${n}`) return; done.add(n); let s = await read(a.path); for (const [x, y] of PATCH[n]) s = once(s, x, y, n); return { contents: (n === "show_call.js" ? `const BRUSH = ${JSON.stringify(brush)};\n` : "") + s, loader: "js" }; });

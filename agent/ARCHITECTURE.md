@@ -36,7 +36,7 @@
 | `docs/mahjong/engine.js`、`veil.js`、`cast.js` | 麻將的規則、每個座位看得到什麼、角色代號。純函式；伺服器那份由 `scripts/mahjong_sync.py` 複製 | `startHand`／`act`／`think`；`cloakGame`／`fill`；`CAST` |
 | `docs/mahjong/game.js` | 麻將的流程與介面：一個人打、連線共用。換頁只有 `toLobby`／`toRoom`／`toTable`／`toSolo` 四支 | `window.MJ` |
 | `docs/mahjong/table.js`、`online.js`、`net.js` | 立體牌桌；照伺服器說的一件一件演；請求與推播 | `play(ev)`／`restore(G)`；`createOnline`；`createNet` |
-| `docs/mahjong/tile_look.js` | 牌的長相：形狀、牌面刻痕、樹脂的著色器、貼在桌上那一圈暗。等待畫面自己擺的牌也用這一份（`table.js` 的 `kit`） | `tileGeo`／`atlas`／`tileMat`／`settle` |
+| `docs/mahjong/tile_look.js` | 牌的長相：形狀、牌面、竹絲牌背、釉。等待畫面自己擺的牌也用這一份（`table.js` 的 `kit`） | `tileGeo`／`atlas`／`tileMat` |
 | `docs/mahjong/table_set.js` | 桌布、桌沿、桌底下、椅子、牌尺。每一種料併成一塊，顯示卡畫一次。椅子外框照 11 的 `chair()`，人坐在上面，不准動 | `buildTable`／`buildChairs`／`buildRack`／`fitRack` |
 | `docs/mahjong/soft_rim.js` | 桌子、椅子、牌尺的細邊：火擦著邊照過去是連著的一條，不斷成一粒一粒 | `rim(材質)` |
 | `docs/mahjong/calm_ao.js` | 畫質「高」才有的牆角陰影：去掉牌側面的雜點 | `calm(Pass, nth)` |
