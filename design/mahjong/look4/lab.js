@@ -13,7 +13,7 @@ import { scene } from "game:scene";
 const $ = id => document.getElementById(id), nap = ms => new Promise(r => setTimeout(r, ms)), beat = () => new Promise(r => requestAnimationFrame(r)), copy = x => JSON.parse(JSON.stringify(x));
 const PICK = globalThis.PICK = {wait:""}, tell = (m, t) => { if(parent !== window) parent.postMessage(Object.assign({mj:1}, m), "*", t || []); };
 const booted = new Promise(ok => { const f = () => globalThis.MJ && globalThis.MJ.G !== undefined && document.querySelector("#table.on") ? ok(globalThis.MJ) : setTimeout(f, 30); f(); });
-let turn = 0, now = null, touched = false;
+let turn = 0, fin = 0, now = null, touched = false;
 const live = my => my === turn;
 
 /* ---- 同一副牌、同一桌人：新舊兩版比的才是同一件事 ---- 0 是我 */
@@ -146,7 +146,7 @@ async function go(m){
     if(was && was.q === "table" && m.q !== "table"){ if(!m.cold) await cover(); fly++; alone(false); document.body.classList.remove("lab-bare"); MJ.TB.reframe(0); at = null; } if(m.q !== "table" && !same(m)) now = null;
     const next = await Q[m.q](m, my); if(!live(my)) return; now = {q:m.q, v:m.v, s:m.s};
     /* 真的畫出來了才算好 */
-    for(let i = 0; i < 3; i++) await beat(); if(!live(my)) return; uncover(); tell({at:m.n}); if(m.q === "wait") mark(); LAB.at = m.n; if(next) next();
+    for(let i = 0; i < 3; i++) await beat(); if(!live(my)) return; uncover(); tell({at:m.n}); if(m.q === "wait") mark(); LAB.at = m.n; fin = my; if(next) next();
   }catch(e){ if(!live(my) || e && e.name === "Gone") return; uncover(); console.error(e); tell({err:String(e && e.message || e), bad:m.n}); }
 }
 
@@ -164,9 +164,11 @@ addEventListener("message", e => { const m = e.data; if(e.source !== parent || !
 for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(x && x.name === "Gone" || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
 /* 牌桌自己會搶焦點（等待畫面站好就 focus），藏在底下預載的那一份也會：外殼的鍵盤就聾了。人沒有點進來之前不准搶 */
 const focus0 = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function(o){ if(parent !== window && !document.hasFocus()) return; return focus0.call(this, o); };
-/* 點進牌桌之後：遊戲用不到的鍵（數字、R；只給人看的那一題連左右也是）直接交給外殼 */
-addEventListener("keydown", e => { if(e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^[1-4r]$/i.test(e.key) || now && now.q === "table" && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){ e.preventDefault(); e.stopImmediatePropagation(); tell({key:e.key}); } }, true);
-addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key)) tell({key:e.key}); });
+/* 點進牌桌之後：遊戲用不到的鍵直接交給外殼。左右鍵只有真的用得到的時候才留給遊戲：在房間裡挑角色、輪到他摸打。
+   ⚠️ 正在換題的那一下也算用不到：以前只擋「牌桌」那一題，從「動作」按左鍵連按兩下，有一下會被牌局拿去選牌，換不了題 */
+const needs = () => fin === turn && !!now && (now.q === "wait" || now.q === "move" && now.s === "play");
+addEventListener("keydown", e => { if(e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^[1-4r]$/i.test(e.key) || !needs() && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){ e.preventDefault(); e.stopImmediatePropagation(); tell({key:e.key}); } }, true);
+addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key) && !(needs() && now.q === "move")) tell({key:e.key}); });      /* 摸打那一段輪到別人的時候遊戲不收，也不能轉給外殼：按著按著就跳題了 */
 /* 電腦上推牌：按住滑鼠拖，當成手指。只在推牌那一題 */
 for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(t, e => {
   if(!e.isTrusted) return; if(t === "pointerdown") touched = true; if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;

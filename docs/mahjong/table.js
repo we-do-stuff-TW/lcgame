@@ -810,7 +810,10 @@ export function debug(){ return {S, D, clk, X}; }
    userData.shade＝是透明的，但還是要它的影子（room_board.js 的紙板人，那一步自己換成人的輪廓去畫） */
 const solidOnly = M => { if(!M) return M; const hid = [], mask = []; let n = 0; const look = o => { const m = o.material; if(m && m.transparent && !m.depthWrite && !o.userData.shade && o.layers.mask){ hid[n] = o; mask[n++] = o.layers.mask; o.layers.mask = 0; } };
   class Solid extends calm(M.GTAOPass, () => X.FX.accN) { _overrideVisibility(){ super._overrideVisibility(); n = 0; this.scene.traverse(look); } _restoreVisibility(){ super._restoreVisibility(); while(n){ hid[--n].layers.mask = mask[n]; hid[n] = null; } } }
-  return Object.assign({}, M, {GTAOPass:Solid}); };
+  /* 換畫質＝整條管線換一套。three 的 EffectComposer 收掉的時候只還自己那兩張圖，裡面每一道的圖（跟畫面一樣大）都不還，換一次多佔五張。
+     ⚠️ 不能當場還：新的那套還沒編，舊的一還，兩邊共用的著色器也跟著丟，換畫質那一下就會停住。等新的畫起來再還 */
+  class Whole extends M.EffectComposer { dispose(){ super.dispose(); const L = this.passes; this.passes = []; setTimeout(() => { for(const p of L) p.dispose(); }, 2000); } }
+  return Object.assign({}, M, {GTAOPass:Solid, EffectComposer:Whole}); };
 export async function boot(canvas){
   try{ await Promise.all(['700 40px "Bodoni Moda"', '600 20px "Archivo"'].map(f => document.fonts.load(f))); }catch(e){ /* 字型載不到就用後面那幾個 */ }
   build(canvas); S.canvas = canvas; X.FX.mods = solidOnly(await X.fxLoad()); X.fxBuild(); fit();

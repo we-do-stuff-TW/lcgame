@@ -39,6 +39,8 @@
 - `mahjong_keep.ts` 量之前會先把場上每樣東西畫一次：第一次被鏡頭照到的東西才送進顯示卡，不先畫會被當成漏。
 - 選單那場手上有一份還沒合的改動（`design/menu/wip/`）也動 `table.js`、`game.js`、`index.html`、`mahjong.css`：合的時候要對。
 
+- 換畫質會漏貼圖（一次五張，跟畫面一樣大）：`table.js` 的 `Whole` 補還，`mahjong_smooth` 釘住。這段後製是從 11 抄來的，11 的 `fxBuild` 是同一段寫法；11 那邊漏不漏沒有量過。
+
 ## 他挑完之後
 
 1. 等待畫面：`room_pick.js` 的 `WAIT` 設成那一案，改成直接載入（現在是動態載入），刪掉沒挑中的檔。

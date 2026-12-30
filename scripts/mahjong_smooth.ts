@@ -22,6 +22,9 @@ try {
   await p.eval("clearInterval(window.__l);MJ.TB.setFx('mid');MJ.TB.fps().lagMs=12;MJ.TB.retryFx()"); ok(await tier() === "mid", "玩家自己選中：不准自己升上去");
   await drop(12); await over(); await sleep(4500); ok(await tier() === "high", "掉到中檔、現在畫得很輕鬆：打完一局升回高"); await next();
   ok(await ask(12) === "high" && await ask(12) === "mid", "升過兩次又掉就不再試"); await p.eval("clearInterval(window.__l);MJ.TB.autoFx()"); ok(await tier() === "high", "設定選回自動：重新算");
+  /* 換一次畫質整條後製管線換一套，舊的那套裡每一道都有一張跟畫面一樣大的圖。沒還的話換一次多佔五張，手機會被系統收掉 */
+  const swap = async () => { for (const t of ["mid", "low", "high"]) { await p.eval(`(()=>{MJ.TB.setFx("${t}");MJ.TB.fps().forced=false})()`); await sleep(2600); } return await p.eval<number>("MJ.TB.debug().S.r.info.memory.textures"); };
+  const t1 = await swap(), t2 = await swap(); ok(t2 === t1, `畫質來回換，貼圖有還回去（換一輪 ${t1} 張、換兩輪 ${t2} 張）`); await p.eval("MJ.TB.autoFx()");
   ok(!p.logs.some((l) => /^(例外|error|載不到)/.test(l) && !/CONTEXT_LOST|Context Lost/i.test(l)), "主控台零錯誤" + (p.logs.length ? "：" + [...new Set(p.logs)].join(" | ").slice(0, 300) : ""));
 } catch (e) { ok(false, String(e).slice(0, 400) + " " + p.logs.slice(-3).join(" | ").slice(0, 300)); }
 await p.close(); console.log(bad ? `✗ ${bad} 條沒過` : "✓ 全過"); Deno.exit(bad ? 1 : 0);
