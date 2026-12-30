@@ -8,6 +8,7 @@
    牌桌直接叫 sitDown（下面） */
 import { seam } from "./seam.js";
 const HAND = /^[lr][a-z]$/;      /* 兩隻手的欄位：l／r 加一個字母（actor.js 的 HAND）。身體的幾個都是整個字 */
+const HEAD = /^(look|nod|tilt)$/;
 const RELAX = 480;               /* 手放回桌上多久。跟桌邊的人自己把手放下一樣（actor.js 的 relax） */
 
 export const entry = (r, ch, g, a) => ({r, ch, x:g.position.x, y:g.position.y, z:g.position.z, yaw:g.rotation.y, k:g.scale.x, cur:{...a.cur}});
@@ -26,8 +27,8 @@ export function carry(f, a, whole){
   };
   /* 手不等 e 了，現在就自己走回桌上 */
   go.hands = () => { for(const n of hands) lay(n, to[n]); mine = []; a.play("relax", {T:RELAX}); };
-  /* 不接了，剩下的照他自己的 */
-  go.quit = () => { a.breathe = air; if(a.desk === high) a.desk = desk; };
+  /* 不接了，剩下的照他自己的。身體歪的那幾欄沒有別人會重寫，要還；頭是重新坐好的人自己算的，不碰 */
+  go.quit = () => { for(const n of body) if(!HEAD.test(n)) lay(n, to[n]); a.breathe = air; if(a.desk === high) a.desk = desk; };
   return go;
 }
 

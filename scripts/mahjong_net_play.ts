@@ -107,7 +107,8 @@ async function wait(f: () => unknown, what: string, ms = 60000) {
 }
 
 /* ---- 一個人怎麼打：看自己的畫面，按 ---- */
-const PLAN = `(() => { if(!MJ.mine || !MJ.NET.mine || MJ.ONLINE.asked !== MJ.NET.mine.n) return null; const E = MJ.E, a = E.think(MJ.G, 0), n = MJ.NET.mine.n, o = MJ.mine.o, kn = k => E.KIND_NAME(k);
+// 換頁的圖還蓋著、剛掀開的 0.4 秒內按的不算（seam.blur）：人是看到桌子才按，機器人也要。RASH=1＝不看就按，拿來確認紅的真的是這件事
+const RASH = !!Deno.env.get("RASH"), PLAN = `(() => { if(window.__sm === undefined){ window.__sm = null; import("/mahjong/seam.js").then(m => { window.__sm = m.seam; }); } if(!window.__sm || ${!RASH} && __sm.blur) return null; window.__blur = __sm.blur; if(!MJ.mine || !MJ.NET.mine || MJ.ONLINE.asked !== MJ.NET.mine.n) return null; const E = MJ.E, a = E.think(MJ.G, 0), n = MJ.NET.mine.n, o = MJ.mine.o, kn = k => E.KIND_NAME(k);
   if(a.t === "discard"){ const b = MJ.TB.tileBox(a.id), x = (b[0].x + b[1].x + b[2].x + b[3].x) / 4, y = (b[0].y + b[1].y + b[2].y + b[3].y) / 4, e = document.elementFromPoint(x, y);
     return {n, t:a.t, wide:Math.hypot(b[1].x - b[0].x, b[1].y - b[0].y), id:a.id, name:kn(E.kindOf(a.id)), x, y, pick:MJ.TB.pick(x, y, 3), clear:!!e && document.getElementById("table").contains(e), over:e ? e.outerHTML.slice(0, 120) : "畫面外"}; }
   const word = {win:"胡", kong:"槓", pong:"碰", chi:"吃", pass:"過"}[a.t]; let sub = null;
@@ -145,7 +146,7 @@ async function play(i: number) {
         } else { await p.press(a.word, "#act,.ak", 1500); if (a.sub) { await sleep(60); await p.press(a.sub, "#act,.ak", 1500); } sent[i] = a.n; sentAt[i] = Date.now(); }
       } catch (e) { if (await gone(i, a.n).catch(() => true)) break; must(false, `${p.name} 要${a.word ?? "打 " + a.name}：${(e as Error).message}`); }
       for (const t = Date.now(); Date.now() - t < 900 && !(took = await gone(i, a.n).catch(() => true)); await sleep(25));
-      if (!took) { sent[i] = -1; must(false, `${p.name} ${a.word ?? "打 " + a.name}（第 ${a.n} 件）按了沒反應，第 ${k + 1} 次；${await p.eval(`(() => { const x = ${p.at.x}, y = ${p.at.y}, e = document.elementFromPoint(x, y), r = document.getElementById("act").getBoundingClientRect(); return "按在 " + [x, y].map(Math.round) + "，現在那裡是 " + (e ? e.outerHTML.slice(0, 80) : "空的") + "，選項列 " + [r.left, r.top, r.width, r.height].map(Math.round); })()`).catch(String)}`); a = await p.eval(PLAN).catch(() => null) ?? a; }
+      if (!took) { sent[i] = -1; must(false, `${p.name} ${a.word ?? "打 " + a.name}（第 ${a.n} 件）按了沒反應，第 ${k + 1} 次；${await p.eval(`(() => { const x = ${p.at.x}, y = ${p.at.y}, e = document.elementFromPoint(x, y), r = document.getElementById("act").getBoundingClientRect(); return (window.__blur ? "按的時候剛掀開；" : "") + "按在 " + [x, y].map(Math.round) + "，現在那裡是 " + (e ? e.outerHTML.slice(0, 80) : "空的") + "，選項列 " + [r.left, r.top, r.width, r.height].map(Math.round); })()`).catch(String)}`); a = await p.eval(PLAN).catch(() => null) ?? a; }
     }
     if (!took) continue; acted[i]++; if (a.t === "discard") tosses++; else claims++;
     if (a.t !== "discard" || off(i)) continue;

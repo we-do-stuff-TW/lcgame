@@ -190,7 +190,7 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
      口蓋還在的地方就是桌布：口蓋退到誰腳下誰就掉，不穿過去。口蓋一開就很快、後面慢慢停，牌在口蓋快退完它那一張的時候就開始往下（EARLY）：以前口蓋慢慢起步、整張讓出來了才從靜止開始掉，洞開著、牌還浮在上面快兩百毫秒。book＝這一次的時間表（毫秒 → 每張牌在哪），gone＝走到第幾毫秒。沒開成就倒著走回來 */
   const LIDS = 260, HOLE = MOUTH * U, PULL = 90, EARLY = 50, GO = A.link ? 60 : 120;      /* 口蓋多久退完、口多大（房間的單位）、掉得多快、整張讓出來之前多久就開始掉（這麼久才下去 .11，還埋在那一角底下的看不出來） */
   const fall = (t0, t) => { const s = Math.max(0, t - t0) / 1000; return PULL / 2 * s * s; };
-  let book = null, gone = 0;
+  let book = null, gone = 0, back = false;      /* back＝沒開成，正倒著走回來：走完才能再按，半路再收牌會跳一下 */
   function load(){
     const slide = full > .5, up = Math.max(0, full * 1.5 - .5), g = o.go, S0 = mix(g.s[0], g.s[1], up), a = mix(-Q, -.18, up), z0 = mix(g.z[0], g.z[1], up), [s, z] = o.code, C = Math.abs(Math.cos(o.yaw)), N = Math.abs(Math.sin(o.yaw)), first = A.link ? 440 : slide ? 600 : boss ? 250 : 490, open = t => out3(lim(0, (t - first) / LIDS, 1));
     /* 口蓋往房間的左右退，桌上這一組是斜的：這張牌最外面的角離中線多遠，口蓋就要退多遠 */
@@ -228,8 +228,10 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const box = (el, b, p) => R.fit(el, b, p === undefined ? 4 : p, 44), or = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], join = l => l.map(t => R.rect(t, R.corners)).reduce(or);
   const body = r => { const k = SEAT(r), on = got[r] >= 0, x = Math.sin(k) * (on ? 6.86 : 8.7), z = Math.cos(k) * (on ? 6.86 : 8.7), top = on ? HEAD : 1.4, w = on ? 1 : 1.5, y0 = on ? .1 : -1.8; const l = [[-w, top], [w, top], [-w, y0], [w, y0]].map(([a, y]) => R.px(V(x + Math.cos(o.yaw) * a, y, z - Math.sin(o.yaw) * a))); return [Math.max(4, Math.min(...l.map(q => q[0]))), Math.min(...l.map(q => q[1])), Math.min(o.W - 4, Math.max(...l.map(q => q[0]))), Math.max(...l.map(q => q[1]))]; };
   const RP = [[-1.2, -.3, 0], [1.2, -.3, 0], [1.2, .3, 0], [-1.2, .3, 0]];
+  /* 「開始」站起來的路上，按鈕每一格都跟著，房號那兩顆馬上收掉：不然看到它站起來了、點下去是「複製房號」 */
+  const hitGo = () => { const kb = document.activeElement; hit.go.hidden = !boss; if(boss) box(hit.go, join(go)); hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(kb === hit.code || kb === hit.share) follow(kb, hit.go, hit.sw, D); };
   function hits(){
-    hit.go.hidden = !boss; if(boss) box(hit.go, join(go)); hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(code.length){ const c = join(code), q = share.box(); box(hit.code, [c[0], c[1], c[2], Math.min(c[3], q[1] - 2)], 0); R.fit(hit.share, [q[0] - 8, q[1] - 2, q[2] + 8, Math.max(q[3] + 4, q[1] + 42)]); }
+    hitGo(); if(code.length){ const c = join(code), q = share.box(); box(hit.code, [c[0], c[1], c[2], Math.min(c[3], q[1] - 2)], 0); R.fit(hit.share, [q[0] - 8, q[1] - 2, q[2] + 8, Math.max(q[3] + 4, q[1] + 42)]); }
     if(A.link) box(hit.rule, again.box()); else box(hit.rule, or(R.rect(wall.g, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * wall.W / 2, b * wall.H / 2, .04])), R.rect(wtxt, RP)));
     hit.sw.hidden = hit.me.hidden = !A.pick; box(hit.sw, nam[0].box()); box(hit.me, body(0), 0);
     for(const r of [1, 2, 3]){ if(!hit["ai" + r].hidden) box(hit["ai" + r], or(body(r), nam[r].box())); if(!who[r].hidden){ const b = body(r), w = 92 - (b[2] - b[0]); if(w > 0) b[0] < o.W / 2 ? b[2] += w : b[0] -= w; R.fit(who[r], b); } }
@@ -291,7 +293,7 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     /* 最後一位走到、坐下了，「開始」才站起來。人拿不到（平面的那張）就照時間 */
     const t0 = performance.now(), go = () => { if(gather.at !== v) return; if(v && men.busy() && performance.now() - t0 < 3000) return K.later(120, go); if(starting) return; /* 已經在收桌了：桌上是什麼樣就那樣收 */ snd("lift"); if(v) K.later(300, () => snd("stand")); raiseGo(); }; K.later(v ? 700 : 0, go);
   }
-  const raiseGo = () => { const v = gather.at, b = full; R.run("full", 620, (_, k) => { full = b + (v - b) * io(k); table(); if(k >= 1){ full = v; refresh(); } }); };
+  const raiseGo = () => { const v = gather.at, b = full; R.run("full", 620, (_, k) => { full = b + (v - b) * io(k); table(); if(k >= 1){ full = v; refresh(); } else if(poses.home) stand(poses.home, hitGo); }); };
   /* 照 A 現在說的重擺。沒變的不動 */
   function sync(first){
     if(K.dead || !o) return; if(over()) return pending.done(); const L = A.seats(); boss = A.boss();
@@ -305,7 +307,7 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const me = CAST.indexOf(L[0].ch); if(!pend && me >= 0 && me !== got[0]){ sit(0, me, first); shown = me; if(mode === "pick"){ CAST.forEach((_, i) => raise(i)); call(); } }
     marks(); nam[0].cut = 0; mine(); law(); hit.go.setAttribute("aria-label", A.word); wait.cut = 0; wait.say([[A.wait() || " ", CREAM]]); hit.code.setAttribute("aria-label", "複製房號 " + A.code());
     if(starting && asked && !A.busy()) home1(); pending.say();
-    hold(); hit.go.setAttribute("aria-disabled", starting); gather(first); if(mode === "rule") paper();
+    hold(); hit.go.setAttribute("aria-disabled", starting || back); gather(first); if(mode === "rule") paper();
     for(const s of L) letters(s.name); letters(A.wait() || ""); font();
     const t = A.talk(); if(t !== talk){ talk = t; if(!first){ if(mode === "home" && !starting){ relay(); low = t ? 1 : low; note(); fly(poses.home, 520); if(t) tuck(0); } else{ low = 1; relay(); note(); } } }      /* 正在挑角色、看規則：本子先留在底下，回來才拿上來，不然壓在臉和牌上 */
     if(!first) refresh();
@@ -392,7 +394,7 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 桌上收掉，鏡頭升上去，大家同時挪到下一頁的位置。收過了不收第二次，自己按的人換頁的時候還會再被問一次。
      打字打到一半開局：本子留著，收掉的話游標跟著不見，字帶不進牌桌 */
   let stop = null; const tidy = () => tidied || (tidied = new Promise(ok => {
-    stop = ok;
+    stop = ok; back = false;
     pend = false; if(mode === "pick") open(false); else if(mode === "rule") rules(false);      /* 換角色、看規則到一半：先收起來 */
     const typing = ch.contains(document.activeElement); starting = true; view("go"); if(!typing) D.classList.add("off"); R.run("full", 1, () => {}); if(dn > 0){ const a = dn; R.run("dn", 180, (_, k) => { dn = mix(a, 1, k); table(); }); } if(talk && !typing) tuck(1); load(); travel();
     if(!reduced){ K.later(book.first, () => { if(starting) snd("rise", {gain:.5}); }); K.later(book.shut - 60, () => { if(starting) snd("tumble", {gain:1.4}); }); }
@@ -403,9 +405,9 @@ ${[1, 2, 3].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   K.gate("leave", () => { if(!tidied){ if(seam.aside(cam)) return; asked = true; } return tidy().then(() => { if(starting) bare(); }); });
   /* 還在走路的那位不交：他站著，下一頁是坐著的 */ K.own(seam.people(() => [1, 2, 3].map(r => men.at(r)).filter(m => m.A && !m.trip).map(m => entry(m.r, m.is, m.g, m.A))));
   /* 沒開成（斷線、有人剛好走了）：走回角落，口把牌送回來再關上 */
-  function home1(){ starting = asked = false; pending.done(); tidied = null; stop();      /* 換頁那邊可能還在等收好：放它走，它會自己看到不開了 */ G.visible = true; D.classList.remove("off"); view("home"); relay(); fly(poses.home, 900); men.face(); const a = lit, b = moved, g = gone; moved = 0; R.run("beam", 900, k => { beam(a * (1 - k)); men.leave(b * (1 - k)); if(k >= 1) men.stay(); }, flow); R.run("pack", 460, (_, k) => { gone = g * (1 - k); if(k >= 1){ book = null; gone = 0; } table(); if(k >= 1){ if(full !== gather.at) raiseGo(); refresh(); } }); if(dn > 0) clear(0); if(talk) tuck(0); }
+  function home1(){ starting = asked = false; back = true; pending.done(); tidied = null; stop();      /* 換頁那邊可能還在等收好：放它走，它會自己看到不開了 */ G.visible = true; D.classList.remove("off"); view("home"); relay(); fly(poses.home, 900); men.face(); const a = lit, b = moved, g = gone; moved = 0; R.run("beam", 900, k => { beam(a * (1 - k)); men.leave(b * (1 - k)); if(k >= 1) men.stay(); }, flow); R.run("pack", 460, (_, k) => { gone = g * (1 - k); if(k >= 1){ book = null; gone = 0; back = false; hit.go.setAttribute("aria-disabled", starting); } table(); if(k >= 1){ if(full !== gather.at) raiseGo(); refresh(); } }); if(dn > 0) clear(0); if(talk) tuck(0); }
   /* 按下去馬上跟伺服器說，桌子同時收：回話在路上的時間就不用另外等。換頁那邊會等桌子收好（gate "leave"） */
-  K.listen(hit.go, "click", () => { if(starting || mode !== "home" || over()) return; hit.go.setAttribute("aria-disabled", true); snd("slam"); pending.wait(); tidy(); asked = true; A.start(); });
+  K.listen(hit.go, "click", () => { if(starting || back || mode !== "home" || over()) return; hit.go.setAttribute("aria-disabled", true); snd("slam"); pending.wait(); tidy(); asked = true; A.start(); });
 
   K.listen(window, "keydown", e => {
     if(e.metaKey || e.ctrlKey || e.altKey || e.isComposing || document.querySelector("dialog[open]")) return; const t = e.target, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };

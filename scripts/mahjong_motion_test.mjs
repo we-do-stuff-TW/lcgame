@@ -4,6 +4,7 @@
 // 抓不到的：好不好看、插牌以外的動作有沒有穿過別的牌（那要看畫面）。
 import { spline, lift, slotIn, spring, follow, tame, thrown, speed, mul, inv, log, exp, spin, STIFF } from "../docs/mahjong/motion.js";
 import { between, eye, stand } from "../docs/mahjong/seam.js";
+import { carry } from "../docs/mahjong/folk.js";
 let bad = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) bad++; };
 const near = (a, b, e = 1e-6) => a.every((x, i) => Math.abs(x - b[i]) < e);
 /* 算出來的速度要等於真的走出來的速度，而且相鄰兩格差不多：回傳最大的不對與最大的跳 */
@@ -49,4 +50,7 @@ const run = (dt) => { let p = 0, q = 0; for (let t = 0; t < 200 - 1e-6; t += dt)
 const q0 = exp([1.9, 0, 0]), q1 = exp([0, .3, 0]), e = log(mul(q0, inv(q1))); ok(near(mul(exp(e), q1), q0, 1e-9), "差多少轉回去就是原本的姿勢"); ok(Math.hypot(...log(mul(exp([3.5, 0, 0]), inv(exp([0, 0, 0]))))) < Math.PI + 1e-9, "永遠走近的那一邊");
 { const q2 = exp([-.4, .2, .9]), de = [.002, -.001, .003], [e2, d2] = spin(e, de, q1, q2), A = mul(exp(e.map((k, i) => k + de[i])), q1), B = mul(exp(e2.map((k, i) => k + d2[i])), q2); ok(near(mul(exp(e2), q2), q0, 1e-9) && near(A, B, 1e-9) || near(A, B.map((k) => -k), 1e-9), "轉到一半換終點，姿勢和轉速都接得上"); }
 ok(Math.abs(STIFF - Math.sqrt(335) / 1000) < 1e-4, "跟 App 的卡片同一條彈簧");
+/* 換頁接人接到一半轉了手機：people.js 重新擺他，只重寫手和頭。身體歪的那幾欄要還給他，不然整局坐歪 */
+{ const own = {side:0, turn:0, lean:2, look:3, lz:1}, a = {base:{...own}, cur:{...own}, desk:0, breathe:true, set(c){ Object.assign(this.cur, c); }}, f = {x:0, y:0, z:0, yaw:0, k:1, cur:{side:4, turn:9, lean:15, look:-20, lz:5}}, go = carry(f, a, true), o = {x:1, y:0, z:0, yaw:0, k:1};
+  go(o, .3, 0); const half = a.base.turn; Object.assign(a.base, {look:7, lz:2}); go.quit(); ok(half > 1 && a.base.side === 0 && a.base.turn === 0 && a.base.lean === 2 && a.base.look === 7 && a.base.lz === 2 && a.breathe, `接到一半重新坐：身體回到自己的樣子（轉到一半是 ${half.toFixed(1)} 度，後來 ${a.base.turn}），重新算好的頭和手不碰`); }
 console.log(bad ? `\n${bad} 條沒過` : "\n全過"); process.exit(bad ? 1 : 0);

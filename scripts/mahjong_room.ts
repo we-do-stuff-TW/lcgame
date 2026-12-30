@@ -1,10 +1,11 @@
 // 房間與單機開場走一遍：兩個真的瀏覽器、本機的伺服器，不碰線上。
-//   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back|start|fit] [a,b,c]
+//   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back|start|fit|go] [a,b,c]
 // WAIT=a|b|c  哪一種等待畫面（room_pick.js），不給＝room_scene.js 那一版。換等待畫面的程式四種都要跑一次
 // room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始、打字的時候輪到我吃碰
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
 // start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；桌子怎麼收：每一格記下每一張牌、口、縫；打到一半按「繼續」：掀開前後鏡頭和三個人要在同一個地方
-// fit：等待畫面三案（後面可以只給其中一案），九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走。場景是假的（_mjwait.js），不用連線
+// fit：等待畫面三案（後面可以只給其中一案），九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；走到中間的路上按得到它、按了就停在那裡收；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
+// go：fit 裡面只跑「開始」那一半，快很多。0＝room_scene.js 那一版，只有這一段量它
 // SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
 // H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
 // 抓不到的：真的手機鍵盤（iPhone 那種只縮 visualViewport、整頁不變矮的，是在頁面裡假裝的）、真的分享選單。
@@ -214,7 +215,7 @@ async function fit(which: string[]) {
   const some = (L: string[]) => (L.length ? `有 ${L.length} 處：` : "") + L.slice(0, 6).join("；");
   try {
     await open(NINE[0]);
-    for (const w of which) {
+    for (const w of PART === "go" ? [] : which) {
       const hits: string[] = [], small: string[] = [], lamps: string[] = [], split: string[] = [], over: string[] = [], off: string[] = []; let seen = 0;
       // deno-lint-ignore no-explicit-any
       const lamp = (t: string, o: any) => { for (const [k, v] of Object.entries(o.lamps as Record<string, number>)) if (v > 0) lamps.push(`${t} ${k}切掉 ${v.toFixed(0)} 點`); };
@@ -238,19 +239,34 @@ async function fit(which: string[]) {
     }
     /* 「開始」多亮、多大。畫質那一級是開頁的時候照螢幕寬度決定的（stage11.js 的 fxTier），開著頁換大小量到的是另一級的顏色，所以每一種螢幕重開一次 */
     const dim: Record<string, Record<string, number>> = {}, lit: typeof dim = {}, tall: Record<string, string[]> = {}, grew: Record<string, boolean> = {};
+    const three = which.filter((w) => w !== "0");
     for (const z of FOUR) {
       await open(z);
-      for (const w of which) { const h = [0, 0]; for (const n of [1, 4]) { await room(w, n); await p.eval(`(b=>{for(const e of ["pointerdown","pointerleave"])b.dispatchEvent(new PointerEvent(e))})(document.querySelector('[aria-label="開始"]'))`); await sleep(400); /* 手指按到又滑開：放掉以後要跟沒按過一樣亮 */ const o = await look(), { data } = await p.cdp("Page.captureScreenshot", { format: "png" }); ((n === 1 ? dim : lit)[w] ??= {})[z[0]] = await p.eval<number>(`__wait.contrast(${JSON.stringify(data)},${JSON.stringify(o.start.boxes)})`); h[+(n > 1)] = o.start.high; await p.shot(`${OUT}fit-${w}-${n}-${z[0]}.png`); } (tall[w] ??= []).push(`${z[0]} ${h[0].toFixed(0)}→${h[1].toFixed(0)}`); grew[w] = (grew[w] ?? true) && h[1] > h[0] * 1.3; }
+      for (const w of three) { const h = [0, 0]; for (const n of [1, 4]) { await room(w, n); await p.eval(`(b=>{for(const e of ["pointerdown","pointerleave"])b.dispatchEvent(new PointerEvent(e))})(document.querySelector('[aria-label="開始"]'))`); await sleep(400); /* 手指按到又滑開：放掉以後要跟沒按過一樣亮 */ const o = await look(), { data } = await p.cdp("Page.captureScreenshot", { format: "png" }); ((n === 1 ? dim : lit)[w] ??= {})[z[0]] = await p.eval<number>(`__wait.contrast(${JSON.stringify(data)},${JSON.stringify(o.start.boxes)})`); h[+(n > 1)] = o.start.high; await p.shot(`${OUT}fit-${w}-${n}-${z[0]}.png`); } (tall[w] ??= []).push(`${z[0]} ${h[0].toFixed(0)}→${h[1].toFixed(0)}`); grew[w] = (grew[w] ?? true) && h[1] > h[0] * 1.3; }
     }
     /* 按下去：頭一百毫秒，那兩個字還在原來的地方，只是開始動。C 到齊的時候站在中間、大一號，收桌要從那裡接下去 */
     const jump: Record<string, string[]> = {}, far: Record<string, number> = {};
-    for (const z of [NINE[0], NINE[6]]) { await size(z); for (const w of which) { let a: number[] = [], b: number[][] = []; for (let i = 0; i < 6 && !b.length; i++) { await room(w, 4); const L = await p.eval<number[][]>("__wait.press(300)"); a = L[0]; b = L.slice(1).filter((l) => l[0] <= 100); /* 機器忙，一百毫秒內一格都沒畫到就重按一次：比較晚的格子本來就收到半路了 */ } if (!b.length) throw new Error("按下「開始」之後一直拍不到前一百毫秒"); const d = Math.max(...b.map((l) => Math.hypot(l[1] - a[1], l[2] - a[2]) / a[3])), e = Math.max(...b.map((l) => Math.abs(l[3] / a[3] - 1))); far[w] = Math.max(far[w] ?? 0, d, e); (jump[w] ??= []).push(`${z[0]} 移了 ${d.toFixed(2)} 個字高、大小差 ${(e * 100).toFixed(0)}%`); } }
+    for (const z of [NINE[0], NINE[6]]) { await size(z); for (const w of three) { let a: number[] = [], b: number[][] = []; for (let i = 0; i < 6 && !b.length; i++) { await room(w, 4); const L = await p.eval<number[][]>("__wait.press(300)"); a = L[0]; b = L.slice(1).filter((l) => l[0] <= 100); /* 機器忙，一百毫秒內一格都沒畫到就重按一次：比較晚的格子本來就收到半路了 */ } if (!b.length) throw new Error("按下「開始」之後一直拍不到前一百毫秒"); const d = Math.max(...b.map((l) => Math.hypot(l[1] - a[1], l[2] - a[2]) / a[3])), e = Math.max(...b.map((l) => Math.abs(l[3] / a[3] - 1))); far[w] = Math.max(far[w] ?? 0, d, e); (jump[w] ??= []).push(`${z[0]} 移了 ${d.toFixed(2)} 個字高、大小差 ${(e * 100).toFixed(0)}%`); } }
+    /* 最後一位剛坐下：「開始」自己走到中間、變大。走的每一格，正中央按下去都要是它 */
+    const wrong: Record<string, string[]> = {}, dash: Record<string, string[]> = {}, rush: Record<string, number> = {}, slow: Record<string, string[]> = {}, most: Record<string, number> = {}, redo: Record<string, string> = {};
+    for (const z of [NINE[0], NINE[4], NINE[6]]) { await size(z); for (const w of which) { await room(w, 3); await p.eval("__wait.set({n:4})"); const L = await p.eval<[number, string][]>("__wait.aim(3600)"), b = L.filter((l) => l[1] !== "開始"); if (L.length < 20) throw new Error("「開始」走過去的時候一格都沒量到"); if (b.length) (wrong[w] ??= []).push(`${z[0]} 有 ${b.length} 格按到「${b[0][1]}」（第 ${b[0][0].toFixed(0)}～${b.at(-1)![0].toFixed(0)} 毫秒）`); } }
+    /* 走到一半就按：停在那裡收，不准一邊倒下一邊往中間衝（會從躺平的房號裡面穿過去） */
+    await size(NINE[6]); for (const w of which) for (const ms of [60, 200, 320]) { await room(w, 3); await p.eval("__wait.st.n=4"); const d = await p.eval<number | null>(`__wait.rush(${ms},200)`); if (d === null && w !== "a") throw new Error(`${w} 的「開始」一直沒動，量不到走到一半`); rush[w] = Math.max(rush[w] ?? 0, d ?? 0); (dash[w] ??= []).push(d === null ? "它不走" : `動了 ${ms} 毫秒按，又走 ${d.toFixed(2)} 張牌寬`); }
+    /* 收桌多久。平板直拿的牌最大，最容易算錯什麼時候該走。a 案要等伺服器回話才開口，這裡沒有伺服器，量不到（真的連線那一段在 start） */
+    const here = which.filter((w) => w !== "a");
+    for (const z of [["平板直拿", 768, 1024, 2], ["大平板直拿", 1024, 1366, 1], NINE[4], NINE[6]] as typeof NINE) { await size(z); for (const w of here) { await room(w, 4); const o = await p.eval<{ ms: number; open: boolean }>("__wait.shut()"); most[w] = Math.max(most[w] ?? 0, o.open ? o.ms : 9e3); (slow[w] ??= []).push(`${z[0]} ${o.ms.toFixed(0)}${o.open ? "" : "（口沒開）"}`); } }
+    /* 沒開成，桌子正倒著放回來，又要收：等它放好再收一次 */
+    await size(NINE[6]); for (const w of here) { await room(w, 4); const o = await p.eval<{ ms: number; open: boolean }>("__wait.shut(true)"); redo[w] = o.open ? "" : `收了 ${o.ms.toFixed(0)} 毫秒，口沒開`; }
     const f = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join("、");
     for (const w of which) {
+      if (w !== "0") {
       const d = Object.values(dim[w]); if (w === "a") ok(d.every((v) => v >= 4.5 && v <= 5.5) && Object.keys(dim.a).every((k) => lit.a[k] > dim.a[k] * 1.5), `a：還沒到齊的「開始」每一種螢幕一樣暗（${f(dim.a)}），到齊才亮（${f(lit.a)}）`);
       else ok(d.every((v) => v >= 3), `${w}：還沒到齊的「開始」讀得到（${f(dim[w])}）`);
       ok(far[w] < .5, `${w}：按下「開始」從原地接著走（${jump[w].join("、")}）`);
       ok(grew[w], `${w}：人到齊「開始」變大 ${tall[w].join("、")}`);
+      }
+      ok(!wrong[w], `${w}：「開始」走到哪，按下去都是它 ${(wrong[w] ?? []).join("、")}`); ok(rush[w] < .35, `${w}：走到一半就按，停在那裡收（${dash[w].join("、")}）`);
+      if (here.includes(w)) ok(most[w] < 1300, `${w}：桌子收得完、不發呆（${slow[w].join("、")} 毫秒）`); if (here.includes(w)) ok(!redo[w], `${w}：沒開成，桌子放回去到一半又要收，照樣收好 ${redo[w]}`);
     }
   } catch (e) { ok(false, "等待畫面的字：" + (e as Error).message.slice(0, 300)); await p.shot(OUT + "bad-fit.png").catch(() => {}); }
   await p.close();
@@ -260,5 +276,5 @@ const want = (k: string) => !PART || PART === k;
 if (want("room")) await room();
 if (want("back")) await back();
 if (want("start")) await start();
-if (want("fit")) await fit((Deno.args[2] ?? "a,b,c").split(","));
+if (want("fit") || PART === "go") await fit((Deno.args[2] ?? (PART === "go" ? "0,a,b,c" : "a,b,c")).split(","));
 console.log(bad ? `壞了 ${bad} 條` : "全部過"); Deno.exit(bad ? 1 : 0);

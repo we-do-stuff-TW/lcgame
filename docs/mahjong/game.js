@@ -449,7 +449,7 @@ function menu(){
   const leave = fn => { SND.unlock(); if(getComputedStyle(s).visibility === "hidden") s.hidden = true; else{ s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); } $("bar").hidden = false; $("seats").hidden = false; fn(); };
   /* 按了「繼續」桌子就在收了，這一頁剩下的那顆不算：清掉的會是已經接回來在打的那一局 */
   const here = () => at === "start" && !leaving;
-  $("go").onclick = () => { if(here()) depart(() => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } onTable(() => { if(has) return resume(old); if(!seam.on) TB.arrive(); begin(); }); })); };
+  $("go").onclick = () => { if(here()) depart(() => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } onTable(() => { if(has) return resume(old); if(!seam.on) TB.arrive(); begin(); }); }), null, has); };
   $("resume").onclick = () => {
     if(!here()) return; const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
     n.onclick = () => dlg.close(); y.onclick = () => { dlg.close(); if(!here()) return; store("mj.save", null); p.innerHTML = ""; menu(); }; open("重新開始這一場？", b);
@@ -475,12 +475,12 @@ async function dawn(){
 }
 /* 先問這一頁要不要收（等待畫面的 gate("leave")）：不是自己按開始的人，是伺服器說開了才知道，桌上的牌還堆著、鏡頭還站在別的地方，馬上抄就是一張淡掉的牌牆。
    自己按的那條路早就收好了，它當場就說好了，不會收第二次。最多等一秒六；這時候牌局的事照收（net.js 存著），坐下來才從頭演。
-   go＝還要不要走，每等完一次問一次：收到一半牌局可能又不開了 */
-function depart(f, go){
+   go＝還要不要走，每等完一次問一次：收到一半牌局可能又不開了。back＝接回打到一半的那一桌：鏡頭已經站在牌局的位置，那張圖不要自己放大，放大了掀開又是一大一小 */
+function depart(f, go, back){
   if(leaving) return; leaving = true; const h = hop, off = () => { if(h !== hop) return true; if(!go || go()) return false; leaving = false; return true; };      /* 人已經在別頁了：leaving 是那一頁的事，不要碰 */
   /* 收、淡、抄畫面都是讓換頁好看的，哪一樣壞了都照樣換頁：人已經按了開始，或別人已經在打了 */
   const try_ = async g => { try{ await g(); }catch(e){ console.error(e); } };
-  try_(() => SHOW.gate("leave", null, 1600, true)).then(() => off() || try_(() => seam.fade(furniture))).then(() => { if(off()) return; leaving = false; try{ seam.hold(TB, true); }catch(e){ console.error(e); } f(); });
+  try_(() => SHOW.gate("leave", null, 1600, true)).then(() => off() || try_(() => seam.fade(furniture))).then(() => { if(off()) return; leaving = false; try{ seam.hold(TB, !back); }catch(e){ console.error(e); } f(); });
 }
 function clear(keep){
   run++; hop++; leaving = false; TB.landNow(); if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();

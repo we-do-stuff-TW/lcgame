@@ -73,6 +73,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
       const a = R.px(V(x - .5, 0, z)), b = R.px(V(x + .5, 0, z)), up = R.px(V(x, 0, z - 1))[0] - (a[0] + b[0]) / 2, w1 = R.px(V(x + 1, 0, z - 1))[0] - R.px(V(x, 0, z - 1))[0], k = px / (F / 200 * (b[0] - a[0])), ky = k * Math.min(.94, (tall || 1e4) / px) * (b[0] - a[0]) / (R.px(V(x, 0, z + .5))[1] - R.px(V(x, 0, z - .5))[1]); m.matrix.makeBasis(V(k, 0, 0), V(-up / w1 * ky * .85, 0, -ky), V(0, k, 0)).setPosition(x, .012, z); m.updateMatrixWorld(true); };
     m.box = () => { const x = m.w / 2, y = m.n * F * .71 / 200; return R.rect(m, [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]]); }; return m; };
   const share = print(), rule = Object.assign(print(), {cap:12}), wait = print(), nam = [print(), print(), print(), print()];
+  for(const [k, m] of Object.entries({分享連結:share, 規則:rule, 等:wait, 我:nam[0], 右:nam[1], 對面:nam[2], 左:nam[3]})) m.name = "字:" + k; for(const t of go) t.name = "開始"; for(const t of code) t.name = "房號";      /* 場景裡認得出哪塊是哪塊（scripts/mahjong_room.ts） */
   /* 三家。圖的下緣是一刀平切：左右兩家的肩膀外側沒有桌沿擋著，那一刀會露出來，往外往下先暗、再淡掉 */
   const soft = ({material:q}) => { const f = q.onBeforeCompile, k = q.customProgramCacheKey(); q.customProgramCacheKey = () => k + "soft"; q.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace("diffuseColor *= px;", "float rim = smoothstep(.10, .40, abs(vMapUv.x - .5)) * (1. - smoothstep(.02, .30, vMapUv.y)); px.rgb *= 1. - rim * .8; px.a *= 1. - smoothstep(.35, .95, rim);\n    diffuseColor *= px;"); }; };
   /* 牆角陰影那一步畫的是整片實心的輪廓：淡掉的肩膀在桌布上會留一條黑線，輪廓跟著往內收 */
@@ -98,19 +99,19 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
      上面還有什麼，下一頁搬好之前就一直是那張不會動的圖，再淡成另一張桌子。口留著不關：抓位的銅盤直接從裡面升上來，等的那一下看到的是打開的口，不是一張空桌子。gone＝收了幾成；at(a, b)＝整段的第 a 成到第 b 成這一件做了多少。
      四道長口關好了，中間那個口才開。口蓋一開就快、後面慢慢停；牌各看各的：口蓋退到誰最外面那個角，誰就開始掉（drop），不等整個口開完。以前口都快全開了四張、兩張還浮在洞上面快兩百毫秒才一起掉。
      hold＝接回打到一半的那一桌：桌上本來就有牌，四面牆留著，口不開；下一頁直接就是牌局，沒有抓位那一段鏡頭可以接，所以收桌的時候鏡頭自己走到牌局的位置（way＝從哪走到哪，rise＝走了幾成），人也換成牌桌那張椅子的大小 */
-  let gone = 0, tidied = null, hold = false, rise = 0, way = null; const CLEAR = 520, OPEN = .56, FULL = .9, HOLE = MOUTH * U, BED = DEEP * U /* 口裡看得到多深，牌的上緣過了那裡就收掉 */, EARLY = 34 / CLEAR /* 角讓出來之前多久就開始掉：這麼久才下去不到 .1，還埋在那一角底下，看不出來 */, at = (a, b) => { const k = lim(0, (gone - a) / (b - a), 1); return k * k * (3 - 2 * k); };
+  let gone = 0, back = false /* 沒開成，正倒著走回來：走完才能再按 */, tidied = null, hold = false, rise = 0, way = null; const CLEAR = 520, OPEN = .56, FULL = .9, HOLE = MOUTH * U, BED = DEEP * U /* 口裡看得到多深，牌的上緣過了那裡就收掉 */, EARLY = 34 / CLEAR /* 角讓出來之前多久就開始掉：這麼久才下去不到 .1，還埋在那一角底下，看不出來 */, at = (a, b) => { const k = lim(0, (gone - a) / (b - a), 1); return k * k * (3 - 2 * k); };
   /* 掉了幾成。x＝最外面那個角離口蓋的中線多遠。照重力掉，收完那一刻剛好到底 */
   const drop = x => { const t0 = Math.max(OPEN, mix(OPEN, FULL, 1 - Math.cbrt(1 - Math.min(1, (x + .06) / HOLE))) - EARLY), k = lim(0, (gone - t0) / (1 - t0), 1); return k * k; };
   /* 直拿有夾板：夾板滑下去，後面露出來的是地板的盡頭 */ apron(K, S);
   for(const m of S.slots) R.keep(m.parent, "scale"); K.on(() => { for(const m of S.slots){ m.visible = false; m.scale.y = .001; } S.hole.visible = false; S.hole.gap = 1; S.hole.scale.setScalar(.001); });
-  const clear = () => tidied || (tidied = new Promise(ok => {
+  const clear = () => tidied || (tidied = new Promise(ok => { back = false;
     hold = A.word === "繼續"; D.classList.add("off"); if(pk.on || grow){ const a = grow; pk.on = false; D.classList.remove("pick"); R.run("grow", CLEAR, (_, k) => { grow = a * (1 - k); if(k >= 1) pk.hidden = true; }); }
     /* 排在 clear 前面：同一格裡鏡頭先到位，才說收好了 */
     if(hold){ way = {W:o.W, h:o.h, a:{eye:R.cam.position.clone(), el:o.el, fov:R.cam.fov}, b:desk(S, o.port)}; R.run("rise", CLEAR, k => { rise = k; R.shoot(walk, 0); people3.join(k, way.b.eye); }, out3); }
     if(!hold && !reduced) K.later(60, () => snd("rise", {gain:.5})); R.run("clear", CLEAR, (_, k) => { gone = k; draw(); if(k >= 1) ok(); });
   }));
   /* 沒開成（連不上、有人先走了）：照原路回來 */
-  const undo = () => { if(!tidied) return; tidied = null; D.classList.remove("off"); const a = gone; R.run("clear", 300, (_, k) => { gone = a * (1 - k); draw(); }); };
+  const undo = () => { if(!tidied) return; tidied = null; back = true; D.classList.remove("off"); const a = gone; R.run("clear", 300, (_, k) => { gone = a * (1 - k); draw(); if(k >= 1){ back = false; hit.go.setAttribute("aria-disabled", starting); } }); };
 
   /* 走到牌局的那條路。走到一半手機轉方向：起點是舊方向的，不走了，直接站到新的那個位置 */
   const walk = (W, h) => { if(W !== way.W || h !== way.h){ plan(W, h); const b = desk(S, o.port); way = {W, h, a:b, b}; } return arc(way.a, way.b, rise); };
@@ -197,9 +198,10 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const y = nam[2].box()[3] + 5; for(let k = 0; k < 12 && code.length && join(code)[1] < y && !grow && !full; k++){ o.c[0] -= .03; o.c[1] += .012; table(); }
   }
   const body = r => R.rect(P[r], [[-.3, -.2, 0], [.3, .3, 0]]);
+  /* 「開始」站起來的路上，按鈕每一格都跟著，房號那兩顆馬上收掉：不然看到它站起來了、點下去是「複製房號」 */
+  const hitGo = () => { const g = boss && join(go), kb = document.activeElement; hit.go.hidden = !boss; if(g) R.fit(hit.go, [g[0] - 4, g[1], g[2] + 4, Math.max(g[3] + 4, g[1] + 44)]); hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(kb === hit.code || kb === hit.share) follow(kb, hit.go, hit.sw, D); return g; };
   function hits(){
-    const g = boss && join(go); hit.go.hidden = !boss; if(g) R.fit(hit.go, [g[0] - 4, g[1], g[2] + 4, Math.max(g[3] + 4, g[1] + 44)]);
-    hit.code.hidden = hit.share.hidden = !code.length || full > .01; if(code.length){ box(hit.code, join(code)); const q = share.box(), end = Math.min(q[3] + 8, g ? g[1] - 1 : 1e4); R.fit(hit.share, [q[0] - 4, Math.min(q[1] - 4, end - 44), q[2] + 4, end]); }      /* 44 點高的框往沒有別顆的那一邊長：分享往房號（按了是同一件事），開始往下 */
+    const g = hitGo(); if(code.length){ box(hit.code, join(code)); const q = share.box(), end = Math.min(q[3] + 8, g ? g[1] - 1 : 1e4); R.fit(hit.share, [q[0] - 4, Math.min(q[1] - 4, end - 44), q[2] + 4, end]); }      /* 44 點高的框往沒有別顆的那一邊長：分享往房號（按了是同一件事），開始往下 */
     box(hit.rule, rule.box()); hit.sw.hidden = hit.me.hidden = !A.pick;
     for(const r of [1, 2, 3]){ const q = nam[r].box(), b = body(r); if(!hit["ai" + r].hidden) box(hit["ai" + r], b.map((v, i) => (i < 2 ? Math.min : Math.max)(v, q[i]))); if(!who[r].hidden) R.fit(who[r], b); }
     box(hit.sw, nam[0].box()); const a = sq(o.W / 2, o.b0 - o.z0 * .45, o.z0 * .7, o.z0 * .9); hit.me.style.zIndex = 3; box(hit.me, a, 0);
@@ -228,7 +230,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 到齊了、又有人走了 */
   function gather(now){
     const v = A.ready || boss && [1, 2, 3].every(r => seated[r].kind !== "open") ? 1 : 0; if(gather.at === v) return; gather.at = v; const a = full;
-    if(now){ full = v; return; } snd("lift"); if(v) K.later(300, () => snd("stand")); hits(); R.run("full", 620, (_, k) => { full = a + (v - a) * io(k); table(); if(k >= 1){ full = v; hits(); } });
+    if(now){ full = v; return; } snd("lift"); if(v) K.later(300, () => snd("stand")); hits(); R.run("full", 620, (_, k) => { full = a + (v - a) * io(k); table(); if(k >= 1){ full = v; hits(); } else hitGo(); });
   }
   /* 伺服器說開了：這一頁馬上就換掉。那之後座位的人、是不是房主都是牌局的，照著重擺的話，收到一半的房號會從打開的口裡又冒出來 */
   const over = () => { const r = K.MJ.NET && K.MJ.NET.room; return !!A.code() && !!r && r.phase !== "lobby"; };
@@ -246,7 +248,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     if(mine()) moved = true; if(law()) moved = true; if(hit.go.getAttribute("aria-label") !== A.word){ hit.go.setAttribute("aria-label", A.word); moved = true; } if(wait.say([A.wait() || "　", CREAM])) moved = true; hit.code.setAttribute("aria-label", "複製房號 " + A.code());
     if(starting && !A.busy()){ starting = false; undo(); pending.done(); const a = go[0].tip || 0; R.run("go", 300, k => { go.forEach(t => { t.tip = a * (1 - k); }); table(); }); } pending.say();
     PPL.keepOnly("room", [1, 2, 3].filter(r => got[r] >= 0).map(r => CAST[got[r]]));      /* 換過的那幾位的模型丟掉，手機放不下 */
-    hit.go.setAttribute("aria-disabled", starting); if(!starting) gather(now); /* 正在收：有人這時候走掉也不把房號升回來。沒開成的話，上面扶起來之後這裡會補 */ if(ruleOn) paper();
+    hit.go.setAttribute("aria-disabled", starting || back); if(!starting) gather(now); /* 正在收：有人這時候走掉也不把房號升回來。沒開成的話，上面扶起來之後這裡會補 */ if(ruleOn) paper();
     for(const s of L) letters(s.name); font();
     const t = A.talk(); if(t !== talk){ talk = t; if(o){ if(o.port) R.shoot(plan, now ? 0 : 320); else moved = true; } }
     if(!now && o){ draw(); if(moved){ words(); hits(); } }
@@ -308,7 +310,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   }
   K.listen(D, "pointerdown", e => { if(!e.target.closest(".r2-who")) for(const r of [1, 2, 3]) who[r].classList.remove("on"); });
   /* 開始：兩張牌往後推倒，牌局那一頁接手。沒開成就扶起來（sync 看 A.busy()） */
-  K.listen(hit.go, "click", () => { if(starting) return; starting = true; hit.go.setAttribute("aria-disabled", true); snd("slam"); const f = full; R.run("go", 260, k => { go.forEach(t => { t.tip = k * 1.46 * f; }); table(); }); pending.wait(); clear(); A.start(); });
+  K.listen(hit.go, "click", () => { if(starting || back) return; starting = true; hit.go.setAttribute("aria-disabled", true); snd("slam"); const f = full; R.run("go", 260, k => { go.forEach(t => { t.tip = k * 1.46 * f; }); table(); }); pending.wait(); clear(); A.start(); });
   /* 別人按的，伺服器說開了才知道 */ K.gate("leave", () => { if(!tidied && seam.aside(R.cam)) return; return clear(); });
   for(const b of D.querySelectorAll(".r2-t")) K.listen(b, "click", () => { snd("tap"); A[b.dataset.t](); });
   /* 平板直拿：點到紀錄或打字框，把本子拉上來看多一點 */

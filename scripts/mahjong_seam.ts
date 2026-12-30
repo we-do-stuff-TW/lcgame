@@ -21,7 +21,7 @@
 //   TAMPER=gate（客人不等桌子收好）、TAMPER=wide（在對面也留下來收桌子）、TAMPER=spin（在對面也從那裡滑過來）、TAMPER=tilt（直拿的桌子照樣從正的轉過去）、TAMPER=again（房主也再收一次）、TAMPER=hop（等完不看人還在不在這一頁）、TAMPER=cap（一直等下去）
 //   TAMPER=ready（不先備）、TAMPER=lights（編的時候燈的數目跟牌桌不一樣，坐到牌桌前用不到）、TAMPER=drop（離開房間不丟）
 //   TAMPER=folk（人不從上一頁的樣子開始）、TAMPER=hand（手沒有接過來）、TAMPER=met（接回來的桌子不等人到齊）、TAMPER=early（伺服器說開了就當成沒開成）、TAMPER=seats（說開了就照抓完位的座位擺）、TAMPER=tidy（桌上不收就換頁）、TAMPER=pit（口裡面一片黑）、TAMPER=depth（口的遠近是平的）、TAMPER=skim（盤子進出的時候一塊一塊藏）、TAMPER=well（中央盤上來的時候口沒開）、TAMPER=undo（沒開成，桌子不擺回來）
-//   TAMPER=copy（抄不到就不蓋）、TAMPER=away（只聽「切走」那一下）、TAMPER=turn（轉方向不管那張圖）、TAMPER=bar（頂列只是透明）、TAMPER=here（按過繼續還收重新開始）、TAMPER=land（上一趟還在滑的鏡頭不作廢）
+//   TAMPER=copy（抄不到就不蓋）、TAMPER=away（只聽「切走」那一下）、TAMPER=turn（轉方向不管那張圖）、TAMPER=stale（轉方向還留著上一頁的人和鏡頭）、TAMPER=bar（頂列只是透明）、TAMPER=here（按過繼續還收重新開始）、TAMPER=land（上一趟還在滑的鏡頭不作廢）
 //   TAMPER=still（身體和頭交給彈簧，圖還沒淡掉就轉走）、TAMPER=wait（圖還在就開始換）、TAMPER=soft（一下子換過去）、TAMPER=greet（牌桌不接）、TAMPER=crown（照桌子擺正的時候量）、TAMPER=blur（一掀開就收）、TAMPER=same（同一串的下一下就算數）、TAMPER=stay（按了回大廳還是去登入）、TAMPER=late（回大廳之後，路上那一趟還是把人帶走）
 //   TAMPER=stood（一慢就露出原本那一頁）、TAMPER=focus（減少動態時補間剩一點點）、TAMPER=follow（鈕換了焦點不跟）、TAMPER=out（等再久也沒有回大廳）
 //   不相干的幾條可以一起弄壞：TAMPER=copy,away,bar。每一條紅的是哪一行，還是要一行一行對
@@ -57,6 +57,7 @@ const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, strin
   skim: ["grab_disc.js", "skim.at = v;", "skim.at = v; ring.visible = v > .5;"],
   copy: ["seam.js", "if(!p){ slate(); return true; }", "if(!p) return true;"],
   away: ["grab_base.js", "let left = document.hidden ? performance.now() : 0;", "let left = 0;"],
+  stale: ["seam.js", "pic = null; from = null; folk = [];", "pic = null;"],
   turn: ["seam.js", '; addEventListener("resize", turn);', ";"],
   bar: ["mahjong.css", "body.seamed>.bar{opacity:0;visibility:hidden}", "body.seamed>.bar{opacity:0}"],
   here: ["game.js", 'const here = () => at === "start" && !leaving;', "const here = () => true;"],
@@ -173,7 +174,7 @@ if (part("bump")) {
       /* 還沒坐到牌桌前就切走了：「切走」那一下抓位還不在，聽不到 */ await sit(); await p.eval("(()=>{const d=document;let h=false;Object.defineProperty(d,'hidden',{configurable:true,get:()=>h});Object.defineProperty(d,'visibilityState',{configurable:true,get:()=>h?'hidden':'visible'});window.__away=v=>{h=v;d.dispatchEvent(new Event('visibilitychange'))}})()"); await press(); await p.eval("__away(true),1");
       await p.until("document.querySelector('.gr-skip')&&!document.body.classList.contains('seamed')", "抓位", 9000); await sleep(3600); await p.eval("__away(false),1"); ok(await p.until("!document.body.classList.contains('grab')&&MJ.G", "開打", 5000).then(() => true, () => false), "抓位開始之前就切出去，回來直接到結果，不從頭演"); await p.eval("(delete document.hidden,delete document.visibilityState,1)");
     });
-    await step("轉方向", async () => { await sit(); await press(); await p.size(852, 393, 2, true); await sleep(120); const a = await p.eval(lit); ok(!a.seamed || a.hush === 1 && !a.pic, `蓋著的時候轉方向：壓扁的那張圖收掉，換那塊底（圖的形狀差 ${a.shape.toFixed(2)} 倍）`); ok(await p.until("document.querySelector('.gr-skip')&&!document.body.classList.contains('seamed')", "抓位", 9000).then(() => true, () => false), "轉方向之後照樣走到抓位"); await p.size(393, 852, 2, true); await sleep(300); });
+    await step("轉方向", async () => { await sit(); await p.eval(`import("/mahjong/seam.js").then(m=>{window.__left=-1;const f=()=>{removeEventListener("resize",f);setTimeout(()=>{__left=m.seam.meet().length+(m.seam.take()?1:0)})};addEventListener("resize",f)})`); await press(); await p.size(852, 393, 2, true); await sleep(120); const a = await p.eval(lit), left = await p.eval("__left"); ok(left === 0, `轉了方向，舊方向的人和鏡頭不留給下一頁（還留著 ${left} 個）：留著的話灰底一淡開，左右兩位會從對面滑過來`); ok(!a.seamed || a.hush === 1 && !a.pic, `蓋著的時候轉方向：壓扁的那張圖收掉，換那塊底（圖的形狀差 ${a.shape.toFixed(2)} 倍）`); ok(await p.until("document.querySelector('.gr-skip')&&!document.body.classList.contains('seamed')", "抓位", 9000).then(() => true, () => false), "轉方向之後照樣走到抓位"); await p.size(393, 852, 2, true); await sleep(300); });
     await step("繼續、重新開始", async () => {
       await sit(); await press(); await p.until("document.querySelector('.gr-skip')", "抓位", 9000); await p.eval("document.querySelector('.gr-skip').click()"); await p.until("MJ.mine", "輪到我", 30000); await home(p); await p.eval(solo); await p.until(ready1, "等待的畫面", 20000); await sleep(400);
       await p.eval(`(()=>{const h=()=>(${go}).click();h();setTimeout(()=>document.getElementById('resume').click(),330)})()`); await sleep(2200); const a = await p.eval("({at:MJ.at,dlg:document.getElementById('dlg').open,G:!!MJ.G})"); ok(a.at === "table" && !a.dlg && a.G, `按了繼續馬上又碰到重新開始：照樣接回牌局，不跳確認（${JSON.stringify(a)}）`); await p.eval("(document.getElementById('dlg').open&&document.getElementById('dlg').close(),1)");

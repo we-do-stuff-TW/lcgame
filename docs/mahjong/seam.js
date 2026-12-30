@@ -51,7 +51,7 @@ export const seam = {
     /* 底下編材質的那半秒到一秒，那張圖是死的：很慢很慢往桌心靠近，接下來鏡頭就是往那裡去。這一段由顯示卡自己放大，程式忙也不會停。接下來不是往前的（跳過、直接回到座位、淡過去）不要 */
     if(near && !far && !calm()) p.animate({transform:["none", "scale(1.045)"]}, {duration:1800, easing:"cubic-bezier(.45,0,.7,.7)", fill:"forwards"});
     /* 手機轉方向：那張圖的形狀不對了，底下又還沒擺好，換石板灰那塊蓋著。網址列收起來那種只差一點點的不算，圖自己裁一條邊（mahjong.css 的 .seam） */
-    const shape = innerWidth / innerHeight, turn = () => { if(pic !== p) return removeEventListener("resize", turn); if(Math.abs(Math.log(innerWidth / innerHeight / shape)) < .2) return; removeEventListener("resize", turn); if(held){ slate(); pic = null; } wipe(p); }; addEventListener("resize", turn);
+    const shape = innerWidth / innerHeight, turn = () => { if(pic !== p) return removeEventListener("resize", turn); if(Math.abs(Math.log(innerWidth / innerHeight / shape)) < .2) return; removeEventListener("resize", turn); if(held){ slate(); pic = null; from = null; folk = []; /* 人和鏡頭的位置也是舊方向的 */ } wipe(p); }; addEventListener("resize", turn);
     return true;
   },
   /* 搬好了，淡掉 */

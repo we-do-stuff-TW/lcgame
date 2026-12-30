@@ -2,6 +2,9 @@
      __wait.set({n:1|3|4, names:[右,對面,左], talk, away, me})  桌邊坐幾個人、叫什麼、有沒有人可以聊；名字一改馬上重擺
      __wait.swap("a"|"b"|"c")                                   換一案，不用重新整理
      __wait.press(ms)                                           按「開始」，每一格記一次那兩個字在哪、多高：[第幾毫秒, x, y, 高]，第一筆是按之前
+     __wait.shut(late)                                          按「開始」，回收桌花了幾毫秒、口開了沒有。late＝先假裝沒開成，桌子倒著放回來的時候馬上又收
+     __wait.rush(late, ms)                                      「開始」自己走到一半的時候按下去，看它停不停
+     __wait.aim(ms)                                             每一格看一次「開始」正中央按下去是哪一顆：[第幾毫秒, 那顆的名字]
    座位的順序跟真的一樣：先坐對面、再坐右邊、最後左邊。__wait.look() 量的東西全部從場景裡現有的網格來（畫布上真的有墨的地方、真的有的牌、真的有的手），不問那三支檔「你把字放哪」：它們自己量的框要是錯了，這裡跟著錯就什麼都抓不到 */
 import { THREE, PPL } from "./show_kit.js";
 import { CAST } from "./cast.js";
@@ -59,6 +62,19 @@ globalThis.__wait.contrast = async (b64, box) => {
   const m = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob()), k = m.width / K.S.boxW, c = document.createElement("canvas"); c.width = m.width; c.height = m.height; const g = c.getContext("2d"); g.drawImage(m, 0, 0); const li = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
   return Math.min(...box.map(b => { const d = g.getImageData(Math.round(b[0] * k), Math.round(b[1] * k), Math.max(1, Math.round((b[2] - b[0]) * k)), Math.max(1, Math.round((b[3] - b[1]) * k))).data, L = []; for(let i = 0; i < d.length; i += 4) L.push(.2126 * li(d[i]) + .7152 * li(d[i + 1]) + .0722 * li(d[i + 2])); L.sort((a, b) => a - b); const at = q => L[Math.floor((L.length - 1) * q)], base = at(.5), w = at(.97) - base > base - at(.03) ? at(.97) : at(.03); return (Math.max(w, base) + .05) / (Math.min(w, base) + .05); }));
 };
+const GO = '#start ~ * [aria-label="開始"], [aria-label="開始"]', rest = ms => new Promise(r => setTimeout(r, ms));
+globalThis.__wait.shut = async late => {
+  const b = document.querySelector(GO), S = K.S; b.click(); if(late){ await rest(1300); st.busy = false; R.sync(); await rest(60); b.click(); if(st.busy) return {ms:-1, open:false, twice:true}; }
+  const t0 = performance.now(); await globalThis.MJ.SHOW.gate("leave", null, 4000, true); const ms = performance.now() - t0; await rest(140); return {ms, open:S.hole.visible && S.hole.gap > .95};
+};
+globalThis.__wait.aim = ms => new Promise(done => {
+  const S = K.S, L = [], v = new THREE.Vector3(), t0 = performance.now(), run = () => { const t = performance.now() - t0; let x = 0, y = 0, n = 0; S.scene.updateMatrixWorld(true); S.scene.traverse(o => { if(!o.isMesh || !seen(o) || !(o.geometry.attributes.aFace ? o.parent.name === "開始" : o.name === "字:開始" /* a 案是印在桌布上的字 */ && o.material.opacity > .3)) return; const q = px(v.setFromMatrixPosition(o.matrixWorld), S); x += q[0]; y += q[1]; n++; }); if(n){ const c = S.canvas.getBoundingClientRect(), e = document.elementFromPoint(c.left + x / n, c.top + y / n), b = e && e.closest("button"); L.push([t, b ? b.getAttribute("aria-label") || b.textContent : "沒有鈕"]); } t < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
+});
+/* 最後一位坐下，等「開始」自己動了 late 毫秒才按下去，之後 ms 毫秒裡它在桌上橫著又走了幾張牌寬（量牌自己的座標，不受鏡頭影響）。等不到它動就回 null（a 案的「開始」是印在桌布上的字，不會走） */
+globalThis.__wait.rush = (late, ms) => new Promise(done => {
+  const S = K.S, at = () => { const L = []; S.scene.traverse(o => { if(o.isMesh && seen(o) && o.geometry.attributes.aFace && o.parent.name === "開始" && !L.includes(o.parent)) L.push(o.parent); }); return L.map(t => [t.position.x, t.position.y, t.position.z, t.scale.x]); }, far = (a, b) => Math.max(...a.map((p, i) => Math.hypot(...p.map((v, j) => v - (b[i] || p)[j])))), a = at(), t0 = performance.now(); let moved = 0, put = 0, from = null, most = 0; R.sync();
+  const run = () => { const t = performance.now(), b = at(); if(!put){ if(!moved && b.length && a.length && far(b, a) > .02) moved = t; if(t - t0 > 6000) return done(null); if(moved && t - moved >= late){ from = b; put = t; document.querySelector(GO).click(); } } else{ for(const [i, p] of b.entries()) if(from[i]) most = Math.max(most, Math.abs(p[0] - from[i][0]) / from[i][3]); if(t - put > ms) return done(most); } requestAnimationFrame(run); }; requestAnimationFrame(run);
+});
 globalThis.__wait.press = ms => new Promise(done => {
   const S = K.S, L = [], v = new THREE.Vector3(), at = t => { const P = []; S.scene.updateMatrixWorld(true); S.scene.traverse(o => { if(!o.isMesh || !seen(o)) return; const w = o.name === "字:開始"; if(w ? o.material.opacity < .05 : !(o.geometry.attributes.aFace && o.parent.name === "開始")) return; for(const q of box8(o.geometry)) P.push(px(v.copy(q).applyMatrix4(o.matrixWorld), S)); }); if(!P.length) return; const x = P.map(p => p[0]), y = P.map(p => p[1]), m = l => [Math.min(...l), Math.max(...l)], [x0, x1] = m(x), [y0, y1] = m(y); L.push([t, (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0]); };
   at(0); const b = document.querySelector('#start ~ * [aria-label="開始"], [aria-label="開始"]'); b.click(); const t0 = performance.now(), run = () => { const t = performance.now() - t0; at(t); t < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
