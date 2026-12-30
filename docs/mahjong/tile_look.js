@@ -11,6 +11,7 @@ import { TW, TH, TD } from "./table.js";      /* 兩支互相用：這裡只准�
 
 export const COLS = 8;
 const ROWS = 6, BLANK = 42, BACKC = 43;
+const SLOPE = 1.5;      /* 圖裡的斜度放大幾倍存（一格只有 0–255） */
 const ROUND = .125;      /* 反光用的圓角，比形狀的（.085）大：亮光從平面慢慢彎下去。兩個一樣大的話，平面跟圓角的交界是一條折線，稜上的亮帶會像貼上去的一條紙 */
 
 /* 圓角方塊。part 告訴著色器這個頂點要讀圖集的哪一格：1 正面（牌面）、2 背面、0 側面（空白）。
@@ -29,8 +30,10 @@ export function tileGeo(seg, R){
   return g;
 }
 
-/* 圖集兩張。map＝顏色；nor＝刻痕：紅綠兩格是斜度，藍格是深度（1 牌面、0 溝底）。
-   刻痕是同一份筆畫畫成灰階、糊開邊緣再算出來的，漆一定剛好在溝裡 */
+/* 圖集兩張。map＝顏色；nor＝刻痕，四格都是同一份筆畫（畫成灰階）算出來的，漆一定剛好在溝裡：
+     紅綠  往溝裡是哪個方向、筆畫邊有多陡
+     藍    糊得寬的那一份（1 牌面、0 筆畫中間）：溝的剖面從這裡算
+     透明  只糊一點點的那一份：0.5 的那條線就是筆畫的邊。放大來看的時候照它重新畫邊，圖不必加大、邊也不會一格一格 */
 export function atlas(aniso, size){
   const cw = size / COLS, ch = size / ROWS;
   const mk = () => { const c = document.createElement("canvas"); c.width = c.height = size; return [c, c.getContext("2d", {willReadFrequently:true})]; };
@@ -45,28 +48,26 @@ export function atlas(aniso, size){
   { const N = 64, f = X.noiseField(N, 4, 3, 21), c = document.createElement("canvas"); c.width = c.height = N; const q = c.getContext("2d"), im = q.createImageData(N, N);
     f.forEach((v, i) => { const x = 240 + (v - .5) * 14; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = x; im.data[i * 4 + 3] = 255; }); q.putImageData(im, 0, 0);
     cg.imageSmoothingEnabled = true; cg.drawImage(c, 0, 0, N, N, (BACKC % COLS) * cw, (BACKC / COLS | 0) * ch, cw, ch); }
-  const src = hg.getImageData(0, 0, size, size).data, n = size * size;
+  const src = hg.getImageData(0, 0, size, size).data, n = size * size, last = size - 1;
   let a = new Float32Array(n), b = new Float32Array(n);
   for(let i = 0; i < n; i++) a[i] = src[i * 4] / 255;
-  const rad = Math.max(1, Math.round(size / 1024)), w = 1 / (rad * 2 + 1);
-  for(let pass = 0; pass < 2; pass++){
+  /* 方塊糊：橫一趟、直一趟 */
+  const blur = rad => { const w = 1 / (rad * 2 + 1);
     for(let y = 0; y < size; y++){ const o = y * size; let s = 0; for(let x = -rad; x <= rad; x++) s += a[o + Math.max(0, x)];
-      for(let x = 0; x < size; x++){ b[o + x] = s * w; s += a[o + Math.min(size - 1, x + rad + 1)] - a[o + Math.max(0, x - rad)]; } }
+      for(let x = 0; x < size; x++){ b[o + x] = s * w; s += a[o + Math.min(last, x + rad + 1)] - a[o + Math.max(0, x - rad)]; } }
     for(let x = 0; x < size; x++){ let s = 0; for(let y = -rad; y <= rad; y++) s += b[Math.max(0, y) * size + x];
-      for(let y = 0; y < size; y++){ a[y * size + x] = s * w; s += b[Math.min(size - 1, y + rad + 1) * size + x] - b[Math.max(0, y - rad) * size + x]; } }
-  }
-  /* 剖面分兩段：漆的邊線外面是一道窄而陡的白溝壁（刻刀切的，漆抹平之後露出來的那一截），裡面的漆只微微凹。
-     照糊開的原樣用的話是一條寬寬的緩坡，看起來像凸起來的膠字 */
-  const step = (x, p, q) => { const t = Math.min(1, Math.max(0, (x - p) / (q - p))); return t * t * (3 - 2 * t); };
-  for(let i = 0; i < n; i++) a[i] = step(a[i], .48, .92) * .86 + step(a[i], -.1, .5) * .14;
-  const [nc, ng] = mk(), im = ng.createImageData(size, size), d = im.data, K = size / 2048 * 2.4;
+      for(let y = 0; y < size; y++){ a[y * size + x] = s * w; s += b[Math.min(last, y + rad + 1) * size + x] - b[Math.max(0, y - rad) * size + x]; } } };
+  /* 直接交一塊數字給顯示卡，不經過畫布：畫布會把透明的那一格乘進顏色裡。畫布是上面第一列、這裡是下面第一列，所以倒著放 */
+  const d = new Uint8Array(n * 4), flip = y => (last - y) * size;
+  blur(1); if(size > 1024) blur(1);      /* 小張的只糊一趟：同樣兩格，在小張上是兩倍寬，筆畫的直角會被磨圓、靠得近的兩筆會黏起來 */
+  for(let y = 0; y < size; y++) for(let x = 0, i = y * size, j = flip(y) * 4 + 3; x < size; x++, i++, j += 4) d[j] = a[i] * 255 + .5;
+  blur(Math.round(size / 1024));
   for(let y = 0; y < size; y++) for(let x = 0; x < size; x++){
-    const i = y * size + x, l = a[y * size + Math.max(0, x - 1)], rr = a[y * size + Math.min(size - 1, x + 1)], u = a[Math.max(0, y - 1) * size + x], dn = a[Math.min(size - 1, y + 1) * size + x], j = i * 4;
-    d[j] = Math.min(255, Math.max(0, Math.round((l - rr) * K * 127 + 128))); d[j + 1] = Math.min(255, Math.max(0, Math.round((dn - u) * K * 127 + 128))); d[j + 2] = a[i] * 255; d[j + 3] = 255;
+    const i = y * size + x, l = a[y * size + Math.max(0, x - 1)], r = a[y * size + Math.min(last, x + 1)], u = a[Math.max(0, y - 1) * size + x], v = a[Math.min(last, y + 1) * size + x], j = (flip(y) + x) * 4;
+    d[j] = Math.min(255, Math.max(0, (l - r) * SLOPE * 127 + 128.5)); d[j + 1] = Math.min(255, Math.max(0, (v - u) * SLOPE * 127 + 128.5)); d[j + 2] = a[i] * 255 + .5;
   }
-  ng.putImageData(im, 0, 0);
-  const T = (c, srgb) => { const t = new THREE.CanvasTexture(c); if(srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
-  return {map:T(cc, true), nor:T(nc, false)};
+  const map = new THREE.CanvasTexture(cc), nor = new THREE.DataTexture(d, size, size); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = nor.anisotropy = aniso;
+  nor.magFilter = THREE.LinearFilter; nor.minFilter = THREE.LinearMipmapLinearFilter; nor.generateMipmaps = true; nor.needsUpdate = true; return {map, nor};
 }
 
 /* 牌的材質。每一點先回到「在這張牌的哪裡」（vLoc），圓角、接縫、透光都從那裡算 */
@@ -98,12 +99,30 @@ export function tileMat(tex){
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform vec3 uBody, uBack; uniform float uCut, uThru; varying vec3 vLoc, vAx, vAy; varying vec4 vFx; varying vec4 vSit;
+        /* 糊開的筆畫 → 多高（1 牌面、0 溝底） */
+        #define HGT(x) (smoothstep(.48, .92, x) * .86 + smoothstep(-.1, .5, x) * .14)
         const vec3 HALF = vec3(${f(TW / 2)}, ${f(TH / 2)}, ${f(TD / 2)});`)
-      .replace("#include <map_fragment>", `#include <map_fragment>
-        vec3 rl = texture2D(normalMap, vNormalMapUv).xyz; vec2 cut = (rl.xy * 255. - 128.) / 127.; float ink = 1. - rl.z;
-        /* 口緣擋住從上面來的光，靠上那道溝壁跟溝底的一截是暗的。少了這一筆，光從哪邊來看不出來，凹的會看成凸的 */
-        vec2 upK = vSit.xy * vec2(${f(.98 / COLS * .026)}, ${f(.98 / ROWS * .026 / TH)});
-        float lip = clamp(texture2D(normalMap, vNormalMapUv + upK).z - rl.z, 0., 1.);
+      .replace("#include <map_fragment>", `
+        /* 刻痕。剖面分兩段：漆的邊線外面是一道窄而陡的白溝壁（刻刀切的，漆抹平之後露出來的那一截），裡面的漆只微微凹。
+           照糊開的原樣用的話是一條寬寬的緩坡，看起來像凸起來的膠字 */
+        vec2 texK = vec2(textureSize(normalMap, 0)), dxK = dFdx(vNormalMapUv), dyK = dFdy(vNormalMapUv); vec4 gv = texture2D(normalMap, vNormalMapUv); vec2 fall = (gv.xy * 255. - 128.) / 127.;
+        float wallT = clamp((gv.z - .48) / .44, 0., 1.), bedT = clamp((gv.z + .1) / .6, 0., 1.), ink = 1. - HGT(gv.z);
+        vec2 cut = fall * (texK.x / 2048. * ${f(2.4 / SLOPE)}) * (.86 / .44 * 6. * wallT * (1. - wallT) + .14 / .6 * 6. * bedT * (1. - bedT)); cut /= max(1., length(cut));
+        /* 近看：一格圖攤到好幾個畫素上，顏色那張的邊會變成一格一格。照筆畫的邊線重新畫，漆的顏色往筆畫裡面挪一點去拿（邊上那一格混了白）。遠看照舊，用縮好的圖才不會閃 */
+        float texelK = sqrt(abs(dxK.x * dyK.y - dxK.y * dyK.x) * texK.x * texK.y) /* 一個畫素蓋到幾格圖 */, closeK = 1. - smoothstep(.55, 1.1, texelK), ew = max(fwidth(gv.w) * .75, .02), side = step(gv.w, .97) * closeK;
+        vec2 inward = fall / max(length(fall), .02) / 2048. * (1.8 * smoothstep(.15, .5, gv.w) * side);
+        diffuseColor.rgb *= mix(textureGrad(map, vMapUv + inward, dxK, dyK).rgb, vec3(1.), side * smoothstep(.5 - ew, .5 + ew, gv.w));
+        /* 光從哪邊來（燈加上面前那盞補光），在這張牌的面上是哪個方向。口緣擋住光，靠光那一道溝壁跟溝底的一截是暗的，對面那道是亮的。
+           少了這一筆，光從哪邊來看不出來，凹的會看成凸的；只算「上面來的光」的話，平躺在桌上的牌就沒有刻痕，像印上去的 */
+        vec3 keyK = vec3(0.);
+        #if NUM_SPOT_LIGHTS > 0
+          keyK += normalize(spotLights[0].position + vViewPosition);
+        #endif
+        #if NUM_DIR_LIGHTS > 0
+          keyK += directionalLights[0].direction;
+        #endif
+        vec2 lean = vec2(dot(keyK, vAx), dot(keyK, vAy)); lean /= max(1., length(lean));
+        float lip = clamp(HGT(texture2D(normalMap, vNormalMapUv + lean * vec2(${f(.98 / COLS * .026)}, ${f(.98 / ROWS * .026 / TH)})).z) - 1. + ink, 0., 1.);
         /* 白的那塊跟色料那塊的交界：一條細縫。遠看細不過一個畫素，就照畫素的寬度攤淡，不會一閃一閃 */
         float seam = vLoc.z - uCut, px = fwidth(vLoc.z), sw = max(.0065, px * .8), slit = exp(-seam * seam / (sw * sw)) * min(1., .0065 / sw);
         float body = smoothstep(-max(.004, px * .7), max(.004, px * .7), seam);
@@ -112,7 +131,7 @@ export function tileMat(tex){
         /* 兩塊料互相透一點顏色過去 */
         white = mix(white, white * (uBack / max(max(uBack.r, uBack.g), uBack.b) * .5 + .5), .30 * exp(-max(seam, 0.) / .035));
         dye += uBody * .035 * exp(min(seam, 0.) / .03);
-        diffuseColor.rgb *= mix(dye, white, body) * (1. - .55 * slit) * (1. - .5 * lip) * (1. + (1. - ink) * clamp(dot(cut, vSit.xy), -.6, .45));`)
+        diffuseColor.rgb *= mix(dye, white, body) * (1. - .55 * slit) * (1. - .5 * lip) * (1. + (1. - ink) * clamp(dot(cut, lean), -.6, .45));`)
       /* 漆收乾之後比牌面亮一點；每張拋光差一點點 */
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + vFx.w * .05, .25, smoothstep(.6, .85, ink));")
       .replace("#include <normal_fragment_begin>", `
@@ -133,6 +152,8 @@ export function tileMat(tex){
           vec3 farK = (HALF * sign(inK) - vLoc) / (abs(inK) + 1e-4) * sign(inK); float deep = max(0., min(farK.y, farK.z));
           float outZ = vLoc.z + inK.z * deep;
           reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * exp(-deep * vec3(5., 6.4, 8.6)) * (1. - smoothstep(0., .5, dot(normal, directLight.direction))) * smoothstep(uCut - .02, uCut + .06, outZ) * body * uThru;
+          /* 漆乾了是中間凹、靠邊往上爬一圈：對著光的那一邊反一道細細的亮，遠看太細就收掉 */
+          reflectedLight.directSpecular += directLight.color * smoothstep(.06, .24, gv.z) * (1. - smoothstep(.34, .46, gv.z)) * pow(max(0., dot(fall, lean) / max(length(fall), .02)), 2.) * (1. - smoothstep(1.2, 3., texelK)) * .17;
         #endif
         float pit = smoothstep(.6, .85, ink); reflectedLight.indirectSpecular *= 1. - .6 * pit; reflectedLight.directSpecular *= 1. - .35 * pit;      /* 溝底只看得到一小塊天花板：照樣反光的話，黑漆會泛白、紅漆會變粉 */`)
       /* 腳邊：桌子（或底下那張牌）擋掉一半的天光。夾縫裡幾乎側對鏡頭的那一面，內插會衝出牌外變成負的，不擋住的話那幾個點會亮成白的 */

@@ -204,7 +204,7 @@ function wainscot(K, M, len, gaps){
    三片水滴形的貼圖換成這個，一次畫完，火佔的畫面又小，不比原本貴 */
 function flames(noise){
   const u = {t:{value:4.2}, tex:{value:noise}}, g = new THREE.BufferGeometry(), P = [], T = [], A = [], I = [], quad = (p, k, sd) => { const s = P.length / 3; for(const q of p) P.push(...q); T.push(0, 0, 1, 0, 1, 1, 0, 1); for(let i = 0; i < 4; i++) A.push(k, sd); I.push(s, s + 1, s + 2, s, s + 2, s + 3); };
-  quad([[-1.45, .20, .30], [1.45, .20, .30], [1.45, .20, -.40], [-1.45, .20, -.40]], 1, .4); quad([[-1.15, .34, -.22], [1.05, .34, -.22], [1.05, 2.35, -.24], [-1.15, 2.35, -.24]], 0, .13); quad([[-.95, .30, .06], [1.15, .30, .06], [1.15, 1.95, .04], [-.95, 1.95, .04]], 0, .61); for(const x of [-2.05, 2.05]){ quad([[x - .08, 5.40, .30], [x + .08, 5.40, .30], [x + .08, 5.70, .30], [x - .08, 5.70, .30]], 2, x); quad([[x, 5.40, .22], [x, 5.40, .38], [x, 5.70, .38], [x, 5.70, .22]], 2, x); }
+  quad([[-1.45, .20, .30], [1.45, .20, .30], [1.45, .20, -.40], [-1.45, .20, -.40]], 1, .4); quad([[-1.28, .34, -.22], [1.18, .34, -.22], [1.18, 2.35, -.24], [-1.28, 2.35, -.24]], 0, .13); quad([[-1.18, .30, .06], [1.12, .30, .06], [1.12, 1.95, .04], [-1.18, 1.95, .04]], 0, .61); for(const x of [-2.05, 2.05]){ quad([[x - .08, 5.40, .30], [x + .08, 5.40, .30], [x + .08, 5.70, .30], [x - .08, 5.70, .30]], 2, x); quad([[x, 5.40, .22], [x, 5.40, .38], [x, 5.70, .38], [x, 5.70, .22]], 2, x); }
   g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(T, 2)); g.setAttribute("aF", new THREE.Float32BufferAttribute(A, 2)); g.setIndex(I);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms:u, transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcColorFactor, vertexShader:"attribute vec2 aF; varying vec2 vP; varying vec2 vF; void main(){ vP = uv; vF = aF; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader:`uniform float t; uniform sampler2D tex; varying vec2 vP; varying vec2 vF; float n(vec2 p){ return texture2D(tex, p).r; }
@@ -213,6 +213,7 @@ function flames(noise){
         float lick = n(vec2(px * .85 + s, p.y * .24 - t * .34)), fine = n(vec2(px * 2.1 - s, p.y * .55 - t * .72));
         float tall = (1. - x * x * .92) * (.42 + .85 * n(vec2(px * .62 + s * 3., t * .055)));      /* 每一條火舌自己多高，慢慢換 */
         float k = tall - p.y * 1.06 + (lick - .5) * .95 * (.25 + p.y) + (fine - .5) * .42 * (.2 + p.y);
+        k -= 1.5 * smoothstep(.6, 1., abs(x + (lick - .5) * .5));      /* 靠邊的地方火自己矮下去、收成尖的。只把邊淡掉的話，底下那截還很旺，會看到一道直直的切邊 */
         a = smoothstep(.0, .20, k) * smoothstep(0., .10, p.y) * smoothstep(1., .55, p.y) * smoothstep(1., .8, abs(x)); c = mix(vec3(.62, .07, .008), vec3(.98, .33, .035), smoothstep(.03, .26, k)); c = mix(c, vec3(1., .74, .30), smoothstep(.24, .62, k)); c *= 1.15; }
       else if(vF.x > 1.5){ vec2 q = vec2((p.x - .5 + (n(vec2(t * .35, s)) - .5) * .25 * p.y) * 2., p.y); float k = 1. - abs(q.x) / (.05 + .85 * sin(3.1416 * pow(q.y, .62))); a = smoothstep(0., .7, k); c = mix(vec3(1., .40, .07), vec3(1., .82, .46), smoothstep(.2, .8, k)); }
       else { float e = n(p * vec2(2.2, .55) + s), f = n(p * vec2(4.7, 1.3) - s); a = smoothstep(.40, .74, e * .55 + f * .5) * (.55 + .45 * n(vec2(p.x * .7, t * .09))); vec2 q = p * 2. - 1.; a *= smoothstep(1., .35, abs(q.x)) * smoothstep(1., .4, abs(q.y)); c = mix(vec3(.75, .06, .005), vec3(1.2, .42, .06), a); }
@@ -228,7 +229,10 @@ function hearth(S, K, M){
   /* 平拱：楔形石往中間夾，拱心石凸出來一點 */
   { const n = 7, y0 = 3.14, y1 = 4.02, X = i => -W - .90 + (W * 2 + 1.8) * i / n, L = i => i % n ? X(i) * .86 : X(i);      /* 頭尾兩塊外緣是直的，不然兩邊會露出一塊黑三角 */
      for(let i = 0; i < n; i++){ const key = i === 3, z = key ? .55 : .49, a = [L(i) + .012, L(i + 1) - .012], b = [X(i) + .012, X(i + 1) - .012], t = key ? .06 : 0; stone(key ? 1.12 : 1); const e = .028, q = [[a[0], y0], [a[1], y0], [b[1], y1 + t], [b[0], y1 + t]], r = [[a[0] + e, y0 + e], [a[1] - e, y0 + e], [b[1] - e, y1 + t - e], [b[0] + e, y1 + t - e]], uv = p => [p[0] * .35, p[1] * .35]; S.face(r.map(p => [...p, z]), [0, 0, 1], r.map(uv), 1); for(let j = 0; j < 4; j++){ const k = (j + 1) % 4, dx = q[k][0] - q[j][0], dy = q[k][1] - q[j][1]; S.face([[...q[j], z - e], [...q[k], z - e], [...r[k], z], [...r[j], z]], [dy, -dx, Math.hypot(dx, dy)], [q[j], q[k], r[k], r[j]].map(uv), 1.1); } if(i < n) S.face([[a[0], y0, -.45], [a[1], y0, -.45], [a[1], y0, z - e], [a[0], y0, z - e]], [0, -1, 0], [[0, 0], [.2, 0], [.2, .3], [0, .3]], .55); } }
-  S.tint([.03, .026, .022]); for(const s of [-1, 1]) S.flat(s < 0 ? -W - .9 : W, s < 0 ? -W : W + .9, .02, 3.14, .45, false, 1); S.flat(-W - .9, W + .9, 3.14, 4.05, .45, false, 1);      /* 灰縫 */
+  /* 拱的兩頭：上面那排石頭只做了正面，從側面看是空的，會看到後面的牆板。各補一塊到牆的，再墊一面灰縫 */
+  for(const s of [-1, 1]) stone().box(.34, .87, .937, s * (W + .73), 3.585, -.0065, {b:.028, skip:"b"});
+  S.tint([.03, .026, .022]); for(const s of [-1, 1]) S.face([[s * (W + .872), .02, -.48], [s * (W + .872), .02, .44], [s * (W + .872), 4.08, .44], [s * (W + .872), 4.08, -.48]], [s, 0, 0], [[0, 0], [.3, 0], [.3, 1], [0, 1]], 1);
+  for(const s of [-1, 1]) S.flat(s < 0 ? -W - .9 : W, s < 0 ? -W : W + .9, .02, 3.14, .45, false, 1); S.flat(-W - .9, W + .9, 3.14, 4.05, .45, false, 1);      /* 灰縫 */
   for(const s of [-1, 1]) stone(1).box(1.0, .30, 1.02, s * 2.35, 4.20, .02, {b:.03}); stone(.96).box(3.72, .28, .98, 0, 4.20, 0, {b:.03});
   stone(.8).box(5.9, .20, 1.75, 0, .06, .46, {b:.035});
   K.at(M).box(6.3, .13, 1.30, 0, 4.42, .14, {b:.03, skip:"b"}).box(6.55, .13, 1.46, 0, 4.545, .20, {b:.035, skip:"b"}).box(6.1, .10, 1.14, 0, 4.31, .08, {b:.02, skip:"bu"});
@@ -274,14 +278,16 @@ export function dressRoom(room, o){
   const sheet = woodSheet(low ? 512 : 1024, low ? 256 : 512), woodT = tex(sheet, aniso, {rep:1}), gritC = gritSheet(128), gritT = tex(gritC, aniso, {rep:1});
   const wood = mood(new THREE.MeshStandardMaterial({map:woodT, vertexColors:true, roughness:.52, metalness:0})), clay = mood(new THREE.MeshStandardMaterial({map:gritT, vertexColors:true, roughness:.92, metalness:0})), glaze = mood(new THREE.MeshStandardMaterial({map:gritT, vertexColors:true, roughness:.28, metalness:0}));
   /* 地板 */
-  { const t = tex(planks(sheet, low ? 1024 : 2048, 22, low ? 24 : 48), aniso, {rep:1}); t.repeat.set(2, 2); const m = floor.material; floor.material = mood(new THREE.MeshStandardMaterial({map:t, vertexColors:true, roughness:.50, metalness:0})); m.dispose(); const w = size(floor); floor.geometry = new THREE.PlaneGeometry(w.width, w.height); floor.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(12).fill(.92), 3)); }
+  { const t = tex(planks(sheet, low ? 1024 : 2048, 22, low ? 24 : 48), aniso, {rep:1}); t.repeat.set(3, 3); const m = floor.material; floor.material = mood(new THREE.MeshStandardMaterial({map:t, vertexColors:true, roughness:.50, metalness:0})); m.dispose(); const {width:w, height:h} = size(floor);
+    /* 往左、往前各多鋪半間：等人的那個鏡頭站在房間左前方的牆外往裡看，畫面越寬、左下角看得越外面，地板只做到牆的話那裡是一塊黑。多出來的剛好是貼圖的一輪，木板接得上；其他地方從房裡看，被牆擋著 */
+    floor.geometry = new THREE.PlaneGeometry(w * 1.5, h * 1.5).translate(-w / 4, -h / 4, 0); floor.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(12).fill(.92), 3)); }
   { const rug = L.find(x => is(x, "PlaneGeometry") && x !== floor && x.position.y < F + .1); if(rug){ mood(rug.material); rug.material.color.setScalar(.90); } }      /* 地毯也照同一套暗的規矩，火那一邊才不會自己亮成一塊 */
   /* 牆：原本那四片留著（往上接的時候要用），換成沒有花的深木頭；看得到的護牆板另外做，貼在前面 */
   const bare = mood(new THREE.MeshStandardMaterial({map:woodT, vertexColors:true, roughness:.7, metalness:0})); for(const w of walls){ w.material = bare; w.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(12).fill(.35), 3)); }
   const K = heap(1 / 5, 1 / 2.5, 51), C = heap(1 / 5, 1 / 2.5, 52), W2 = heap(1 / 5, 1 / 2.5, 53), S = heap(.35, .35, 54), B = {rnd:mulberry32(303), mats:[], cols:[], cells:[]}, knobs = [];
   bookcase(C, B, knobs, place(0, F, ZB + .02, 0), 20.4, 8.6, 1.25, 5, 5); bookcase(C, B, knobs, place(-RX + .02, F, -6.5, Q), 6.2, 8.6, 1.2, 2, 5);
   wainscot(K, place(0, F, ZB, 0), 28, [[-10.2, 10.2]]); wainscot(K, place(-RX, F, .5, Q), 27, [[3.9, 10.1]]); wainscot(K, place(RX, F, .5, -Q), 27, [[-5.5, .1]]);
-  { const M = place(RX, F, -2.2, -Q); K.at(M); K.panel(-2.8, 2.8, 4.6, 10.62, .46, .55, .07); for(const s of [-1, 1]) K.box(.46, 11, .02, s * 2.8, 5.5, .23, {g:1, skip:"bf"}); for(const s of [-1, 1]) K.face([[s * 2.8, 0, 0], [s * 2.8, 11, 0], [s * 2.8, 11, .46], [s * 2.8, 0, .46]], [s, 0, 0], [[0, 0], [2, 0], [2, .2], [0, .2]], .8); K.box(5.8, .30, .16, 0, 10.75, .54, {b:.05, skip:"bu"}); }
+  { const M = place(RX, F, -2.2, -Q); K.at(M); K.panel(-2.8, 2.8, 4.6, 10.62, .46, .55, .07); /* 木頭從爐台上面才開始：一路做到地的話，跟石頭的側面在同一個平面上，兩塊料搶著畫 */ for(const s of [-1, 1]) K.face([[s * 2.8, 4.4, 0], [s * 2.8, 11, 0], [s * 2.8, 11, .46], [s * 2.8, 4.4, .46]], [s, 0, 0], [[.8, 0], [2, 0], [2, .2], [.8, .2]], .8); K.box(5.8, .30, .16, 0, 10.75, .54, {b:.05, skip:"bu"}); }
   const Z2 = heap(.5, .5, 56); teaside(C, S, Z2, place(-RX + .02, F, 2.2, Q));
   hearth(S, K, fp.matrix.compose(fp.position, fp.quaternion, fp.scale).clone());
   /* 前牆：一扇窗、兩片垂到地的厚窗簾。全部掛在踢腳板底下（檔頭那一條）。
