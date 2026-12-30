@@ -2,11 +2,15 @@
    人不准憑空出現：從畫面外面走進來，椅子往後拉、坐上去、椅子靠進來。走路和腿是抓位那一份（grab_walk.js），不另外寫；它認得的是「從第幾個位子繞到第幾個位子」，
    所以進來＝從隔壁那個位子的外面（離桌子很遠，畫面看不到的地方）繞過來，走掉＝倒過來。
    只有兩種不用走：本來就坐著的（這一頁還沒給人看之前就擺好，見 wait_a.js 的 show），和同一個位子換樣子（電腦讓出角色、朋友換角色、我自己換）。換樣子的時候舊的先坐著，新的好了同一格換過去，中間不會空一下。
+   按了開始：還在走過來的走快一點，桌子收好的時候剛好坐定（hurry）。換頁抄最後那一格的時候，把每個人坐在哪、多大、手放哪交給下一頁（seam.people），它從同一個樣子開始動，臉才不會疊成兩層。
+   接回打到一半的那一桌（繼續）沒有人來接這份資料，牌桌一上來大家就在自己的椅子上：這裡先坐到那個位置去（desk）。
    模型載得慢、載不到：wait_a.js 用平面照片頂著。照片已經坐著了，立體的到了就在原地換，不再走進來一次。動作與長相是同一支 actor.js。 */
 import { THREE, PPL, reduced, sleep } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { hand } from "./actor_acts.js";
-import { CHAIR as TABLE, wall } from "./people.js";
+import { CHAIR as TABLE, wall, chair } from "./people.js";
+import { entry, carry } from "./folk.js";
+import { seam } from "./seam.js";
 import { trip, legs, tall, plant, sink, shade, OUT } from "./grab_walk.js";
 
 const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), lim = (a, x, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, sm = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); }, near = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
@@ -19,7 +23,7 @@ const LATE = 2600 /* 立體的人這麼久還沒到，先讓紙板坐著 */, MIN
 
 /* o：chairs(r) 第 r 張椅子；card(r, on) 紙板要不要出來；sat(r) 他坐好了；eye(r) 坐在 r 的人看哪個鏡頭；me() 我自己現在要不要畫；out(x, y, z) 這一點在畫面外面嗎；step(p) 踩一步的聲音；seen() 這一頁給人看了沒 */
 export function folk(K, o){
-  const S = K.S, FLOOR = -K.TB.debug().X.TABLE_H + .03, on = {}, gone = new Set(), push = [0, 0, 0, 0], feet = []; let idle = 4200, dirty = false, last = 0, beatAt = 0;
+  const S = K.S, FLOOR = -K.TB.debug().X.TABLE_H + .03, on = {}, gone = new Set(), push = [0, 0, 0, 0], feet = []; let idle = 4200, dirty = false, last = 0, beatAt = 0, due = 0 /* 桌子什麼時候收好（performance.now 的時間），0＝沒有在收 */;
   const seatOf = x => CHAIR[x.port ? "port" : "wide"][x.r];
   /* 坐好：臉朝著鏡頭 */
   const face = x => { const {g, a, port, r} = x, c = seatOf(x); g.visible = r > 0 || o.me(); g.position.set(...c.p); g.rotation.set(0, c.face + c.to, 0); g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = r && (r === 2 || !port) ? wall(g, r, o.eye(r)) : null; a.rebase({}); a.rebase(Object.assign(port && r ? {lean:2} : {}, facing(g, a, {position:o.eye(r)}))); dirty = true; };
@@ -67,16 +71,27 @@ export function folk(K, o){
     const a = await actor(ch); if(K.dead || on[r] !== x){ if(a) a.dispose(); return; } if(!a) return flat();
     const g = new THREE.Group(); g.add(a.root); S.scene.add(g); x.off = K.own(() => { a.dispose(); g.removeFromParent(); }); g.visible = false; await warm(g); if(K.dead || on[r] !== x){ if(!K.dead) x.off(); return; }
     x.A = x.a = a; x.g = g; tint(x); const here = !!(x.prev || x.flat); if(x.prev){ drop(x.prev); x.prev = null; } x.flat = false; face(x); o.card(r, false);
-    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; begin(x, false); } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
+    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; /* 桌子快收好了模型才到：走不完，衝進來像閃了一下。先不出來，下一頁他會在；沒開成再走進來 */ if(due && due - performance.now() < 420){ x.g.visible = false; x.wait = true; } else begin(x, false); } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
   };
+  /* ---- 換頁 ---- 換樣子換到一半的，交現在畫著的那一個。照片沒有骨頭，交不了 */
+  const seen3 = () => [1, 2, 3].map(r => on[r] && (on[r].prev || on[r])).filter(x => x && x.a && x.g.visible);
+  K.own(seam.people(() => seen3().map(x => entry(x.r, x.ch, x.g, x.a))));
+  /* 這一格走多少：收桌的時候照剩下的路和剩下的時間分，慢的人快一點。正在走掉的不用坐，快到兩倍半為止 */
+  const pace = (x, dt, ms) => { if(!due) return dt; const k = (x.trip.all - x.t) / Math.max(dt, due - ms); return dt * lim(1, k, x.away ? 2.5 : 1e4); };
+  const hurry = ms => { due = ms ? performance.now() + ms : 0; for(const x of seen3()) if(ms && x.a.acting === "stack") x.a.play("rest", {T:460}); /* 牌都收走了，手不要還在推 */ if(!ms) for(const r of [1, 2, 3]){ const x = on[r]; if(x && x.wait){ x.wait = false; begin(x, false); } } };
+  /* 坐到牌桌上那張椅子去（people.js 的 seat 同一套擺法），用 folk.js 那一支換過去。eye＝牌桌的鏡頭 */
+  const desk = (eye, ms) => { if(reduced) return; const L = seen3().map(x => {
+      if(x.trip) settle(x); const {g, a, r, port} = x, f = entry(r, x.ch, g, a); chair(g, a, r, port, eye); a.rebase({}); a.rebase(Object.assign(port ? {lean:2} : {}, facing(g, a, {position:eye})));
+      const to = {x:g.position.x, y:g.position.y, z:g.position.z, yaw:g.rotation.y, k:g.scale.x}, go = carry(f, a); return e => { if(!g.parent) return; const p = go(to, e); g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw; g.scale.setScalar(p.k); };
+    }), t0 = performance.now(), off = K.tick(() => { const k = lim(0, (performance.now() - t0) / ms, 1); for(const put of L) put(sm(k)); if(k >= 1) off(); }); for(const put of L) put(0); };
   K.tick((s, ms) => {
     const dt = Math.min(50, last ? ms - last : 16); last = ms; let any = dirty; dirty = false; const gap = K.slow ? 34 : 0, L = Object.values(on).flatMap(x => x.prev ? [x.prev] : x).filter(x => x.a && (x.r || x.g.visible)), beat = ms - beatAt > (gap ? 95 : 48); if(beat) beatAt = ms;
-    for(const x of [...gone]){ stroll(x, dt); any = true; }
-    for(const x of L){ x.a.gap = gap; /* 幾個人同一拍呼吸：各數各的，加起來每一格都有人在動，畫面就停不下來 */ x.a.beat = x.trip ? undefined : beat; if(x.trip){ stroll(x, dt); any = true; continue; } if(x.bump){ x.bump = Math.max(0, x.bump - dt / 260); x.g.position.y = seatOf(x).p[1] + .34 * x.bump * x.bump; any = true; } if(x.a.tick(dt)) any = true; }
+    for(const x of [...gone]){ stroll(x, pace(x, dt, ms)); any = true; }
+    for(const x of L){ x.a.gap = gap; /* 幾個人同一拍呼吸：各數各的，加起來每一格都有人在動，畫面就停不下來 */ x.a.beat = x.trip ? undefined : beat; if(x.trip){ stroll(x, pace(x, dt, ms)); any = true; continue; } if(x.bump){ x.bump = Math.max(0, x.bump - dt / 260); x.g.position.y = seatOf(x).p[1] + .34 * x.bump * x.bump; any = true; } if(x.a.tick(dt)) any = true; }
     /* 椅子：有人要坐就往後拉，坐進去就靠回來；人走了慢慢靠回原位 */
     for(const r of [1, 2, 3]){ const c = o.chairs(r); if(!c) continue; const w = [on[r], ...gone].some(x => x && x.r === r && x.trip && !(x.away && x.t > x.trip.UP + 420)); if(!w && push[r]){ push[r] = Math.max(0, push[r] - dt / 420); any = true; } const d = 7.55 + OUT * .8 * sm(push[r]); if(any){ c.position.x = Math.sin(c.rotation.y - Math.PI) * d + (c.userData.dx || 0); c.position.z = Math.cos(c.rotation.y - Math.PI) * d; } }
     const F = L.filter(x => !x.trip && x.r); if(!reduced && F.length && (idle -= dt) < 0){ const a = F[Math.floor(Math.random() * F.length)].a; if(!a.acting) a.go(Math.random() < .7 ? "idle" : "think"); idle = 4500 + Math.random() * 5500; }
     return any;
   });
-  return {set, warm, stack:r => { if(on[r]) stack(on[r]); }, at:r => on[r], has:r => !!(on[r] && on[r].a), /* 坐在椅子上了（照片也算） */ down:r => !!on[r] && (on[r].flat || !!on[r].a && (!on[r].trip || !!on[r].hit)), /* 我自己現在畫著的那一個 */ get mine(){ const x = on[0], m = x && (x.prev || x); return m && m.g || null; }, away:(r, v) => { const x = on[r]; if(x && !!x.dim !== v){ x.dim = v; tint(x); } }, face:() => { for(const x of [...gone]) if(x.port !== K.port) drop(x); for(const x of Object.values(on)) for(const q of [x, x.prev]) if(q && q.a && !q.trip) face(q); }, /* 現在畫得到的、正在拿的，全部。換樣子的時候舊的還坐著、走掉的還在走，模型先丟掉的話他會變成一個黑影 */ keep:() => [...gone, ...Object.values(on).flatMap(x => x.prev ? [x, x.prev] : x)].map(x => x.ch)};
+  return {set, warm, hurry, desk, stack:r => { if(on[r]) stack(on[r]); }, at:r => on[r], has:r => !!(on[r] && on[r].a), /* 坐在椅子上了（照片也算） */ down:r => !!on[r] && (on[r].flat || !!on[r].a && (!on[r].trip || !!on[r].hit)), /* 我自己現在畫著的那一個 */ get mine(){ const x = on[0], m = x && (x.prev || x); return m && m.g || null; }, away:(r, v) => { const x = on[r]; if(x && !!x.dim !== v){ x.dim = v; tint(x); } }, face:() => { for(const x of [...gone]) if(x.port !== K.port) drop(x); for(const x of Object.values(on)) for(const q of [x, x.prev]) if(q && q.a && !q.trip) face(q); }, /* 現在畫得到的、正在拿的，全部。換樣子的時候舊的還坐著、走掉的還在走，模型先丟掉的話他會變成一個黑影 */ keep:() => [...gone, ...Object.values(on).flatMap(x => x.prev ? [x, x.prev] : x)].map(x => x.ch)};
 }
