@@ -79,11 +79,11 @@ export function folk(K, o){
   /* 這一格走多少：收桌的時候照剩下的路和剩下的時間分，慢的人快一點。正在走掉的不用坐，快到兩倍半為止 */
   const pace = (x, dt, ms) => { if(!due) return dt; const k = (x.trip.all - x.t) / Math.max(dt, due - ms); return dt * lim(1, k, x.away ? 2.5 : 1e4); };
   const hurry = ms => { due = ms ? performance.now() + ms : 0; for(const x of seen3()) if(ms && x.a.acting === "stack") x.a.play("rest", {T:460}); /* 牌都收走了，手不要還在推 */ if(!ms) for(const r of [1, 2, 3]){ const x = on[r]; if(x && x.wait){ x.wait = false; begin(x, false); } } };
-  /* 坐到牌桌上那張椅子去（people.js 的 seat 同一套擺法），用 folk.js 那一支換過去。eye＝牌桌的鏡頭 */
-  const desk = (eye, ms) => { if(reduced) return; const L = seen3().map(x => {
+  /* 坐到牌桌上那張椅子去（people.js 的 seat 同一套擺法），用 folk.js 那一支換過去。eye＝牌桌的鏡頭。回傳的那支＝不演了，直接坐好 */
+  const desk = (eye, ms) => { if(reduced) return () => {}; const L = seen3().map(x => {
       if(x.trip) settle(x); const {g, a, r, port} = x, f = entry(r, x.ch, g, a); chair(g, a, r, port, eye); a.rebase({}); a.rebase(Object.assign(port ? {lean:2} : {}, facing(g, a, {position:eye})));
       const to = {x:g.position.x, y:g.position.y, z:g.position.z, yaw:g.rotation.y, k:g.scale.x}, go = carry(f, a); return e => { if(!g.parent) return; const p = go(to, e); g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw; g.scale.setScalar(p.k); };
-    }), t0 = performance.now(), off = K.tick(() => { const k = lim(0, (performance.now() - t0) / ms, 1); for(const put of L) put(sm(k)); if(k >= 1) off(); }); for(const put of L) put(0); };
+    }), t0 = performance.now(), off = K.tick(() => { const k = lim(0, (performance.now() - t0) / ms, 1); for(const put of L) put(sm(k)); if(k >= 1) off(); }); for(const put of L) put(0); return () => { off(); for(const put of L) put(1); }; };
   K.tick((s, ms) => {
     const dt = Math.min(50, last ? ms - last : 16); last = ms; let any = dirty; dirty = false; const gap = K.slow ? 34 : 0, L = Object.values(on).flatMap(x => x.prev ? [x.prev] : x).filter(x => x.a && (x.r || x.g.visible)), beat = ms - beatAt > (gap ? 95 : 48); if(beat) beatAt = ms;
     for(const x of [...gone]){ stroll(x, pace(x, dt, ms)); any = true; }

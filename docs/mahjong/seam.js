@@ -61,14 +61,11 @@ export const seam = {
   },
   /* 上一頁的鏡頭停在哪。拿走就沒了：只滑一次 */
   take(){ const f = from; from = null; return calm() ? null : f; },
-  /* 上一頁的鏡頭偏左右多少。底下的桌子自己轉了 a（直拿的抓位），起點連同看著的那一點繞著桌心跟著轉，兩邊的畫面才接得上 */
-  get az(){ return from ? from.az : 0; },
   /* 上一頁坐著誰、什麼樣子（folk.js）。f 在抄圖的那一刻才問；這一頁的人自己擺成那樣再開始動，淡過去才不會疊成兩層。也是拿走就沒了 */
   people(f){ who = f; return () => { if(who === f) who = null; }; },
   meet(){ const l = folk; folk = []; return calm() ? [] : l; },
   /* 上一頁把桌子中間的口打開了才交過來（S.hole 開到 MOUTH 那麼大、口蓋全退）：銅盤直接從裡面升上來，不要關起來再開一次 */
   pit(){ const o = open; open = false; return o; },
-  turn(a){ if(!from) return; const [x, y, z] = from.at, c = Math.cos(a), s = Math.sin(a); from.at = [x * c + z * s, y, z * c - x * s]; from.az += a; for(const f of folk) [f.x, f.z, f.yaw] = [f.x * c + f.z * s, f.z * c - f.x * s, f.yaw + a]; },
   /* 現在的鏡頭往起點拉回去一點：k＝0 還在起點、1 到了 */
   lead(cam, a, k){
     const e = between(a, eye(cam.position.toArray(), cam.quaternion.toArray(), lens()), k), p = stand(e); cam.position.set(...p); cam.lookAt(...e.at);
@@ -91,7 +88,7 @@ export const hush = {
   /* 鋪上來。字在它底下，所以看起來是大廳的字先收掉、底沒有動 */
   async down(){
     const e = cover(); if(!hush.now() || calm()) return;
-    e.animate({opacity:[0, 1]}, {duration:140, easing:"ease-out"}); await new Promise(r => setTimeout(r, 150));
+    const a = e.animate({opacity:[0, 1]}, {duration:140, easing:"ease-out"}); await new Promise(r => setTimeout(r, 150)); a.finish() /* 機器忙的時候它晚起跑，時間到了還是半透明的：直接鋪滿，不然換過去的那一格底下會透出來 */;
   },
   up(ms){
     const e = cover(); if(!e || e.hidden || fading) return; seen = performance.now(); if(!ms || calm()){ e.hidden = true; return; } e.style.pointerEvents = "none";

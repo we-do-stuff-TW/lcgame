@@ -56,7 +56,7 @@
 | `docs/mahjong/room_scene.js`、`room_tiles.js`、`room_folk.js` | 等待畫面（連線的房間、單機的開場）「砌牌等人」：整頁與鏡頭；桌上那一百四十四張牌、按開始怎麼收；桌邊的人走進走出 | `scene(K, A)`，A 是什麼見檔頭；`tiles` 的 `pack`／`leave`；`folk` |
 | `docs/mahjong/room_set.js`、`room_board.js`、`room_hud.js`、`room_glyph.js` | 等待畫面的底子：收起牌局、鏡頭、印字、單張的牌；平面的人；聊天的本子；毛筆字的輪廓 | `real(K)`；`board`；`hud`／`pad`；`START` |
 | `docs/mahjong/room_fit.js` | 等待畫面桌上的字離金線、牌、人至少 4 點，不小於 12 點；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
-| `docs/mahjong/room_late.js`、`room_desk.js` | 等待畫面：按開始一秒半還沒換頁就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk(S, port)` |
+| `docs/mahjong/room_late.js`、`room_desk.js` | 等待畫面：按開始、送出去一秒半伺服器還沒回就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk(S, port)` |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
 ## 架構不變量(⚠️ 動手前先看)

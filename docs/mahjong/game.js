@@ -389,7 +389,7 @@ function netWait(key){
 }
 function netFinal(){
   seenRes = "final:" + NET.room.match; const b = final(); b.nextSibling.after(Object.assign(el("button", "lnk", "離開"), {onclick:() => { NET.leave(); toLobby(); }}));
-  b.onclick = async () => { b.disabled = true; if(NET.room && NET.room.phase === "over") await NET.api("again"); b.disabled = false; if(NET.room && NET.room.phase === "lobby") toRoom(); };
+  b.onclick = async () => { b.disabled = true; if(NET.room && NET.room.phase === "over") await NET.api("again"); b.disabled = false; if(NET.room && NET.room.phase === "lobby") backIn(); };
 }
 function final(){
   const box = $("res"); box.innerHTML = ""; box.dataset.kind = "final"; box.append(title("這一場的結果"));
@@ -463,8 +463,8 @@ const clearBar = () => { $("nowHand").textContent = $("nowLeft").textContent = "
 let hop = 0;   /* 換頁的號碼：等牌桌載入的那次換頁，等到時人已經去了別頁就作廢 */
 /* 從等待的畫面坐到牌桌前：它的字先淡掉，再把最後那一格蓋上（seam.js），底下才換成牌桌。蓋著的那張由接手的人掀開：抓位、發牌、或接回打到一半的桌子 */
 let furniture = null, leaving = false;
-/* 從大廳走進來：底先鋪上，再搬。鋪著的那塊由 dawn 收 */
-function walkIn(f){ if(at !== "lobby") return f(); if(leaving) return; leaving = true; const h = hop; hush.down().then(() => { if(h !== hop) return; leaving = false; f(); }); }
+/* 從大廳、從牌桌（再打一場）走進等人的那一頁：底先鋪上，再搬。鋪著的那塊由 dawn 收。不鋪的話，等待的畫面站好之前（最多一秒半）看到的是原本那一頁，接著桌子從黑的淡進來 */
+function walkIn(f){ if(at !== "lobby" && at !== "table") return f(); if(leaving) return; leaving = true; const h = hop; hush.down().then(() => { if(h !== hop) return; leaving = false; f(); }); }
 /* 這一頁站好了才讓人看：等待的畫面搬進來（body.r2on）之後再多畫兩格。頭像拿不到就是原本那一頁露出來，所以最多等一秒半 */
 const beat = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]);
 async function dawn(){
@@ -493,6 +493,8 @@ const letGo = r => { if(!r) return ""; const code = r.code; if(r.phase === "play
 function giveUp(){ stay = true; toLobby("", letGo(NET.room) || bound); $("lobby").focus({preventScroll:true}); }
 $("hushOut").onclick = giveUp; $("hushOut").hidden = false;
 function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.doze(true); CHAT.paint(); SHOW.enter("room"); dawn(); }
+/* 打完一場回房間。底鋪上來那一下又有人開了：留在牌桌，照新的那一場走 */
+const backIn = () => walkIn(() => NET.room && NET.room.phase === "lobby" ? toRoom() : hush.up(300));
 /* 牌桌還在搬進來（剛開網頁）就按了：等它好。
    鏡頭推近只給從頭發牌的那一桌：回到打到一半的桌子可能馬上就輪到你，牌還在滑，看準了點下去會點到隔壁那張 */
 let up = false, onUp; const booted = new Promise(r => { onUp = r; });
@@ -524,7 +526,7 @@ NET.on("room", () => {
   if(at === "room" && !lobby) return toTable(true);
   /* 有人按了「再打一場」：正在看整場結果的人不搶走畫面，等他自己按。
      停在「某一局」結算的人（手機放下、醒來時大家已經打完了）要帶回去：他那顆「下一局」按了也沒有下一局，他要是房主，全桌都開不了 */
-  if(at === "table" && lobby && ($("res").hidden || !(M && M.over))) return toRoom();
+  if(at === "table" && lobby && ($("res").hidden || !(M && M.over))) return backIn();
   if(at === "table") paintSeats(); SHOW.emit("room", NET.room);
 });
 PPL.onNames(() => { if(at === "table"){ G ? paint() : paintSeats(); } if(L.open) L.paint(); SHOW.emit("names"); });

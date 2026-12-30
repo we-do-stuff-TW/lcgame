@@ -261,7 +261,10 @@ try {
     for (const i of live) { must(S[i].sc?.join() === T.scores.join(), `${P[i].name} 的分數 ${S[i].sc} 跟伺服器 ${T.scores} 不一樣`); const s = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"), want = T.scores.map(s).sort().join(" "), got = final[i]!.map((x) => x.split(" ").pop()!).sort().join(" "); must(want === got, `${P[i].name} 的總結算寫 ${got}，應該是 ${want}`); }
     log("  " + live.map((i) => `${P[i].name}看到 ${final[i]!.join("、")}`).join(" ／ "));
     // 再打一場：回到房間，離開的人從連結回來，再開打
-    hold = true; for (const i of live) { await P[i].press("再打一場", "#res", 12000); } await wait(() => live.every((i) => S[i].at === "room") && T.phase === "lobby", "再打一場，回到房間", 30000); ok(true, "再打一場：都回到房間");
+    // 桌邊的房間站好之前，大廳那塊底要一直蓋著：每一格記原本那一頁有沒有露出來。站一秒半還沒好才露是本來就要的（show_kit.js 的 STAND），不算
+    const peek = `(()=>{const L=window.__peek=[];let t0=0;const o=s=>{const e=document.querySelector(s);if(!e)return 0;const c=getComputedStyle(e);return c.display==="none"||c.visibility==="hidden"?0:+c.opacity},f=()=>{if(MJ.at==="room"){t0=t0||performance.now();if(document.body.classList.contains("r2on")||performance.now()-t0>1400)return;L.push([o("#hush"),o("#room")])}requestAnimationFrame(f)};f()})()`;
+    hold = true; if (PPL) for (const i of live) await P[i].eval(peek); for (const i of live) { await P[i].press("再打一場", "#res", 12000); } await wait(() => live.every((i) => S[i].at === "room") && T.phase === "lobby", "再打一場，回到房間", 30000); ok(true, "再打一場：都回到房間");
+    if (PPL) { await sleep(1600); const L: number[][] = (await Promise.all(live.map((i) => P[i].eval<number[][]>("__peek")))).flat(); ok(L.length > 0 && L.every(([h]) => h > .97), `再打一場：房間站好之前都蓋著（看了 ${L.length} 格，沒蓋好 ${L.filter(([h]) => h <= .97).length} 格，原本那一頁露出來 ${L.filter(([h, p]) => h <= .97 && p > .05).length} 格）`); }
     for (const i of ALL.filter((x) => bye[x])) { await P[i].go(`/mahjong/${PPL || "?"}room=${code}`); await wait(() => S[i].at === "room", P[i].name + " 從連結回來", 25000); bye[i] = false; }
     await wait(() => T.seats.filter((s: Any) => s.kind === "human").length === 4, "四個位子又都是人", 12000); if (DROP || DELAY) for (const p of P) await p.fault({ drop: DROP, delay: DELAY });
     sent.fill(-1); final.fill(null); const a0 = acted.slice(); await sleep(300);

@@ -178,10 +178,7 @@ export const play = async (K, o) => {
   const rise = () => {
     if(reduced) return;
     /* 直拿：上一頁的桌子是正的、三家排在對面。從那個樣子開始，一邊滑一邊轉成斜的、大家回到各自的那一邊（落座那一段倒過來）。一上來就是斜的話，淡掉那一下整個房間像跳了一格 */
-    /* 上一頁本來就站在房間角落、斜斜看著桌子：桌子直接擺成斜的，鏡頭的起點跟著它轉，畫面一模一樣，大家也已經在自己那一邊。
-       照舊從正的轉過去的話，遠處那個人會從左邊滑到右邊 */
-    if(K.port && Math.abs(seam.az - R.a * Q) < .4) seam.turn(-R.a * Q);
-    else if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
+    if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
     /* 上一頁已經把口打開了（room_scene.js 的收桌）：掀開來盤子就在升 */
     const open = seam.pit(), t0 = open ? 0 : 110; R.greet(B.enter); shaft(); S.hole.gap = open ? 1 : 0; b.h = DOWN; put.k = 1; for(const t of T) t.up = -1.7; R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
     /* 口蓋一退盤子就跟在後面，空桌只是一眨眼。盤子升好，字牌和四張牌再從盤子裡浮出來 */

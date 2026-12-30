@@ -2,7 +2,7 @@
 //   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back|start|fit|go]
 // room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始、打字的時候輪到我吃碰
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
-// start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；桌子怎麼收（到齊、最後一位還在砌牌就按、只有兩個人、只有我自己）：每一格記下一百四十四張牌、口、縫；打到一半按「繼續」（手機、電腦）：掀開前後鏡頭和三個人要在同一個地方
+// start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；一秒才回：「連線中」不准閃一下；剛坐下就按：背後在做的十八張臉要停手，沒開成再一張一張接著做；收到一半切去別的分頁：抄下來的那一格要是收好的桌子；桌子怎麼收（到齊、最後一位還在砌牌就按、只有兩個人、只有我自己）：每一格記下一百四十四張牌、口、縫；打到一半按「繼續」（手機、電腦）：掀開前後鏡頭和三個人要在同一個地方
 // fit：九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；變大的路上按得到它；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
 // go：fit 裡面只跑「開始」那一半，快很多
 // SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
@@ -166,11 +166,35 @@ async function start() {
     await p.until("!document.querySelector('.r2').classList.contains('off')", "等不到就回來", 9000); await sleep(1500); await p.shot(OUT + `13-back-${p === a ? "mac" : "ph"}.png`); s = await p.eval(LOOK);
     ok(s.go.hit && !(await p.eval(GO + ".hidden||" + GO + ".getAttribute('aria-disabled')==='true'||MJ.TB.debug().S.hole.visible")) && s.msg.say !== "連線中", `${n}，八秒沒回：「開始」又按得到，口關著，換一句話（${s.msg.say}）`);
   });
+  // 十八張臉（換角色那一排）在背後做，一張要量一次頭在哪（room_board.js 的 headOf，九十六見方那張畫布）。從等待的畫面出來算，最早三秒半才輪到，所以一出來就按一定排在它前面。
+  // 四個人都坐好了再重新進來：牌早就砌好、沒有東西在動，它才會挑這時候做（還有散牌在滑的時候它本來就會等）
+  await step("剛坐下就按", b, async () => {
+    await b.go(TABLE + "&open=1"); await b.until(up, "房間", 60000); for (const r of [1, 2, 3]) { await b.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await b.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); }
+    await b.go(TABLE + "&room=" + await b.eval("MJ.NET.code")); await b.until(up, "房間", 60000); await b.eval("(()=>{const P=CanvasRenderingContext2D.prototype,o=P.getImageData;window.__faces=[];P.getImageData=function(...a){if(this.canvas.width===96)__faces.push(performance.now());return o.apply(this,a)}})()"); await b.fault({ delay: 60000 }); await sleep(900);
+    const n0 = await b.eval<number>("(document.querySelector('.r2 [data-k=go]').click(),__faces.length)"); await b.until("document.querySelector('.r2').classList.contains('off')", "字收掉", 3000); await b.until("!document.querySelector('.r2').classList.contains('off')&&(window.__while=__faces.length,true)", "等不到就回來", 12000); const n1 = await b.eval<number>("__while");
+    ok(n0 === 0 && n1 === 0, `剛坐下就按，桌子在收、在等伺服器的時候，背後沒有在做十八張臉（按之前 ${n0} 張、收的時候 ${n1 - n0} 張）`);
+    await b.until("__faces.length>=18", "沒開成，接著做完", 20000).catch(() => {}); const T = await b.eval<number[]>("__faces"), gap = Math.min(...T.slice(1).map((t, i) => t - T[i])); ok(T.length >= 18 && gap >= 20, `沒開成，桌子擺回來再接著做，一次一張（${T.length} 張，最近的兩張隔 ${gap | 0} 毫秒）`);
+  });
+  // 牌收了大半秒才送出去，送出去之後一秒回來（來回各半秒）。「連線中」是等了一秒半才說的
+  await step("一秒才回", a, async () => {
+    await a.go(TABLE + "&open=1"); await a.until(up, "房間", 60000); await a.until(`${PILE}[1]===14&&!${PILE}[0]`, "自己那排砌好", 30000); await sleep(1500); await a.fault({ delay: 450 }); await a.eval(`(()=>{const r=document.querySelector('.r2'),t0=performance.now();window.__late=[];new MutationObserver(()=>{if(r.classList.contains('late'))__late.push(performance.now()-t0|0)}).observe(r,{attributes:true,attributeFilter:['class']});${GO}.click()})()`);
+    await a.until("MJ.at==='table'", "上桌", 15000); const L = await a.eval<number[]>("__late"); ok(!L.length, `只有我自己，伺服器一秒才回：「連線中」沒有閃一下${L.length ? `（按下去 ${L[0]} 毫秒冒出來）` : ""}`); await a.eval("MJ.NET.leave()").catch(() => {}); await sleep(300);
+  });
+  // 切走的分頁一格都不畫，收桌的動畫停在半路。換頁照樣走，抄的那一張回來第一眼就看到
+  for (const [who, ms] of [["連線", 150], ["一個人打", 120]] as [string, number][]) await step("收到一半切走，" + who, b, async () => {
+    if (who === "連線") { await b.go(TABLE + "&open=1"); await b.until(up, "房間", 60000); for (const r of [1, 2, 3]) { await b.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await b.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); } }
+    else { await b.go(TABLE); await b.until("window.MJ&&MJ.at==='lobby'", "大廳", 30000); await b.eval("document.getElementById('lbSolo').click()"); await b.until(up, "開場", 30000); }
+    await b.until(`${PILE}[1]===72&&!${PILE}[0]`, "四排砌好", 30000); await sleep(1500);
+    await b.eval(`import("/mahjong/seam.js").then(({seam:s})=>{const h=s.hold;s.hold=function(...a){if(window.__held)return h.apply(this,a);/* 抓位那邊也會叫，已經抄好的不算 */const S=MJ.TB.debug().S,v=S.camera.position.clone();let n=0;S.scene.traverseVisible(o=>{const g=o.geometry;if(o===S.im||!g||!g.attributes.aFace)return;if(o.isInstancedMesh){const m=o.instanceMatrix.array;for(let i=0;i<o.count;i++)if(m[i*16+5]||m[i*16+6]||m[i*16+9]){v.set(m[i*16+12],m[i*16+13],m[i*16+14]).applyMatrix4(o.matrixWorld);if(v.y>-.02)n++}}else{v.setFromMatrixPosition(o.matrixWorld);if(v.y>-.02)n++}});window.__held={n,hole:S.hole.visible?S.hole.gap:0,slot:Math.max(...S.slots.map(x=>x.visible?x.scale.y:0)),hid:document.hidden};return h.apply(this,a)}})`);
+    await b.eval(GO + ".click()"); await sleep(ms); const back = await b.page.away(); await sleep(4000); await back(); await b.until("window.__held&&MJ.at==='table'", "上桌", 15000); const h = await b.eval("__held");
+    ok(h.hid && !h.n && h.hole > .95 && !h.slot, `${who}，收到一半切走：抄下來的那一格桌上是空的、縫關好了、口開到底（${h.hid ? "" : "抄的時候已經回來了，"}剩 ${h.n} 張、縫 ${h.slot.toFixed(2)}、口 ${h.hole.toFixed(2)}）`);
+    ok(await b.until("document.querySelector('.gr-skip')&&!document.querySelector('.seam')||MJ.G&&MJ.G.p[0].hand.length>=16", "接著開打", 15000).then(() => true, () => false), `${who}，回來照樣接著開打`); if (who === "連線") await b.eval("MJ.NET.leave()").catch(() => {}); else { await b.eval("document.getElementById('back').click()"); await b.until("MJ.at==='lobby'", "回大廳", 5000); await b.eval("localStorage.removeItem('mj.save')"); } await sleep(300);
+  });
   // 收一次桌子。牌只會往下：從桌布底下冒出來、在桌面上憑空不見都是跳。人越少，還散著的越多、走得越遠
   for (const [who, ai] of [["到齊", [1, 2, 3]], ["還在砌牌就按", [1, 2, 3]], ["只有兩個人", [2]], ["只有我自己", []]] as [string, number[]][]) await step("收桌，" + who, a, async () => {
     const rush = who === "還在砌牌就按";
     let L: Frame[] = [], at = 0, open = 0, t0 = 0;
-    /* 機器忙的時候一趟只畫得到幾格，看不出東西：重新開一桌再收一次。最後一次就照那一次的算，不夠還是紅的 */ for (let go = 0; go < 5 && (L.length - at <= 10 || open <= 3); go++) {
+    /* 機器忙的時候一趟只畫得到幾格，看不出東西：重新開一桌再收一次。有一格停了一百毫秒也一樣：牌在那一格裡從桌面走到底下、縫也關了，看起來像穿過桌布。最後一次就照那一次的算，不夠還是紅的 */ const torn = () => L.some((f, i) => i > at && f.t - L[i - 1].t > 100); for (let go = 0; go < 5 && (L.length - at <= 10 || open <= 3 || torn()); go++) {
     if (go) { await a.eval("MJ.NET.leave()").catch(() => {}); await sleep(1500); }
     await a.go(`${TABLE}&open=1`); await a.until(up, "房間", 60000);
     const sit = async (r: number) => { await a.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await a.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); };

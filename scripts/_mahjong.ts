@@ -14,7 +14,7 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class Page {
   #sock!: WebSocket; #id = 0; #waits = new Map<number, [(v: any) => void, (e: Error) => void]>(); #proc!: Deno.ChildProcess; #prof!: string; #srv!: Deno.HttpServer;
-  #s = ""; port = 0; logs: string[] = [];
+  #s = ""; #t = ""; port = 0; logs: string[] = [];
   static async start(o: { w?: number; h?: number; dpr?: number; mobile?: boolean; reduced?: boolean; extra?: Record<string, string> } = {}) {
     const p = new Page();
     p.#srv = Deno.serve({ port: 0, onListen: () => {} }, async (req) => {
@@ -35,7 +35,7 @@ export class Page {
       if (m.method === "Runtime.exceptionThrown") p.logs.push("例外 " + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 600));
       if (m.method === "Runtime.consoleAPICalled" && /error|warn|log/.test(m.params.type) && !(!Deno.env.get("MJ_PEOPLE") && /^人物素材拿不到/.test(m.params.args[0]?.value))) p.logs.push(m.params.type + " " + m.params.args.map((a: any) => a.value ?? a.description).join(" ").slice(0, 400));
       if (m.method === "Network.loadingFailed" && m.params.blockedReason !== "inspector") p.logs.push("載不到 " + m.params.errorText); };
-    const t = await p.#send("Target.createTarget", { url: "about:blank" }); p.#s = (await p.#send("Target.attachToTarget", { targetId: t.targetId, flatten: true })).sessionId;
+    const t = await p.#send("Target.createTarget", { url: "about:blank" }); p.#t = t.targetId; p.#s = (await p.#send("Target.attachToTarget", { targetId: t.targetId, flatten: true })).sessionId;
     await p.cdp("Page.enable"); await p.cdp("Runtime.enable"); await p.cdp("Network.enable"); await p.cdp("Network.setBlockedURLs", { urls: FAR_OFF });
     await p.size(o.w ?? 1440, o.h ?? 900, o.dpr ?? 1, !!o.mobile);
     if (o.mobile) { await p.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }); await p.cdp("Emulation.setEmitTouchEventsForMouse", { enabled: false }); }
@@ -53,5 +53,7 @@ export class Page {
   move(x: number, y: number) { return this.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); }
   async tap(x: number, y: number) { await this.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await sleep(30); await this.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
   async key(k: string, code = k) { await this.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, code }); await this.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, code }); }
+  /** 切去別的分頁：真的藏起來，瀏覽器一格都不給畫、計時器變慢。回傳的那支切回來 */
+  async away() { const { targetId } = await this.#send("Target.createTarget", { url: "about:blank" }); await this.#send("Target.activateTarget", { targetId }); return async () => { await this.#send("Target.activateTarget", { targetId: this.#t }); await this.#send("Target.closeTarget", { targetId }); }; }
   async close() { try { this.#sock.close(); } catch { /* */ } try { this.#proc.kill(); await this.#proc.status; } catch { /* */ } await this.#srv.shutdown(); try { await Deno.remove(this.#prof, { recursive: true }); } catch { /* */ } }
 }
