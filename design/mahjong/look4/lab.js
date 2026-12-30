@@ -13,7 +13,7 @@ import { scene } from "game:scene";
 const $ = id => document.getElementById(id), nap = ms => new Promise(r => setTimeout(r, ms)), beat = () => new Promise(r => requestAnimationFrame(r)), copy = x => JSON.parse(JSON.stringify(x));
 const PICK = globalThis.PICK = {wait:""}, tell = (m, t) => { if(parent !== window) parent.postMessage(Object.assign({mj:1}, m), "*", t || []); };
 const booted = new Promise(ok => { const f = () => globalThis.MJ && globalThis.MJ.G !== undefined && document.querySelector("#table.on") ? ok(globalThis.MJ) : setTimeout(f, 30); f(); });
-let turn = 0, fin = 0, now = null, touched = false;
+let turn = 0, fin = 0, now = null, touched = false, own = false /* 這一份裡他動過手沒有：換人數、換位置不算重來，重新擺一間房間才歸零 */;
 const live = my => my === turn;
 
 /* ---- 同一副牌、同一桌人：新舊兩版比的才是同一件事 ---- 0 是我 */
@@ -97,8 +97,6 @@ const here = () => MJ.TB.debug().S.scene.children.filter(g => { let k = false; i
 const until = async (f, ms) => { const t = performance.now(); while(!f() && performance.now() - t < ms) await nap(30); };
 /* 坐到牌桌前。擺好、人到齊、牌都不動了才算 */
 const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 「原本的」那份還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
-/* 電腦替我打，慢慢來 */
-let auto = 0; const hands = my => { clearInterval(auto); let since = 0, seen = null; auto = setInterval(() => { if(!live(my) || touched) return clearInterval(auto); const m = MJ.mine; if(!m || !MJ.G){ seen = null; return; } if(m !== seen){ seen = m; since = performance.now(); return; } if(performance.now() - since > 850) m.answer(E.think(MJ.G, 0)); }, 100); };
 let letgo = null;      /* 示範的那根假手指還按著：真的手指一碰就要先放開，桌上只收一根，不放的話他第一次拖沒有反應 */
 /* 先示範推一次：手指按住一張、往上帶、放手。走的是遊戲自己收手指的那條路 */
 async function shove(my){
@@ -127,19 +125,18 @@ const Q = {
     if(!m.cold) await cover(); if(!live(my)) return; LAB.rnd = rng(7);
     if(m.s === "sit"){ await stage(m, my, "", 4); return () => nap(1100).then(() => { if(live(my) && R && !going) document.querySelector(".r2 [data-k=go]").click(); return grab(my); }); }
     if(m.s === "push"){ await table(my, HIT.push()); return () => shove(my); }
-    await table(my, HIT.look()); return () => { if(!live(my)) return; MJ.bench = FOUR; MJ.begin({seed:21, dealer:0}); hands(my); };
   }
 };
 /* 等待畫面站起來。w＝哪一案，n＝幾個人在座 */
 async function stage(m, my, w, n){
   if(!m.cold) await cover(); await Promise.all(FOUR.map(PPL.model)); if(!live(my)) return;
-  room = [{ch:FOUR[0], kind:"human"}, null, null, null]; R = null; people(n, true); PICK.wait = w; bright(); MJ.toSolo();
+  room = [{ch:FOUR[0], kind:"human"}, null, null, null]; R = null; own = false; people(n, true); PICK.wait = w; bright(); MJ.toSolo();
   await until(() => !live(my) || R && document.body.classList.contains("r2on"), 9000); if(live(my) && !R) throw new Error("等待畫面沒有站起來");
 }
 
 let tier = "";
 async function go(m){
-  const my = ++turn, was = now; await booted; if(!live(my)) return; wake(true); clearInterval(auto); touched = false; const X = MJ.TB.debug().X;
+  const my = ++turn, was = now; await booted; if(!live(my)) return; wake(true); touched = false; const X = MJ.TB.debug().X;
   try{
     PPL.keepOnly("lab", FOUR); if($("dlg").open) $("dlg").close();
     /* 牌桌覺得慢就自己降畫質，降了不會回來，後面看的案就比前面的醜：換的時候升回一開始那級 */
@@ -155,7 +152,7 @@ async function go(m){
 const wake = on => { if(GATE.on === on) return; GATE.set(on); if(globalThis.MJ){ MJ.SND.setOn(on); const F = MJ.TB.debug().X.FX; F.builtT = performance.now(); F.skip = 0; F.debt = 0; MJ.TB.debug().S.dirty = 4; } };
 /* ⚠️ 等人物載好的這段時間，外殼可能已經又叫它上場（剛打開就按另一案）。那時候再停，它就永遠擺不好：停之前要問還是不是最後一句話 */
 const rest = async () => { const my = ++turn; now = now && now.q !== "move" && !going ? now : null; await booted; PPL.keepOnly("lab", FOUR); await Promise.all(FOUR.map(PPL.model)); await PPL.names(); if(!live(my)) return; wake(false); tell({rested:1}); };
-async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p, odd:touched} /* odd＝他在裡面動過手（換了角色、開著哪一頁）：回來的時候是重新擺的，這張圖不能留著先放，不然會看到舊的再整個跳掉 */, p ? [p] : []); GATE.set(false); }
+async function bye(){ turn++; let p = null; try{ const c = await still(); p = c && await createImageBitmap(c); }catch(e){ /* 抄不到就不蓋 */ } tell({bye:1, pic:p, odd:own} /* odd＝他在裡面動過手（換了角色、開著哪一頁）：回來的時候是重新擺的，這張圖不能留著先放，不然會看到舊的再整個跳掉 */, p ? [p] : []); GATE.set(false); }
 /* 外殼把那一格蓋好了才丟畫布：早一步丟，蓋上之前那一格是全黑的 */
 function off(){ try{ const S = MJ.TB.debug().S; S.r.dispose(); S.r.forceContextLoss(); }catch(e){ /* 還沒開好 */ } tell({gone:1}); }
 
@@ -165,14 +162,14 @@ addEventListener("message", e => { const m = e.data; if(e.source !== parent || !
 for(const n of ["error", "unhandledrejection"]) addEventListener(n, e => { const x = e.error || e.reason; if(x && x.name === "Gone" || e.defaultPrevented) return; tell({err:String(e.message || x && (x.stack || x.message) || x).slice(0, 400)}); });
 /* 牌桌自己會搶焦點（等待畫面站好就 focus），藏在底下預載的那一份也會：外殼的鍵盤就聾了。人沒有點進來之前不准搶 */
 const focus0 = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function(o){ if(parent !== window && !document.hasFocus()) return; return focus0.call(this, o); };
-/* 點進牌桌之後：遊戲用不到的鍵直接交給外殼。左右鍵只有真的用得到的時候才留給遊戲：在房間裡挑角色、輪到他摸打。
+/* 點進牌桌之後：遊戲用不到的鍵直接交給外殼。左右鍵只有真的用得到的時候才留給遊戲：在房間裡挑角色。
    ⚠️ 正在換題的那一下也算用不到：以前只擋「牌桌」那一題，從「動作」按左鍵連按兩下，有一下會被牌局拿去選牌，換不了題 */
-const needs = () => fin === turn && !!now && (now.q === "wait" || now.q === "move" && now.s === "play");
+const needs = () => fin === turn && !!now && now.q === "wait";
 addEventListener("keydown", e => { if(e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^[1-4r]$/i.test(e.key) || !needs() && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){ e.preventDefault(); e.stopImmediatePropagation(); tell({key:e.key}); } }, true);
-addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key) && !(needs() && now.q === "move")) tell({key:e.key}); });      /* 摸打那一段輪到別人的時候遊戲不收，也不能轉給外殼：按著按著就跳題了 */
+addEventListener("keydown", e => { if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input,textarea")) return; if(/^([1-4]|r|Arrow(Left|Right|Up|Down))$/i.test(e.key)) tell({key:e.key}); });
 /* 電腦上推牌：按住滑鼠拖，當成手指。只在推牌那一題 */
 for(const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) addEventListener(t, e => {
-  if(!e.isTrusted) return; if(t === "pointerdown"){ touched = true; if(letgo) letgo(); } if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;
+  if(!e.isTrusted) return; if(t === "pointerdown"){ touched = own = true; if(letgo) letgo(); } if(!now || now.q !== "move" || now.s !== "push" || e.pointerType !== "mouse" || !e.target.closest("#table")) return;
   e.stopImmediatePropagation(); if(t === "pointermove" && !e.buttons) return; $("table").dispatchEvent(new PointerEvent(t, {bubbles:true, cancelable:true, pointerId:e.pointerId, pointerType:"touch", isPrimary:true, clientX:e.clientX, clientY:e.clientY, button:e.button, buttons:e.buttons}));
 }, true);
 globalThis.LAB = {go, find, rest, bye, look, rnd:Math.random, at:0, home(){ const n = now || {q:"wait", v:PICK.wait || "0"}; if(n.q !== "wait") return go(Object.assign({n:0}, n)); return go({q:"wait", v:n.v, s:"1", n:0}); }, get now(){ return now; }, get room(){ return room; }};

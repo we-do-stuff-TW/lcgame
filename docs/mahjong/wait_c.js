@@ -178,7 +178,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
       for(const [m, r] of [[cup, .6], [chip, .3]]) if(!o.none[m.id]) near.push(fit3.poly([-r, r].flatMap(x => [0, .6].flatMap(y => [-r, r].map(z => V(m.at.x + x, y, m.at.z + z))))));
       const word = (r, at) => ({at, wide:say[r].full, ink:say[r].ink, n:say[r].n, line:1.36, keep:on(r) ? Math.max(3, say[r].least) : 0}), put = (l, homes) => { const s = fit3.settle(homes, o.say, near, felt); s.spots.forEach((L, i) => L.forEach((q, j) => { const r = l[i][j], g = fit3.ground(q.x, q.y); say[r].cut = q.cut; say[r].say(say[r].raw, q.cut); spots[r] = {v:V(g.x, 0, g.z), px:s.px}; })); };
       /* 對著我的那幾位：緊貼著他那面牌牆的下緣。還沒坐定的先亮在椅背上 */
-      const front = (port ? [3, 2, 1] : [2]).filter(r => { if(down1(r)) return true; const c = crew.spec(r).p, e = R.cam.position.z; spots[r] = {v:V(c[0] * (e + 5.3) / (e + 9.1), port ? .84 : .68, -5.3), px:o.say}; if(say[r].cut){ say[r].cut = 0; say[r].say(say[r].raw); } return false; });
+      const front = (port ? [3, 2, 1] : [2]).filter(r => { if(down1(r)) return true; const c = crew.spec(r).p, e = R.cam.position.z; spots[r] = {v:V(c[0] * (e + 5.3) / (e + 8.5), port ? .84 : .68, -5.3), px:o.say}; if(say[r].cut){ say[r].cut = 0; say[r].say(say[r].raw); } return false; });
       const first = front.map(r => { const c = crew.spec(r).p, e = R.cam.position.z, q = at(c[0] * (e + 3.03) / (e - c[2]), 0, -3.03); return word(r, [q[0], q[1] + o.say * .95]); });
       /* 左右兩位：牌牆和桌沿中間那一條；放不下寫到牌牆裡面，兩邊都坐了人就放在同一種地方 */
       if(port){ if(front.length) put([front], [[first]]); }

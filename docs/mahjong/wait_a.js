@@ -189,7 +189,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     if(snug && code.length && !everyone()){ const c = o.code, top = R.px(V(0, 0, zb))[1] - f * 1.2 - 1, z0 = (B.outs[0] + HALF) * U + .24, s0 = c.s * .8, foot = () => R.px(V(0, c.s * .21, c.z + c.s * .7))[1]; while(foot() > top && c.z > z0) c.z -= .02; while(foot() > top && c.s > s0) c.s -= .01; tight = foot() > top; }
     if(o.tight !== tight){ o.tight = tight; law(); }
     const right = !port && talk ? padX() - (low ? 38 : 26) : W - 10; let nx = port ? 0 : 3.45, mx = port ? 0 : 3.45; const m0 = port ? f : big * .94;
-    if(port){ const half = m => m.w * 200 / F * m0 / 2; const in_ = (m, e) => Math.min(W / 2 - e - half(m), 5.3 * per(zb) - half(m)) / per(zb); mx = -in_(rule, 12); nx = in_(nam[0], 14); } else{ nam[0].trim(m0, 1e4); const over = R.px(V(nx, 0, zb))[0] + nam[0].full * m0 / 2 - right; if(over > 0) nx -= over / per(zb); }
+    if(port){ const half = m => m.w * 200 / F * m0 / 2; const in_ = (m, e) => Math.min(W / 2 - e - half(m), 5.3 * per(zb) - half(m)) / per(zb); mx = -in_(rule, 16); nx = in_(nam[0], 16); } else{ nam[0].trim(m0, 1e4); const over = R.px(V(nx, 0, zb))[0] + nam[0].full * m0 / 2 - right; if(over > 0) nx -= over / per(zb); }
     const zs1 = port ? back(R.px(V(0, 0, 5.42))[1] - big * .75, 0, 4.4, 5.4) : zb + .1; rule.set(-Math.abs(mx), tight ? zs1 : zb, m0); nam[0].set(nx, zb, m0);
     share.set(0, tight ? zs1 : zb + (port ? .06 : low ? .16 : .1), big);
     /* 立著的房號，底邊不能壓到下面那行字的頭上（直拿的房號比兩邊的字寬，還有規則那一行）：先往後站，後面是牌牆，退不了就縮小一點 */
