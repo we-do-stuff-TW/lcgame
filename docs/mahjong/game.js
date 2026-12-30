@@ -21,6 +21,7 @@ import { createOnline } from "./online.js";
 import { createLobby } from "./lobby.js";
 import { createChat } from "./chat.js";
 import { seam, hush } from "./seam.js";
+import { sitDown } from "./folk.js";
 import { createDrag } from "./drag.js";
 import { SLOP } from "./motion.js";
 
@@ -223,6 +224,20 @@ stage.addEventListener("pointermove", e => {
   if(Math.abs(e.clientX - downAt.x) > 8){ const id = TB.pick(e.clientX, e.clientY, 14); if(id !== null && id !== sel){ sel = downId = id; downAt.fresh = true; downAt.from = [e.clientX, e.clientY]; SND.sfx.hover({}); show(); } }
 });
 stage.addEventListener("pointerleave", () => { lastPt = null; setHov(null); });
+/* 還蓋著、剛掀開就按下去的不算：心急的人按了「繼續」會在同一個地方一直點，桌子一接回來，點的剛好是一張手牌，兩下就打出去了。
+   那一串沒停（同一個地方、隔不到四百毫秒）就還是同一串，停一下再按、或按別的地方才算。
+   擋在最外面：手牌、推牌、原本那排鈕、演出自己畫在桌上的「碰」「胡」都從這一下開始，各擋各的一定會漏。頂列、結算、對話框、打字不擋。
+   換我了、倒數在走的不受影響，看清楚了馬上按得到 */
+let dud = null;
+const deaf = e => {
+  if(at !== "table" || !G || grabbing || e.target.closest && e.target.closest("#bar,#res,dialog,input,textarea")) return;
+  if(e.type === "pointerdown"){
+    const same = dud && e.timeStamp - dud.t < 400 && Math.hypot(e.clientX - dud.x, e.clientY - dud.y) < 24; dud = seam.blur || same ? {t:e.timeStamp, x:e.clientX, y:e.clientY} : null;
+    if(dud && drag.id === null) downAt = downId = null;
+  }
+  /* 按下去那一下不算，跟著來的「點」也不算。鍵盤按的（detail 0）沒有按下去那一下 */ if(e.type === "click" && !e.detail ? seam.blur : dud){ e.stopPropagation(); e.preventDefault(); }
+};
+for(const n of ["pointerdown", "click"]) addEventListener(n, deaf, true);
 stage.addEventListener("pointerdown", e => {
   SND.unlock(); if(!G || G.phase === "over" || drag.id !== null) return;      /* 正在推一張牌：另一根手指碰到桌子不算數 */
   const touch = e.pointerType !== "mouse"; if(touch) lastTouch = e.timeStamp;
@@ -242,7 +257,7 @@ stage.addEventListener("pointercancel", e => { if(!downAt || e.pointerId !== dow
 /* 關掉設定後焦點回到頂列那顆鈕，左右鍵就選不了牌：回到桌上 */
 $("dlg").addEventListener("close", () => setTimeout(() => { const a = document.activeElement; if(at === "table" && a && a.closest && a.closest("#bar")) a.blur(); }));
 addEventListener("keydown", e => {
-  if($("dlg").open || !G || !mine || L.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input")) return;
+  if($("dlg").open || !G || !mine || seam.blur || L.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest && e.target.closest("input")) return;
   const x = acts.find(a => a.key && a.key.toLowerCase() === e.key.toLowerCase() && !$("act").hidden); if(x){ e.preventDefault(); return press(x); }
   if(!mine.own || e.target.closest && e.target.closest("button,a")) return;
   const D = TB.view(), row = D.hand[0].concat(D.drawn[0] === null ? [] : [D.drawn[0]]), cur = row.indexOf(hov !== null ? hov : sel);
@@ -304,13 +319,18 @@ async function opening(g){
   try{ await SHOW.ready(4000); if(me === run) await SHOW.gate("grab", {grab:g, seats:[0, 1, 2, 3].map(seat)}, 50000); }
   finally{ if(me === run){ grabbing = null; paintSeats(); } }
 }
-function deal(){ seam.land(); const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
-function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); unveil(); guard(hand(null, run)); }
-/* 接回打到一半的桌子：鏡頭不滑，馬上可能就輪到你。桌邊三位要重新請，還沒到齊就掀開，圖淡到一半臉才一張一張冒出來：等他們坐下，最多九百毫秒 */
+function deal(){ land(); const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
+function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); const me = run; guard(unveil().catch(e => console.error(e) /* 讓換頁好看的，壞了照打 */).then(() => { if(me === run) return hand(null, me); })); }
+/* 桌邊的人從上一頁坐著的樣子接過來（folk.js）：兩頁各擺各的，圖淡到一半臉就疊成兩層 */
+const greet = () => { const K = SHOW.kit && SHOW.kit("sit"), L = seam.meet(); if(K) sitDown(K, L); };
+/* 接回打到一半的桌子：鏡頭不滑，馬上可能就輪到你。桌邊三位要重新請，還沒到齊就掀開，圖淡到一半臉才一張一張冒出來：等他們坐下，最多九百毫秒。
+   掀開了才回來：單機的牌局等到這時候才往下走，不然圖還蓋著別家就先打了一張 */
 async function unveil(){
-  if(!seam.on) return; const me = run, t = performance.now(), left = () => 900 - (performance.now() - t); await SHOW.ready(900);
-  while(me === run && left() > 0 && SHOW.bag && SHOW.bag.sit && SHOW.bag.sit.missing()) await beat(); await beat(); if(me === run) seam.lift(240);
+  if(!seam.on) return; const me = run, t = performance.now(), left = () => 900 - (performance.now() - t); await SHOW.ready(900); if(me !== run) return; greet();
+  while(me === run && left() > 0 && SHOW.bag && SHOW.bag.sit && SHOW.bag.sit.missing()) await beat(); /* 人到的那一格才擺，再下一格才畫得出來 */ await beat(); await beat(); if(me === run) seam.lift(240);
 }
+/* 沒有抓位那一段（檔案載不到）：直接坐到牌桌前 */
+const land = () => { if(!seam.on) return; greet(); seam.land(); };
 /* 整桌重擺好了、現況也換成新的了：這時候才跟演出說，早一步它看到的是舊的牌局 */
 let laid = false;
 function relaid(){ ting = false; if(G.phase !== "over" && G.p[0].hand.length % 3 === 1) ting = waitsAfter(null).length > 0; if(laid){ laid = false; SHOW.emit("restore", G); } }
@@ -489,7 +509,7 @@ const ONLINE = createOnline({NET, TB, hidden:() => document.hidden, rate:() => +
   set(m, g){ dealing = false; M = m; G = g; if(g.phase !== "over") scores = m.scores.slice(); paint(); paintLeft(); turnTo(g.phase === "discard" ? g.turn : -1); if(laid) relaid(); else hearing(); unveil(); },
   opening:g => opening(g),
   before(e, m, g){
-    if(e.e === "wall"){ seam.land(); dealing = true; ting = false; M = m; G = g; scores = m.scores.slice(); if(g.phase === "over") scores = scores.map((x, i) => x - g.result.delta[i]); turnTo(-1); paint(); }
+    if(e.e === "wall"){ land(); dealing = true; ting = false; M = m; G = g; scores = m.scores.slice(); if(g.phase === "over") scores = scores.map((x, i) => x - g.result.delta[i]); turnTo(-1); paint(); }
     if(e.e === "turn") turnTo(e.seat); if(e.e === "over") turnTo(-1);
     if(e.e === "discard" && e.seat) say(NAME[e.seat] + "打" + E.KIND_NAME(E.kindOf(e.id)));
   },
@@ -513,7 +533,7 @@ setInterval(() => { if(at === "table" && ON && NET.room && seats.some((s, r) => 
 NET.on("out", () => toLobby(at === "room" ? "房主把你移出這一桌" : "你已經離開這一桌"));
 NET.on("link", () => { $("nowNet").hidden = !NET.lost; });
 /* 身分過期：鑰匙要一起丟掉。留著的話登入頁以為還登著，會一直轉回來 */
-NET.on("signin", () => { for(let i = localStorage.length - 1; i >= 0; i--){ const k = localStorage.key(i); if(/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } login(NET.code ? "?room=" + NET.code : ""); });
+NET.on("signin", () => { for(let i = localStorage.length - 1; i >= 0; i--){ const k = localStorage.key(i); if(/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } if(stay && at === "lobby" && !L.busy) return; /* 按了回大廳之後，還在路上的那一趟才說過期：他沒有要進去，不帶走 */ login(NET.code ? "?room=" + NET.code : ""); });
 document.addEventListener("visibilitychange", () => { if(!document.hidden) NET.wake(); });
 addEventListener("online", () => NET.wake()); addEventListener("pageshow", e => { if(e.persisted) NET.wake(); });
 /* 瀏覽器要有人按過才准出聲。不管在哪一頁按的都算：連線時上桌那一刻沒有人按任何東西 */
@@ -572,12 +592,13 @@ function stageUp(){
 /* 剛才在一個人打的那一頁重新整理 */
 function alone(){ try{ return sessionStorage.getItem("mj.solo") === "1"; }catch(e){ return false; /* 無痕模式 */ } }
 async function arrive(signed, url, last){
+  if(stay){ url.wipe(); return; }      /* 等到一半按了回大廳：人不走了，登入頁也不去。房號在大廳那一格，要進去再按 */
   const solo = alone();
   if(!signed){
     if(url.room && sb) return login("?room=" + url.room);         /* 鑰匙過期了：重新登入，回來照樣坐下 */
     return solo && at !== "table" ? toSolo() : at || toLobby();
   }
-  url.wipe(); if(stay) return;
+  url.wipe();
   const code = url.room || (url.open ? "" : last);
   if(!code && !url.open){ bound = ""; return solo && (!at || at === "lobby") ? toSolo() : at || toLobby(); }
   const d = await (url.open ? NET.create() : NET.join(code));

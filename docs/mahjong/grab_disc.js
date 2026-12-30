@@ -69,7 +69,7 @@ const drop = x => x < .42 ? .10 * E.sine(x / .42) : .10 + .90 * (1 - Math.pow(1 
 
 /* 演完整段才回來（R.close 之後桌子就是空的、人坐在新的位子上，接著洗牌）。o.kit＝備好的那一盒 */
 export const play = async (K, o) => {
-  const R = stage(K, o), {P, T, sfx, C, S} = R, low = innerHeight < 520, G = o.kit.props, B = BEAT, big = K.port ? 3.1 : 2.7;
+  const R = stage(K, o), {P, T, sfx, C, S} = R, low = () => innerHeight < 520 /* 演到一半會轉方向，每次現問 */, G = o.kit.props, B = BEAT, big = K.port ? 3.1 : 2.7;
   S.deck.add(G.g); K.on(() => G.g.removeFromParent());
   R.log = []; const mark = n => { R.log.push([n, C.t]); if(!R.jump) performance.mark("grab:" + n); };
   /* 直拿的手機：桌子斜著擺（轉八分之一圈），四個人在畫面的四個角，寬度才夠放大；正著擺的話左右兩位一定被切，或是全部縮小 */
@@ -96,16 +96,21 @@ export const play = async (K, o) => {
   R.sky = true; R.blend = 0; R.chairs[0].show = true; const W = () => innerWidth, H = () => innerHeight;
   /* 桌子座標的一點（往外 r、高 y、往旁邊 w）轉成畫面座標 */
   const spot = (f, r, y, w) => { const a = (f - R.a) * Q; return [Math.sin(a) * r + Math.cos(a) * (w || 0), y, Math.cos(a) * r - Math.sin(a) * (w || 0)]; }, who = R.hull(), corners = [0, 1, 2, 3].flatMap(i => who.map(q => [i, q[2], q[1], q[0]]));
-  const sky = () => K.port ? R.frame(1.13, corners.map(q => spot(...q)), [W() * .018, H() * .11, W() * .982, H() * .92]) : R.frame(1.13, [[-9, 2.2, 0], [9, 2.2, 0], [0, 2.7, -7.0], [0, -.2, 7.9]], [W() * .05, H() * (low ? .036 : .03), W() * .95, H() * .985]), r3 = RO * U * 1.05, wide = () => W() / H() > 1.7 /* 寬到兩邊的人會進畫面：整顆頭都進來，不要切掉半張臉。再窄一點就只看得到手，本來就好 */, heads = () => wide() ? [[-8.4, 2.2, 0], [8.4, 2.2, 0], ...(low ? [[0, 2.75, -7.0]] : [])] : [] /* 手機橫拿時對面那位也只剩身體，跟著退一點 */, close = () => R.frame(1.05, [[-r3, 0, 0], [r3, 0, 0], [0, 0, -r3], [0, 0, r3], ...heads()], wide() ? [W() * .01, H() * .10, W() * .99, H() * .93] : K.port ? [W() * .03, H() * .2, W() * .97, H() * .8] : [W() * .2, H() * .10, W() * .8, H() * .93]);
+  /* 橫的畫面原本照桌子擺正的位置取景：左右兩位在正左正右、對面那位在正對面。直拿開始、演到一半轉成橫的，桌子還是斜著擺的，遠的那兩位在左上右上，頭就被切掉。
+     斜著擺的時候照人真的佔多大算（who，跟直拿同一份） */
+  const askew = () => Math.abs(Math.sin(R.a * Math.PI)) > .02, men = on => corners.filter(q => !on || on(q[0])).map(q => spot(...q));
+  /* 坐在 f 的人這時候在畫面的上半邊或左右（斜著擺的時候遠的那兩位也是）。正對面那位離得遠，只有手機橫拿才跟著退一點：不退的話他只剩身體 */
+  const seen = f => { const a = (f - R.a) * Q; return Math.cos(a) < .3 && (Math.abs(Math.sin(a)) > .5 || low()); };
+  const sky = () => K.port ? R.frame(1.13, men(), [W() * .018, H() * .11, W() * .982, H() * .92]) : R.frame(1.13, askew() ? men() : [[-9, 2.2, 0], [9, 2.2, 0], [0, 2.7, -7.0], [0, -.2, 7.9]], [W() * .05, H() * (low() ? .036 : .03), W() * .95, H() * .985]), r3 = RO * U * 1.05, wide = () => W() / H() > 1.7 /* 寬到兩邊的人會進畫面：整顆頭都進來，不要切掉半張臉。再窄一點就只看得到手，本來就好 */, heads = () => !wide() ? [] : askew() ? men(seen) : [[-8.4, 2.2, 0], [8.4, 2.2, 0], ...(low() ? [[0, 2.75, -7.0]] : [])] /* 手機橫拿時對面那位也只剩身體，跟著退一點 */, close = () => R.frame(1.05, [[-r3, 0, 0], [r3, 0, 0], [0, 0, -r3], [0, 0, r3], ...heads()], wide() ? [W() * .01, H() * .10, W() * .99, H() * .93] : K.port ? [W() * .03, H() * .2, W() * .97, H() * .8] : [W() * .2, H() * .10, W() * .8, H() * .93]);
   /* 輪到我抓：盤子放大，別人已經抓走的那幾張也整張進來。以前只管裝下盤子，對面和左邊那張就被畫面邊切掉一半 */
   const pick = () => { const c = close(), h = big * .84, pts = [1, 2, 3].filter(p => R.took[p] !== null).flatMap(p => [-1, 1].flatMap(i => [-1, 1].flatMap(j => [0, .84 * h].flatMap(y => { const q = spot(p, (LAY + i * .67 * h) * U, y * U, j * .5 * h * U); return [q, [-q[0], q[1], q[2]]]; /* 左右對稱著裝，盤子才留在正中間 */ })))); if(!pts.length) return c;
     const t = R.frame(1.05, [[-r3, 0, 0], [r3, 0, 0], [0, 0, -r3], [0, 0, r3], ...pts, ...heads()], K.port ? [W() * .012, H() * .16, W() * .988, H() * .82] : [W() * .02, Math.max(12, H() * .03), W() * .98, H() * .92]); return t.d > c.d ? t : c; };
   /* 走路時會繞到桌子外圈。照每個人真的會走到的地方取景，剛好裝得下，不多退 */
-  let far = []; const walk = () => R.frame(1.13, [...corners.map(q => spot(...q)), ...far.flatMap(([x, z]) => { const a = -R.a * Q, c = Math.cos(a), n = Math.sin(a), X = x * c + z * n, Z = -x * n + z * c; return [[X - .9, 2.2, Z], [X + .9, 2.2, Z], [X, 3.05, Z] /* 踩到最高那一下的頭頂 */, [X, -2.2, Z + .4]]; })], K.port ? [W() * .01, H() * .09, W() * .99, H() * .90] : [W() * .03, H() * (low ? .034 : .026), W() * .97, H() * .978]);
+  let far = []; const walk = () => R.frame(1.13, [...men(), ...far.flatMap(([x, z]) => { const a = -R.a * Q, c = Math.cos(a), n = Math.sin(a), X = x * c + z * n, Z = -x * n + z * c; return [[X - .9, 2.2, Z], [X + .9, 2.2, Z], [X, 3.05, Z] /* 踩到最高那一下的頭頂 */, [X, -2.2, Z + .4]]; })], K.port ? [W() * .01, H() * .09, W() * .99, H() * .90] : [W() * .03, H() * (low() ? .034 : .026), W() * .97, H() * .978]);
   R.reseat(); R.look(close); R.names(false);
 
   /* 輪到我抓會停很久。整顆頭進不來的人就先淡掉：以前直拿兩側的臉被螢幕邊切成一條，電腦上只剩幾隻斷手伸進來。寬到兩旁的人整個入鏡時才留著 */
-  const whole = p => wide() && (p === 1 || p === 3 || low && p === 2), sides = v => { for(const p of [0, 1, 2, 3]){ const M = R.M[p]; if(M && (v || !(M.A && whole(p)))){ const a = M.fade === undefined ? 1 : M.fade; R.run(240, e => { M.fade = mix(a, v, e); }); } } };
+  const whole = M => wide() && seen(M.at), sides = v => { for(const p of [0, 1, 2, 3]){ const M = R.M[p]; if(M && (v || !(M.A && whole(M)))){ const a = M.fade === undefined ? 1 : M.fade; R.run(240, e => { M.fade = mix(a, v, e); }); } } };
   const name = p => p ? R.nameOf(p) + " " : "你";
   /* 盤上的字亮起來：金的 */
   const light = (w, to, ms) => { const a = glow[w]; return R.run(ms, e => { glow[w] = mix(a, to, e); }); }, bump = w => R.run(420, (_, k) => { pop[w] = Math.sin(k * Math.PI) * (1 - k * .4); }, {ease:E.lin}).then(() => { pop[w] = 0; });

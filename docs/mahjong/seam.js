@@ -22,6 +22,8 @@ export const lens = () => innerWidth / innerHeight < 1.02 ? 40 : 34;
 
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 let pic = null, from = null, folk = [], who = null, open = false, held = false, late = 0, TB = null, bare = false;      /* bare＝沒有圖，蓋著的是大廳那塊石板灰 */
+let thin = null, seen = -1e9;      /* thin＝正在淡掉的那張圖；seen＝上一次掀開是什麼時候（圖或石板灰） */
+const LOOK = 400;                  /* 掀開之後這麼久才算看清楚了 */
 const wipe = p => { if(!p) return; p.remove(); p.width = p.height = 0;      /* 手機的記憶體小，一整張畫面大的圖不等瀏覽器自己收 */ };
 const read = cam => eye(cam.position.toArray(), cam.quaternion.toArray(), cam.fov);
 /* 上一頁的鏡頭繞到桌子旁邊、對面去了（換角色、看牆上的規則）：滑回來等於半圈，整間房間在眼前掃過去，誰坐哪裡也跟著轉暈。偏超過這麼多就不滑，直接淡過去。
@@ -30,6 +32,10 @@ const WIDE = 1.2, aside = cam => Math.abs(read(cam).az) > WIDE;
 
 export const seam = {
   /* 蓋著，還沒有人接手 */ get on(){ return held; },
+  /* 上一頁那張圖還看得到：蓋著，或正在淡。這一頁的人要等它整張不見了才准動：早一步，臉就是兩層。淡多久只有 lift 知道，別處不要自己算 */
+  get up(){ return held || !!thin; },
+  /* 還蓋著，或剛掀開：人還沒看清楚換到哪裡了，這時候按下去的是上一頁那顆鈕 */
+  get blur(){ return held || hush.on || performance.now() - seen < LOOK; },
   /* 這個鏡頭偏得太開，接下來不會滑。上一頁拿來決定要不要費工夫把桌子收好、鏡頭走回來 */ aside,
   /* 上一頁自己加在桌子上面的字先淡掉（底下的畫面還是活的），不然字會比桌子早一步不見。old＝一直都在的那幾塊，不碰 */
   async fade(old){
@@ -50,8 +56,8 @@ export const seam = {
   },
   /* 搬好了，淡掉 */
   lift(ms){
-    if(!held) return; held = false; clearTimeout(late); document.body.classList.remove("seamed"); const p = pic; pic = null; if(bare){ bare = false; hush.up(ms || 260); } if(!p) return;
-    const a = p.animate({opacity:0}, {duration:ms || 260, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"}); a.onfinish = a.oncancel = () => wipe(p);
+    if(!held) return; held = false; clearTimeout(late); document.body.classList.remove("seamed"); const p = pic; pic = null; seen = performance.now(); if(bare){ bare = false; hush.up(ms || 260); } if(!p) return;
+    const a = p.animate({opacity:0}, {duration:ms || 260, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"}); thin = p; a.onfinish = a.oncancel = () => { if(thin === p) thin = null; wipe(p); };
   },
   /* 上一頁的鏡頭停在哪。拿走就沒了：只滑一次 */
   take(){ const f = from; from = null; return calm() ? null : f; },
@@ -88,7 +94,7 @@ export const hush = {
     e.animate({opacity:[0, 1]}, {duration:140, easing:"ease-out"}); await new Promise(r => setTimeout(r, 150));
   },
   up(ms){
-    const e = cover(); if(!e || e.hidden || fading) return; if(!ms || calm()){ e.hidden = true; return; } e.style.pointerEvents = "none";
+    const e = cover(); if(!e || e.hidden || fading) return; seen = performance.now(); if(!ms || calm()){ e.hidden = true; return; } e.style.pointerEvents = "none";
     const a = fading = e.animate({opacity:[1, 0]}, {duration:ms, easing:"cubic-bezier(.4,0,.6,1)", fill:"forwards"}); a.onfinish = () => { fading = null; e.hidden = true; a.cancel(); };
   }
 };
