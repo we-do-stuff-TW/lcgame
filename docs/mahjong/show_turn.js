@@ -20,7 +20,7 @@ const LINE = HEAD.replace("uniform", "const float uE = 1.; uniform") + `
 /* 它照到的東西：木頭、牌面下緣、桌布 */
 const SPILL = HEAD.replace("uniform", "const float uE = 1.9; uniform") + `
   vec3 warm = mix(vec3(1., .66, .32), vec3(.9, .16, .03), uCool);
-  gl_FragColor = vec4(warm * ((vP.y > 0. ? exp(-d * 2.4) : exp(-d * 2.6)) * ${num(V.spill)} * (lit + tail)) * edge, 1.);
+  gl_FragColor = vec4(warm * ((vP.y > 0. ? exp(-d * 2.4) : exp(-d * 2.6) * (1. - smoothstep(.15, .5, -vP.y)) /* 桌沿是圓的，再往下那一段光被木頭擋住：硬切會在桌角留一塊橢圓的暗影 */) * ${num(V.spill)} * (lit + tail)) * edge, 1.);
   ${GAIN}
 }`;
 export default K => {
