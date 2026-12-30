@@ -41,6 +41,9 @@
 | `docs/mahjong/calm_ao.js` | 畫質「高」才有的牆角陰影：去掉牌側面的雜點 | `calm(Pass, nth)` |
 | `docs/mahjong/drag.js` | 手指推牌：牌黏著手指走，放手才決定打出去還是收回來。點一下、什麼時候能打，還是 `game.js` 管 | `createDrag(TB)` |
 | `docs/mahjong/seam.js` | 換頁的接縫：上一頁最後一格蓋著、鏡頭從它停的地方滑過去（`seam`）；大廳那塊底（`hush`） | `seam.hold`／`lift`／`take`；`hush.down`／`up` |
+| `docs/mahjong/folk.js` | 換頁時同一個人從上一頁坐著的樣子接到這一頁：位置、大小、手勢（不接的話淡過去那半秒臉是兩層） | `entry(r, ch, g, a)`；交給 `seam.people` |
+| `docs/mahjong/grab_ready.js` | 抓位要用的東西，在等待的畫面閒著時先備好；沒用到就整盒丟掉 | `ready.start`／`take`／`drop` |
+| `docs/mahjong/table_pit.js` | 桌上的升降口（銅盤、中央盤、四道牌牆）：收邊、桌板厚度、內壁 | 桌子蓋好時裝上，`table.js` 叫 |
 | `docs/mahjong/show.js`、`show_kit.js`、`show_*.js` | 牌桌上的演出，一題一個檔。加東西、聽事件、蓋掉某一塊都經過工具箱 K，離開那一頁由它整個拆掉 | `SHOWS`；`K.hear`／`K.over`／`K.gate` |
 | `docs/mahjong/actor*.js`、`people.js`、`people_store.js` | 桌邊立體的人；誰坐哪張椅子與鏡頭；名字、頭像、模型去哪拿 | `actor(id)`；`table(K)`；`BASE` |
 | `docs/mahjong/fingers.js` | 每一根手指單獨控制（比中指、握拳、攤平）；手的模型沒有分五根的人是 `null` | `A.fingers.to(手, 手勢, 幾成, 毫秒)` |
