@@ -1,11 +1,10 @@
 // 房間與單機開場走一遍：兩個真的瀏覽器、本機的伺服器，不碰線上。
-//   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back|start|fit|go] [a,b,c]
-// WAIT=a|b|c  哪一種等待畫面（room_pick.js），不給＝room_scene.js 那一版。換等待畫面的程式四種都要跑一次
+//   MJ_PEOPLE=<放素材的資料夾> deno run -A scripts/mahjong_room.ts [拍圖放哪] [room|back|start|fit|go]
 // room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始、打字的時候輪到我吃碰
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
-// start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；桌子怎麼收：每一格記下每一張牌、口、縫；打到一半按「繼續」：掀開前後鏡頭和三個人要在同一個地方
-// fit：等待畫面三案（後面可以只給其中一案），九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；走到中間的路上按得到它、按了就停在那裡收；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
-// go：fit 裡面只跑「開始」那一半，快很多。0＝room_scene.js 那一版，只有這一段量它
+// start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；桌子怎麼收（到齊、最後一位還在砌牌就按、只有兩個人、只有我自己）：每一格記下一百四十四張牌、口、縫；打到一半按「繼續」（手機、電腦）：掀開前後鏡頭和三個人要在同一個地方
+// fit：九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；變大的路上按得到它；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
+// go：fit 裡面只跑「開始」那一半，快很多
 // SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
 // H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
 // 抓不到的：真的手機鍵盤（iPhone 那種只縮 visualViewport、整頁不變矮的，是在頁面裡假裝的）、真的分享選單。
@@ -13,7 +12,7 @@ import { Player, startNet } from "./_mjnet.ts";
 import { Page } from "./_mahjong.ts";
 if (!Deno.env.get("MJ_PEOPLE")) { console.error("要給 MJ_PEOPLE（素材的資料夾），不然測到的是原本那一頁"); Deno.exit(1); }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)), OUT = (Deno.args[0] ?? await Deno.makeTempDir()).replace(/\/$/, "") + "/", PART = Deno.args[1] ?? "", SWAP = Object.fromEntries((Deno.env.get("SWAP") ?? "").split(",").filter(Boolean).map((x) => x.split("=")));
-const WAIT = Deno.env.get("WAIT") ?? "", TABLE = "/mahjong/?ppl=/__ppl/" + (WAIT ? "&wait=" + WAIT : ""); await Deno.mkdir(OUT, { recursive: true }); let bad = 0; const ok = (v: unknown, t: string) => { console.log((v ? "✓ " : "✗ ") + t); if (!v) bad++; };
+const TABLE = "/mahjong/?ppl=/__ppl/"; await Deno.mkdir(OUT, { recursive: true }); let bad = 0; const ok = (v: unknown, t: string) => { console.log((v ? "✓ " : "✗ ") + t); if (!v) bad++; };
 
 /** 上桌之後先抓位：這支不看抓位，按「跳過」 */
 const skip = async (p: Player) => { await p.until("document.querySelector('.gr-skip')||MJ.G&&MJ.G.p[0].hand.length>=16", "抓位開演", 15000); await p.eval("document.querySelector('.gr-skip')&&document.querySelector('.gr-skip').click()"); };
@@ -33,7 +32,7 @@ async function room() {
   await step("放電腦", async () => {
     await hit(a, ".r2 [data-k=ai2]"); await a.until("MJ.NET.room.seats.filter(s=>s.kind==='ai').length===1", "電腦坐下", 5000); await sleep(3500); await a.shot(OUT + "2-ai.png"); ok(true, "放一個電腦 " + await nm(a));
   });
-  // 自己的頭不准壓到「開始」（上下錯開、左右錯開，有一邊錯開就不算壓到：等待畫面有好幾種，我不一定坐在牌的正下方）：[data-k=go] 是牌的框外加 4、[data-k=me] 是頭像那張卡中間九成高。鈕不到 45 高的畫面（橫拿手機）框是撐大的，量不準，不在這裡量
+  // 自己的頭不准壓到「開始」（上下錯開、左右錯開，有一邊錯開就不算壓到）：[data-k=go] 是牌的框外加 4、[data-k=me] 是頭像那張卡中間九成高。鈕不到 45 高的畫面（橫拿手機）框是撐大的，量不準，不在這裡量
   await step("自己站多高", async () => {
     const o = SZ[Deno.env.get("H") ?? "mac"], L: string[] = []; let n = 0;
     for (const [w, h] of [[1440, 900], [1280, 720], [1920, 1080], [1180, 820], [820, 1180]]) {
@@ -144,11 +143,15 @@ async function back() {
     await a.close(); await b.close(); await net.stop().catch(() => {}); await old.stop().catch(() => {});
 }
 
-/** 每一格：桌上單張的牌（認得是同一張）、中間的口、四道縫、鏡頭、三張臉在畫面上的哪裡多高、蓋著的那張圖多濃 */
-const REC = `(()=>{const L=window.__r=[],no=new Map(),f=()=>{const S=MJ.TB.debug().S,c=S.camera,v=c.position.clone(),w=v.clone(),tile=[],face=[];S.scene.traverse(o=>{const g=o.geometry;if(o!==S.im&&g&&g.attributes.aFace&&!o.isInstancedMesh){let on=true;for(let p=o;p;p=p.parent)on=on&&p.visible;if(!no.has(o))no.set(o,no.size);v.setFromMatrixPosition(o.matrixWorld);tile.push([no.get(o),on,v.x,v.y,v.z])}});
+/** 每一格：桌上的牌（認得是同一張：單張的，加上等待畫面那一大副，1000 起跳；縮成零的＝沒有畫）、中間的口、四道縫、鏡頭、三張臉在畫面上的哪裡多高、蓋著的那張圖多濃 */
+const REC = `(()=>{const L=window.__r=[],no=new Map(),f=raf=>{const S=MJ.TB.debug().S,c=S.camera,v=c.position.clone(),w=v.clone(),tile=[],face=[];S.scene.traverse(o=>{const g=o.geometry;if(o!==S.im&&g&&g.attributes.aFace&&o.isInstancedMesh){const m=o.instanceMatrix.array;for(let i=0;i<o.count;i++){v.set(m[i*16+12],m[i*16+13],m[i*16+14]).applyMatrix4(o.matrixWorld);tile.push([1000+i,o.visible&&!!(m[i*16+5]||m[i*16+6]||m[i*16+9]),v.x,v.y,v.z])}}else if(o!==S.im&&g&&g.attributes.aFace){let on=true;for(let p=o;p;p=p.parent)on=on&&p.visible;if(!no.has(o))no.set(o,no.size);v.setFromMatrixPosition(o.matrixWorld);tile.push([no.get(o),on,v.x,v.y,v.z])}});
 S.scene.traverseVisible(o=>{if(!o.isSkinnedMesh||o.material.colorWrite===false)return;const b=o.skeleton.bones.find(b=>b.name==='Head');if(!b||face.some(x=>x.b===b))return;const e=b.matrixWorld.elements;v.set(e[12],e[13],e[14]);w.copy(v);w.y+=Math.hypot(e[4],e[5],e[6]);v.project(c);w.project(c);face.push({b,at:[v.x*50,v.y*50,(w.y-v.y)*50]})});
-const e=c.matrixWorld.elements;L.push({t:performance.now(),room:!!document.querySelector('.r2'),pic:Math.max(0,...[...document.querySelectorAll('.seam')].map(n=>+getComputedStyle(n).opacity)),tile,face:face.map(x=>x.at).sort((a,b)=>a[0]-b[0]),hole:S.hole.visible?S.hole.gap:0,slot:S.slots.map(m=>m.visible?m.scale.y:0),cam:[e[12],e[13],e[14],c.fov]});requestAnimationFrame(f)};f()})()`;
-type Frame = { t: number; room: boolean; pic: number; tile: [number, boolean, number, number, number][]; face: number[][]; hole: number; slot: number[]; cam: number[] };
+const e=c.matrixWorld.elements;L.push({t:performance.now(),raf:raf||performance.now(),room:!!document.querySelector('.r2'),pic:Math.max(0,...[...document.querySelectorAll('.seam')].map(n=>+getComputedStyle(n).opacity)),tile,face:face.map(x=>x.at).sort((a,b)=>a[0]-b[0]),hole:S.hole.visible?S.hole.gap:0,slot:S.slots.map(m=>m.visible?m.scale.y:0),row:S.slots.map((m,r)=>m.matrixWorld.elements[r%2?12:14]),cam:[e[12],e[13],e[14],c.fov]});requestAnimationFrame(f)};f()})()`;
+/** 桌上那一大副：[半空中幾張, 疊在上面那層幾張]。砌好一排，上層十八張；還沒到齊的時候我那排有四張另外畫（房號），少四張 */
+const PILE = `(()=>{const S=MJ.TB.debug().S,v=S.camera.position.clone();let fly=0,top=0;S.scene.traverse(o=>{if(o===S.im||!o.isInstancedMesh||!o.geometry.attributes.aFace)return;const m=o.instanceMatrix.array;for(let i=0;i<o.count;i++){v.set(m[i*16+12],m[i*16+13],m[i*16+14]).applyMatrix4(o.matrixWorld);if(v.y>.6)fly++;else if(Math.abs(v.y-.45)<.02)top++}});return [fly,top]})()`;
+/** 最後一位剛坐下，他那排的第一張才離桌、一張都還沒到，那一格就按開始：整排都在路上，縫要等它們 */
+const RUSH = `(()=>{window.__rush=0;const f=()=>{if(${PILE}[0]){__rush=performance.now();document.querySelector('.r2 [data-k=go]').click()}else requestAnimationFrame(f)};f()})()`;
+type Frame = { t: number; raf: number; room: boolean; pic: number; tile: [number, boolean, number, number, number][]; face: number[][]; hole: number; slot: number[]; row: number[]; cam: number[] };
 
 async function start() {
   const net = await startNet({ speed: 4, seed: 77, extra: SWAP }), a = await Player.open(net.base, { uid: "1", name: "阿甲", w: 1440, h: 900 }), b = await Player.open(net.base, { uid: "2", name: "小乙", w: 393, h: 852, dpr: 2, mobile: true });
@@ -156,30 +159,52 @@ async function start() {
   const GO = "document.querySelector('.r2 [data-k=go]')", up = `${GO}&&document.getElementById('hush').hidden`;
   // 看得到＝一路乘上去的透明度；按得到＝那一點最上面就是它
   const LOOK = "(()=>{const q=s=>{const e=document.querySelector(s);let o=1;for(let n=e;n&&n.nodeType===1;n=n.parentElement)o*=+getComputedStyle(n).opacity;const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {see:e.hidden||!r.width?0:o,hit:!!t&&(t===e||e.contains(t))&&getComputedStyle(e).pointerEvents!=='none',say:e.textContent}};return {leave:q('.r2-t[data-t=leave]'),msg:q('.r2-msg'),go:q('.r2 [data-k=go]')}})()";
-  let code = "";
   for (const [p, n] of [[a, "電腦"], [b, "手機"]] as [Player, string][]) await step("伺服器一直不回：" + n, p, async () => {
-    await p.go(TABLE + "&open=1"); await p.until(up, "房間", 60000); for (const r of [1, 2, 3]) { await p.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await p.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); } await sleep(2500); if (p === a) code = await p.eval("MJ.NET.code");
+    await p.go(TABLE + "&open=1"); await p.until(up, "房間", 60000); for (const r of [1, 2, 3]) { await p.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await p.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); } await sleep(2500);
     const was = await p.eval(LOOK); await p.fault({ delay: 60000 }); await p.eval(GO + ".click()"); await sleep(3000); await p.shot(OUT + `13-slow-${p === a ? "mac" : "ph"}.png`);
     let s = await p.eval(LOOK); ok(was.go.see > .9 && s.msg.say === "連線中" && s.msg.see > .9, `${n}，按開始三秒還沒回：說「連線中」（${s.msg.say || "沒有字"} ${s.msg.see}）`); ok(s.leave.see > .9 && s.leave.hit, `${n}，離開房間看得到、按得到（${s.leave.see} ${s.leave.hit}）`);
     await p.until("!document.querySelector('.r2').classList.contains('off')", "等不到就回來", 9000); await sleep(1500); await p.shot(OUT + `13-back-${p === a ? "mac" : "ph"}.png`); s = await p.eval(LOOK);
     ok(s.go.hit && !(await p.eval(GO + ".hidden||" + GO + ".getAttribute('aria-disabled')==='true'||MJ.TB.debug().S.hole.visible")) && s.msg.say !== "連線中", `${n}，八秒沒回：「開始」又按得到，口關著，換一句話（${s.msg.say}）`);
   });
-  // 收一次桌子。牌只會往下：從桌布底下冒出來、在桌面上憑空不見都是跳
-  await step("收桌", a, async () => {
-    await a.go(`${TABLE}&room=${code}`); await a.until(up, "回到房間", 60000); await sleep(3500); await a.eval(REC); await sleep(200); const t0 = await a.eval<number>("performance.now()"); await a.eval(GO + ".click()"); await a.until("MJ.at==='table'", "上桌", 15000); await sleep(300);
-    const L = (await a.eval<Frame[]>("__r")).filter((f) => f.room && f.pic < .01), at = L.findIndex((f) => f.t > t0), rest = new Map(L[at].tile.map((x) => [x[0], x])), low = new Map<number, number>(), rise = new Set<number>(), pop = new Set<number>();
-    for (const [i, f] of L.entries()) if (i > at) for (const [n, on, , y] of f.tile) { const was = L[i - 1].tile.find((x) => x[0] === n), m = low.get(n) ?? 9; if (on && (!was || !was[1]) || on && m < -.3 && y > m + .1) rise.add(n); if (on) low.set(n, Math.min(m, y)); if (!on && was && was[1] && y > 0) pop.add(n); }
-    ok(L.length - at > 10 && !rise.size, `按了開始，沒有牌從桌子底下又冒出來（${rise.size} 張，看了 ${L.length - at} 格）`); ok(!pop.size, `沒有牌在桌面上憑空不見（${pop.size} 張）`);
-    // a 案的兩種口還是一起開（沒有改，等他挑），先不查
-    const both = L.filter((f) => f.hole > 0 && Math.max(...f.slot) > .01).length; if (WAIT !== "a") ok(!both, `長口關好了，中間那個口才開（疊著 ${both} 格）`);
-    // 口開了多久牌還沒動：算到最後一格沒動的為止，機器慢、漏了幾格只會算少，不會冤枉
-    const o = L.findIndex((f, i) => i > at && f.hole > 0), on = L[o].tile.filter((x) => x[1] && Math.hypot(x[2], x[4]) < 3 && x[3] > .1), still = L.slice(o).filter((f) => on.every((x) => f.tile.find((y) => y[0] === x[0])![3] > x[3] - .05)).at(-1); if (rest.size && on.length) ok((still?.t ?? L[o].t) - L[o].t < 70, `口一開，上面的牌就跟著下去（浮了 ${Math.round((still?.t ?? L[o].t) - L[o].t)} 毫秒）`);
+  // 收一次桌子。牌只會往下：從桌布底下冒出來、在桌面上憑空不見都是跳。人越少，還散著的越多、走得越遠
+  for (const [who, ai] of [["到齊", [1, 2, 3]], ["還在砌牌就按", [1, 2, 3]], ["只有兩個人", [2]], ["只有我自己", []]] as [string, number[]][]) await step("收桌，" + who, a, async () => {
+    const rush = who === "還在砌牌就按";
+    let L: Frame[] = [], at = 0, open = 0, t0 = 0;
+    /* 機器忙的時候一趟只畫得到幾格，看不出東西：重新開一桌再收一次。最後一次就照那一次的算，不夠還是紅的 */ for (let go = 0; go < 5 && (L.length - at <= 10 || open <= 3); go++) {
+    if (go) { await a.eval("MJ.NET.leave()").catch(() => {}); await sleep(1500); }
+    await a.go(`${TABLE}&open=1`); await a.until(up, "房間", 60000);
+    const sit = async (r: number) => { await a.eval(`document.querySelector('.r2 [data-k=ai${r}]').click()`); await a.until(`MJ.NET.around()[${r}].kind==='ai'`, "電腦坐下", 8000); };
+    /* 砌完、往內推完了才算擺好：看牌，不數秒，機器忙的時候三秒半還在砌 */ const set = async (n: number) => { for (let t = 0, i = 0; t < 3; i++) { const [fly, top] = await a.eval<number[]>(PILE); t = !fly && top === n * 18 - (n < 4 ? 4 : 0) ? t + 1 : 0; if (i > 100) throw new Error(`等不到牌砌好（半空 ${fly} 張、上層 ${top} 張）`); await sleep(400); } };
+    for (const r of rush ? ai.slice(0, -1) : ai) await sit(r); await set(1 + ai.length - +rush); await a.eval(REC);
+    if (rush) { await a.eval(RUSH); await sit(ai.at(-1)!); await a.until("__rush", "他開始砌牌", 9000); t0 = await a.eval<number>("__rush"); } else { await sleep(200); t0 = await a.eval<number>("performance.now()"); await a.eval(GO + ".click()"); } await a.until("MJ.at==='table'", "上桌", 15000); await sleep(300);
+    L = (await a.eval<Frame[]>("__r")).filter((f) => f.room && f.pic < .01); at = L.findIndex((f) => f.t > t0); open = L.filter((f) => f.hole > 0).length; }
+    const low = new Map<number, number>(), rise = new Set<number>(), pop = new Set<number>(), through = new Set<number>(); let hung = 0, few = 0;
+    for (const [i, f] of L.entries()) if (i > at) {
+      const was = new Map(L[i - 1].tile.map((x) => [x[0], x])), now = new Map(f.tile.map((x) => [x[0], x])), pair = new Map<number, number>();
+      /* 房號那四張翻回牆上的時候，單張的收掉、換那一大副裡的同一格畫：同一格裡收掉幾張就要接幾張，照左右的順序一張對一張（四張會一起平移，找最近的會錯開一張）。
+         掉格的時候兩張差一格的路：翻得最快的時候一毫秒走 .011（1.2 個單位、340 毫秒、兩層緩動），照動畫自己的鐘算那一格多長：這支記錄比動畫早跑，記到的是上一格的鐘擺出來的樣子 */
+      const gap = .3 + .011 * (L[i - 1].raf - (L[i - 2] ?? L[i - 1]).raf), left = L[i - 1].tile.filter((q) => q[0] < 1000 && q[1] && !now.get(q[0])?.[1]).sort((a, b) => a[2] - b[2]), come = f.tile.filter((q) => q[0] >= 1000 && q[1] && !was.get(q[0])?.[1]).sort((a, b) => a[2] - b[2]);
+      if (left.length === come.length) left.forEach((q, n) => { const c = come[n]; if (Math.hypot(c[2] - q[2], c[3] - q[3], c[4] - q[4]) < gap) pair.set(q[0], c[0]).set(c[0], q[0]); });
+      for (const [k, on, x, y, z] of f.tile) {
+        const own = was.get(k), o = on && !own?.[1] && pair.has(k) ? was.get(pair.get(k)!) : own, m = low.get(k) ?? 9; if (on) low.set(k, Math.min(m, y));
+        if (on && !o?.[1] || on && m < -.1 && y > m + .1) rise.add(k); if (!on && o?.[1] && o[3] > -.3 && !pair.has(k)) pop.add(k);
+        /* 穿過桌面的那一格，那個地方要有開著的縫：桌布是實心的 */ if (on && o && o[1] && o[3] > 0 && y <= 0) { few++; if (!f.row.some((c, r) => Math.abs((r % 2 ? x : z) - c) < .3 && Math.max(f.slot[r], L[i - 1].slot[r]) >= .6)) through.add(k); }
+      }
+      if (f.hole > 0) hung = Math.max(hung, f.tile.filter((x) => x[1] && x[3] > -.05 && Math.hypot(x[2], x[4]) < 3.4).length);
+    }
+    ok(L.length - at > 10 && few === 144 && !rise.size, `${who}，按了開始，沒有牌從桌子底下又冒出來（${rise.size} 張，看了 ${L.length - at} 格，下去了 ${few} 張）`); ok(!pop.size, `${who}，沒有牌在桌面上憑空不見（${pop.size} 張）`); ok(!through.size, `${who}，每一張都是從開著的長口下去的（${through.size} 張穿過桌布）`);
+    const both = L.filter((f) => f.hole > 0 && Math.max(...f.slot) > .01).length; ok(open > 3 && !both, `${who}，長口都關好了，中間那個口才開（疊著 ${both} 格，口開著 ${open} 格）`); ok(!hung, `${who}，口開的時候上面一張牌都沒有（${hung} 張）`);
+    /* 1600＝game.js 等收桌最多等多久：超過就不等了，桌上還有牌就換頁 */ const took = L.at(-1)!.t - t0; ok(took < 1600, `${who}，收完就換頁，沒有等到不耐煩（按下去 ${took | 0} 毫秒）`);
+    await a.eval("MJ.NET.leave()").catch(() => {}); await sleep(300);
   });
-  await step("繼續", b, async () => {
-    const solo = "document.getElementById('lbSolo').click()"; await b.go(TABLE); await b.until("window.MJ&&MJ.at", "大廳", 30000); await b.eval("MJ.NET.leave()"); await b.go(TABLE); await b.until("window.MJ&&MJ.at==='lobby'", "大廳", 30000); await b.eval(solo); await b.until(up, "開場", 30000); await sleep(800); await b.eval(GO + ".click()"); await b.until("MJ.at==='table'", "上桌", 15000); await skip(b); await b.until("MJ.mine", "輪到我", 60000);
-    await b.eval("document.getElementById('back').click()"); await b.until("MJ.at==='lobby'", "回大廳", 5000); await sleep(400); await b.eval(solo); await b.until(up, "開場", 30000); await sleep(3500); ok(await b.eval(GO + ".getAttribute('aria-label')") === "繼續", "手機，有打到一半的：繼續"); await b.eval(REC); await sleep(200); await b.eval(GO + ".click()"); await b.until("MJ.at==='table'&&!document.querySelector('.seam')", "回到牌桌", 15000); await sleep(900); await b.shot(OUT + "14-resumed.png");
-    const L = await b.eval<Frame[]>("__r"), x = L.filter((f) => f.room && f.pic < .01).at(-1)!, z = L.at(-1)!, far = Math.hypot(...[0, 1, 2].map((i) => x.cam[i] - z.cam[i])), off = Math.max(...z.face.map((u) => Math.min(...x.face.map((w) => Math.max(...u.map((v, j) => Math.abs(v - w[j])))))));      // b 案等的時候自己也坐在桌邊，多一張臉：照牌局的那三張去找
-    ok(far < .3 && Math.abs(x.cam[3] - z.cam[3]) < .5, `按繼續，換頁前鏡頭已經站在牌局的位置（差 ${far.toFixed(2)}、廣度差 ${Math.abs(x.cam[3] - z.cam[3]).toFixed(1)}）`); ok(z.face.length === 3 && off < 1.5, `三個人也在同一個地方、一樣大（最多差畫面的 ${off.toFixed(1)}%）`);
+  for (const [p, who] of [[b, "手機"], [a, "電腦"]] as [Player, string][]) await step("繼續，" + who, p, async () => {
+    const solo = "document.getElementById('lbSolo').click()"; await p.go(TABLE); await p.until("window.MJ&&MJ.at", "大廳", 30000); await p.eval("MJ.NET.leave()"); await p.go(TABLE); await p.until("window.MJ&&MJ.at==='lobby'", "大廳", 30000); await p.eval(solo); await p.until(up, "開場", 30000); await sleep(800); await p.eval(GO + ".click()"); await p.until("MJ.at==='table'", "上桌", 15000); await skip(p); await p.until("MJ.mine", "輪到我", 60000);
+    let L: Frame[] = [], x!: Frame, gap = 1e9;
+    /* 換頁前最後畫到的那一格，離換頁超過五格就不是「換頁前」：機器卡住的時候鏡頭是在那一段裡走完的。回大廳再按一次，最後一次照那一次的算 */ for (let go = 0; go < 4 && gap > 90; go++) {
+    await p.eval("document.getElementById('back').click()"); await p.until("MJ.at==='lobby'", "回大廳", 5000); await sleep(400); await p.eval(solo); await p.until(up, "開場", 30000); await sleep(3500); if (!go) ok(await p.eval(GO + ".getAttribute('aria-label')") === "繼續", who + "，有打到一半的：繼續"); await p.eval(REC); await sleep(200); await p.eval(GO + ".click()"); await p.until("MJ.at==='table'&&!document.querySelector('.seam')", "回到牌桌", 15000); await sleep(900); await p.shot(OUT + `14-resumed-${p === a ? "mac" : "ph"}.png`);
+    L = await p.eval<Frame[]>("__r"); const i = L.findLastIndex((f) => f.room && f.pic < .01); x = L[i]; gap = (L[i + 1]?.t ?? 1e9) - x.t; }
+    const z = L.at(-1)!, far = Math.hypot(...[0, 1, 2].map((i) => x.cam[i] - z.cam[i])), off = Math.max(...z.face.map((u) => Math.min(...x.face.map((w) => Math.max(...u.map((v, j) => Math.abs(v - w[j])))))));
+    ok(far < .3 && Math.abs(x.cam[3] - z.cam[3]) < .5, `${who}，按繼續，換頁前鏡頭已經站在牌局的位置（差 ${far.toFixed(2)}、廣度差 ${Math.abs(x.cam[3] - z.cam[3]).toFixed(1)}）`); ok(x.face.length === 3 && z.face.length === 3 && off < 1.5, `${who}，三個人也在同一個地方、一樣大（最多差畫面的 ${off.toFixed(1)}%）`);
   });
   for (const p of [a, b]) { const l = p.news(); console.log("紀錄：", l.slice(0, 8).join("\n   ") || "無"); }
   await a.close(); await b.close(); await net.stop().catch(() => {});
@@ -189,87 +214,79 @@ async function start() {
 type P = [number, number][];
 /** 每條邊的方向各量一次，縫最大的那個方向說了算：兩塊隔多遠，疊到是負的 */
 const apart = (a: P, b: P) => { let g = -1e9; for (const L of [a, b]) for (let i = 0; i < L.length; i++) { const p = L[i], q = L[(i + 1) % L.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!l) continue; const nx = (p[1] - q[1]) / l, ny = (q[0] - p[0]) / l, s = (M: P) => { let x = 1e9, y = -1e9; for (const [u, v] of M) { const d = u * nx + v * ny; x = Math.min(x, d); y = Math.max(y, d); } return [x, y]; }, [a0, a1] = s(a), [b0, b1] = s(b); g = Math.max(g, a0 - b1, b0 - a1); } return g; };
-/** __wait.look() 量回來的那一格：哪個字離什麼太近。字量的是畫布上真的有墨的地方，不是那三支檔自己算的框 */
+/** __wait.look() 量回來的那一格：哪個字離什麼太近。字量的是畫布上真的有墨的地方，不是 room_fit.js 自己算的框 */
 // deno-lint-ignore no-explicit-any
 function touch(o: any, keep = 2) {
   const L: string[] = [];
   for (const [i, w] of o.words.entries()) {
     const say = (k: string, d: number) => { if (d < keep) L.push(`${w.k}↔${k} ${d.toFixed(1)}`); }, x = w.p.map((q: number[]) => q[0]), y = w.p.map((q: number[]) => q[1]), box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], dots = (l: number[]) => { let m = 1e9; for (let i = 0; i < l.length; i += 2) if (l[i] > box[0] - 12 && l[i] < box[2] + 12 && l[i + 1] > box[1] - 12 && l[i + 1] < box[3] + 12) m = Math.min(m, apart(w.p, [[l[i], l[i + 1]]])); return m; }, all = (l: P[]) => l.reduce((m, q) => Math.min(m, apart(w.p, q)), 1e9);
-    say("人", dots(o.folk)); say("金線", dots(o.line)); say("牌", all(o.tiles)); for (const q of [...o.go, ...o.paper]) say(q.k, apart(w.p, q.p)); for (const v of o.words.slice(i + 1)) if (apart(w.p, v.p) < 0) say("字「" + v.k + "」", -1);
+    say("人", dots(o.folk)); say("金線", dots(o.line)); say("牌", all(o.tiles)); say("房號", all(o.code)); for (const q of o.paper) say(q.k, apart(w.p, q.p)); for (const v of o.words.slice(i + 1)) if (apart(w.p, v.p) < 0) say("字「" + v.k + "」", -1);
     say("畫面的邊", Math.min(box[0], box[1], o.W - box[2], o.H - box[3]));
   }
   return L;
 }
-async function fit(which: string[]) {
+async function fit() {
   const NINE: [string, number, number, number][] = [["橫拿", 844, 390, 2], ["橫拿矮", 844, 340, 2], ["橫拿小", 667, 375, 2], ["橫拿大", 932, 430, 2], ["直拿", 393, 852, 2], ["直拿小", 375, 667, 2], ["電腦", 1440, 900, 1], ["很寬", 2560, 1080, 1], ["很寬很大", 3440, 1440, 1]];
   const SIDE: typeof NINE = [["1116", 1116, 720, 1], ["1276", 1276, 900, 1], ["1280", 1280, 720, 1], ["1348", 1348, 860, 1], ["1512", 1512, 860, 1], ["1728", 1728, 1000, 1]], FOUR = [0, 2, 4, 6].map((i) => NINE[i]), FIVE = [0, 1, 2, 4, 6].map((i) => NINE[i]);      // SIDE＝立燈站的那一邊最容易被切到的幾種寬
   const NAMES: Record<string, string[]> = { 平常: ["Peggy", "Mo", "Gregory"], 長英文: ["Christabella", "Wilhelmmmmme", "Bartholomeus"], 長中文: ["歐陽上官諸葛", "東方不敗教主", "司馬相如先生"] };
   const p = await Page.start({ w: 844, h: 390, extra: { "/mahjong/show_start.js": "../scripts/_mjwait.js", ...SWAP } } as Parameters<typeof Page.start>[0]);
-  const size = async ([, W, H, d]: typeof NINE[number]) => { await p.size(W, H, d, H < 520 || W < H); await sleep(700); };
+  /* 真的又畫了兩格。跑到一半電腦的螢幕熄掉，這個分頁會變成 hidden、一格都不畫，量到的全是舊的那一張：講清楚再停，不要一直等 */
+  const drawn = async () => { const why = await p.eval<string>("new Promise(r=>{requestAnimationFrame(()=>requestAnimationFrame(()=>r('')));setTimeout(()=>r(document.visibilityState),15000)})"); if (why) throw new Error(`十五秒沒有畫出兩格（分頁是 ${why}；hidden 多半是螢幕熄了）：這一趟不算，重跑`); };
+  /* 換了大小，等桌子也知道了才算換好。只照時間等的話，機器忙到整秒沒有畫格子，量到的是上一個大小的字 */
+  const size = async ([t, W, H, d]: typeof NINE[number]) => { await p.size(W, H, d, H < 520 || W < H); await sleep(700); if (!await p.eval("!!(window.__wait&&__wait.on)")) return; await p.until(`(()=>{const S=__wait.K.S,c=S.canvas.parentNode;return innerWidth===${W}&&S.boxW===c.clientWidth&&S.boxH===c.clientHeight})()`, `${t}：桌子換成新的大小`, 15000); await drawn(); };
   const open = async (z: typeof NINE[number]) => { await size(z); await p.go("/mahjong/?ppl=/__ppl/&z=" + z[0]); await sleep(300); await p.until("window.MJ&&document.getElementById('lobby')&&!document.getElementById('lobby').hidden", "大廳", 30000); await p.eval("document.getElementById('lbSolo').click()"); await p.until("window.__wait&&__wait.on", "假房間", 20000); await sleep(1200); };
   // deno-lint-ignore no-explicit-any
   const look = async (): Promise<any> => { const o = await p.eval<any>("__wait.look()"); if (o.words.length < 4 || !o.line.length || !o.start.boxes.length) throw new Error("場景裡找不到字、金線或「開始」，量不到東西"); return o; };
-  /* 牌疊好、人坐定了才量：機器忙的時候疊得比較慢，照時間等會量到飛在半路上的牌；a 隔幾秒還會有人伸手洗一下牌。回停下來的那一刻量到的 */
-  const still = async (t: string) => { let a: number[] = [], far = 0, at = ""; for (let i = 0; i < 40; i++) { const o = await look(), b: number[] = [...o.tiles, ...o.go.map((g: { p: P }) => g.p), ...o.words.map((w: { p: P }) => w.p)].flat(2); far = a.length === b.length ? 0 : 1e9; b.forEach((v, k) => { const d = Math.abs(v - a[k]); if (d > far) { far = d; at = `${b[k & ~1].toFixed(0)},${b[k | 1].toFixed(0)}`; } }); if (far < .2) return o; a = b; await sleep(300); } throw new Error(`${t}：桌上一直停不下來（散牌互相推來推去的話，手機也一直在算），${at} 還在動 ${far.toFixed(1)} 點`); };
-  const room = async (w: string, n: number, who = "平常", more = "") => { await p.eval(`Object.assign(__wait.st,${JSON.stringify({ n, talk: more === "聊天", away: more === "離線", names: NAMES[who], me: who === "平常" ? "我自己" : NAMES[who][0] })});__wait.st.busy=false;__wait.swap("${w}")`); await p.until("__wait.on", `${w} 擺好`, 20000); await sleep(1600); await still(`${w} ${n} 人 ${who}${more}`); };
+  /* 牌疊好、人坐定了才量：機器忙的時候疊得比較慢，照時間等會量到飛在半路上的牌；隔幾秒還會有人伸手洗一下牌。回停下來的那一刻量到的 */
+  const still = async (t: string) => { let a: number[] = [], far = 0, at = ""; for (let i = 0; i < 40; i++) { const o = await look(), b: number[] = [...o.tiles, ...o.code, ...o.words.map((w: { p: P }) => w.p)].flat(2); far = a.length === b.length ? 0 : 1e9; b.forEach((v, k) => { const d = Math.abs(v - a[k]); if (d > far) { far = d; at = `${b[k & ~1].toFixed(0)},${b[k | 1].toFixed(0)}`; } }); if (far < .2) return o; a = b; await sleep(300); await drawn() /* 沒有畫就量兩次，當然一模一樣 */; } throw new Error(`${t}：桌上一直停不下來（散牌互相推來推去的話，手機也一直在算），${at} 還在動 ${far.toFixed(1)} 點`); };
+  const room = async (n: number, who = "平常", more = "") => { await p.eval(`Object.assign(__wait.st,${JSON.stringify({ n, talk: more === "聊天", away: more === "離線", names: NAMES[who], me: who === "平常" ? "我自己" : NAMES[who][0] })});__wait.fresh()`); await p.until("__wait.on", "擺好", 20000); await sleep(1600); await still(`${n} 人 ${who}${more}`); };
   const some = (L: string[]) => (L.length ? `有 ${L.length} 處：` : "") + L.slice(0, 6).join("；");
   try {
     await open(NINE[0]);
-    for (const w of PART === "go" ? [] : which) {
-      const hits: string[] = [], small: string[] = [], lamps: string[] = [], split: string[] = [], over: string[] = [], off: string[] = [], taps: string[] = []; let seen = 0;
+    if (PART !== "go") {
+      const hits: string[] = [], small: string[] = [], lamps: string[] = [], split: string[] = [], off: string[] = [], taps: string[] = []; let seen = 0;
       // deno-lint-ignore no-explicit-any
       const lamp = (t: string, o: any) => { for (const [k, v] of Object.entries(o.lamps as Record<string, number>)) if (v > 0) lamps.push(`${t} ${k}切掉 ${v.toFixed(0)} 點`); };
       /* 最擠的時候：開著聊天的夾板（兩個人的時候右邊那句「放一個 AI」就在它旁邊）、名字長、名字後面還要寫「離線」 */
       for (const [n, who, list, more] of [[1, "平常", NINE, ""], [3, "平常", NINE, ""], [4, "平常", NINE, ""], [2, "平常", FIVE, "聊天"], [4, "平常", FIVE, "聊天"], [2, "長英文", FIVE, "聊天"], [3, "長英文", FIVE, "聊天"], [4, "長英文", FIVE, "聊天"], [4, "長中文", FIVE, "離線"]] as [number, string, typeof NINE, string][]) {
-        await size(list[0]); await room(w, n, who, more);
+        await size(list[0]); await room(n, who, more);
         for (const z of list) {
           const t = `${z[0]} ${n} 人${who === "平常" ? "" : " " + who}${more}`; await size(z); const o = await still(t); seen++; lamp(t, o);
           for (const x of touch(o)) hits.push(t + " " + x);
           for (const x of o.words) if (x.em && x.em < 11.9) small.push(`${t} ${x.k} ${x.em.toFixed(1)}`);
           /* 「分享連結」夾在房號、「開始」、畫面的底中間：按在字的哪裡都要是它，看得到的地方至少 28 高 */
           for (const x of o.words.filter((x: { k: string }) => x.k === "分享連結")) { const X = x.p.map((q: number[]) => q[0]), Y = x.p.map((q: number[]) => q[1]), r = await p.eval<{ miss: string[]; h: number } | null>(`(()=>{const e=document.querySelector('.r2 [data-k=share]');if(!e||e.hidden)return null;const b=e.getBoundingClientRect(),m=new Set();for(const u of [.03,.25,.5,.75,.97])for(const v of [.05,.5,.95]){const t=document.elementFromPoint(${Math.min(...X)}+u*${Math.max(...X) - Math.min(...X)},${Math.min(...Y)}+v*${Math.max(...Y) - Math.min(...Y)});if(t!==e)m.add(t&&(t.dataset.k||t.className)||"外面")}return {miss:[...m],h:Math.min(b.bottom,innerHeight)-Math.max(0,b.top)}})()`); if (r && (r.miss.length || r.h < 28)) taps.push(`${t} ${r.miss.length ? "按到 " + r.miss.join("、") : "只有 " + r.h.toFixed(0) + " 高"}`); }
-          /* 「開始」不能蓋到規則那張紙，也不能蓋到尺上我自己那張頭像牌 */
-          for (const g of o.go.filter((g: { k: string }) => g.k === "開始")) for (const q of [...o.paper, ...o.go.filter((g: { k: string }) => g.k === "牌")]) { const d = apart(g.p, q.p); if (d < 0) over.push(`${t} ${q.k} ${d.toFixed(1)}`); }
-          /* 橫的：對面那位坐在桌子的中線上，他的名字也要在（b 的桌子是斜的，不算；長名字可以讓開散牌） */
-          if (w !== "b" && who === "平常" && z[1] > z[2]) for (const x of o.words.filter((x: { k: string }) => x.k === "對面")) { const d = (x.p[0][0] + x.p[1][0]) / 2 - o.mid; if (Math.abs(d) > x.em * .6) off.push(`${t} ${d.toFixed(0)} 點`); }
+          /* 橫的：對面那位坐在桌子的中線上，他的名字也要在（長名字可以讓開散牌） */
+          if (who === "平常" && z[1] > z[2]) for (const x of o.words.filter((x: { k: string }) => x.k === "對面")) { const d = (x.p[0][0] + x.p[1][0]) / 2 - o.mid; if (Math.abs(d) > x.em * .6) off.push(`${t} ${d.toFixed(0)} 點`); }
           if (n === 4) { const l = o.words.filter((x: { k: string }) => x.k === "左").length; if (l !== 1) split.push(`${t} ${l} 行`); }
         }
       }
-      ok(!over.length, `${w}：「開始」沒有蓋到便條和我那張牌 ${some(over)}`); if (w !== "0") ok(!taps.length, `${w}：「分享連結」整行字按下去都是它 ${some(taps)}`); if (w !== "b") ok(!off.length, `${w}：對面那位的名字在他正前方 ${some(off)}`);
-      await size(SIDE[0]); await room(w, 1); for (const z of SIDE) { await size(z); lamp(z[0], await look()); }
-      ok(seen === 57 && !hits.length, `${w}：桌上的字沒有碰到金線、牌、人（${seen} 張）${some(hits)}`); ok(!small.length, `${w}：桌上的字都在 12 點以上 ${some(small)}`); ok(!split.length, `${w}：「AI」跟名字寫在同一行 ${some(split)}`); ok(!lamps.length, `${w}：燈罩沒有被畫面切到 ${some(lamps)}`);
+      ok(!taps.length, `「分享連結」整行字按下去都是它 ${some(taps)}`); ok(!off.length, `對面那位的名字在他正前方 ${some(off)}`);
+      await size(SIDE[0]); await room(1); for (const z of SIDE) { await size(z); lamp(z[0], await look()); }
+      ok(seen === 57 && !hits.length, `桌上的字沒有碰到金線、牌、人（${seen} 張）${some(hits)}`); ok(!small.length, `桌上的字都在 12 點以上 ${some(small)}`); ok(!split.length, `「AI」跟名字寫在同一行 ${some(split)}`); ok(!lamps.length, `燈罩沒有被畫面切到 ${some(lamps)}`);
     }
     /* 「開始」多亮、多大。畫質那一級是開頁的時候照螢幕寬度決定的（stage11.js 的 fxTier），開著頁換大小量到的是另一級的顏色，所以每一種螢幕重開一次 */
-    const dim: Record<string, Record<string, number>> = {}, lit: typeof dim = {}, tall: Record<string, string[]> = {}, grew: Record<string, boolean> = {};
-    const three = which.filter((w) => w !== "0");
+    const dim: Record<string, number> = {}, lit: typeof dim = {}, tall: string[] = [], grew: boolean[] = [];
     for (const z of FOUR) {
-      await open(z);
-      for (const w of three) { const h = [0, 0]; for (const n of [1, 4]) { await room(w, n); await p.eval(`(b=>{for(const e of ["pointerdown","pointerleave"])b.dispatchEvent(new PointerEvent(e))})(document.querySelector('[aria-label="開始"]'))`); await sleep(400); /* 手指按到又滑開：放掉以後要跟沒按過一樣亮 */ const o = await look(), { data } = await p.cdp("Page.captureScreenshot", { format: "png" }); ((n === 1 ? dim : lit)[w] ??= {})[z[0]] = await p.eval<number>(`__wait.contrast(${JSON.stringify(data)},${JSON.stringify(o.start.boxes)})`); h[+(n > 1)] = o.start.high; await p.shot(`${OUT}fit-${w}-${n}-${z[0]}.png`); } (tall[w] ??= []).push(`${z[0]} ${h[0].toFixed(0)}→${h[1].toFixed(0)}`); grew[w] = (grew[w] ?? true) && h[1] > h[0] * 1.3; }
+      await open(z); const h = [0, 0];
+      for (const n of [1, 4]) { await room(n); await p.eval(`(b=>{for(const e of ["pointerdown","pointerleave"])b.dispatchEvent(new PointerEvent(e))})(document.querySelector('.r2 [data-k=go]'))`); await sleep(400); /* 手指按到又滑開：放掉以後要跟沒按過一樣亮 */ const o = await look(), { data } = await p.cdp("Page.captureScreenshot", { format: "png" }); (n === 1 ? dim : lit)[z[0]] = await p.eval<number>(`__wait.contrast(${JSON.stringify(data)},${JSON.stringify(o.start.boxes)})`); h[+(n > 1)] = o.start.high; await p.shot(`${OUT}fit-${n}-${z[0]}.png`); }
+      tall.push(`${z[0]} ${h[0].toFixed(0)}→${h[1].toFixed(0)}`); grew.push(h[1] > h[0] * 1.3);
     }
-    /* 按下去：頭一百毫秒，那兩個字還在原來的地方，只是開始動。C 到齊的時候站在中間、大一號，收桌要從那裡接下去 */
-    const jump: Record<string, string[]> = {}, far: Record<string, number> = {};
-    for (const z of [NINE[0], NINE[6]]) { await size(z); for (const w of three) { let a: number[] = [], b: number[][] = []; for (let i = 0; i < 6 && !b.length; i++) { await room(w, 4); const L = await p.eval<number[][]>("__wait.press(300)"); a = L[0]; b = L.slice(1).filter((l) => l[0] <= 100); /* 機器忙，一百毫秒內一格都沒畫到就重按一次：比較晚的格子本來就收到半路了 */ } if (!b.length) throw new Error("按下「開始」之後一直拍不到前一百毫秒"); const d = Math.max(...b.map((l) => Math.hypot(l[1] - a[1], l[2] - a[2]) / a[3])), e = Math.max(...b.map((l) => Math.abs(l[3] / a[3] - 1))); far[w] = Math.max(far[w] ?? 0, d, e); (jump[w] ??= []).push(`${z[0]} 移了 ${d.toFixed(2)} 個字高、大小差 ${(e * 100).toFixed(0)}%`); } }
-    /* 最後一位剛坐下：「開始」自己走到中間、變大。走的每一格，正中央按下去都要是它 */
-    const wrong: Record<string, string[]> = {}, dash: Record<string, string[]> = {}, rush: Record<string, number> = {}, slow: Record<string, string[]> = {}, most: Record<string, number> = {}, redo: Record<string, string> = {};
-    for (const z of [NINE[0], NINE[4], NINE[6]]) { await size(z); for (const w of which) { await room(w, 3); await p.eval("__wait.set({n:4})"); const L = await p.eval<[number, string][]>("__wait.aim(3600)"), b = L.filter((l) => l[1] !== "開始"); if (L.length < 20) throw new Error("「開始」走過去的時候一格都沒量到"); if (b.length) (wrong[w] ??= []).push(`${z[0]} 有 ${b.length} 格按到「${b[0][1]}」（第 ${b[0][0].toFixed(0)}～${b.at(-1)![0].toFixed(0)} 毫秒）`); } }
-    /* 走到一半就按：停在那裡收，不准一邊倒下一邊往中間衝（會從躺平的房號裡面穿過去） */
-    await size(NINE[6]); for (const w of which) for (const ms of [60, 200, 320]) { await room(w, 3); await p.eval("__wait.st.n=4"); const d = await p.eval<number | null>(`__wait.rush(${ms},200)`); if (d === null && w !== "a") throw new Error(`${w} 的「開始」一直沒動，量不到走到一半`); rush[w] = Math.max(rush[w] ?? 0, d ?? 0); (dash[w] ??= []).push(d === null ? "它不走" : `動了 ${ms} 毫秒按，又走 ${d.toFixed(2)} 張牌寬`); }
-    /* 收桌多久。平板直拿的牌最大，最容易算錯什麼時候該走。a 案要等伺服器回話才開口，這裡沒有伺服器，量不到（真的連線那一段在 start） */
-    const here = which.filter((w) => w !== "a");
-    for (const z of [["平板直拿", 768, 1024, 2], ["大平板直拿", 1024, 1366, 1], NINE[4], NINE[6]] as typeof NINE) { await size(z); for (const w of here) { await room(w, 4); const o = await p.eval<{ ms: number; open: boolean }>("__wait.shut()"); most[w] = Math.max(most[w] ?? 0, o.open ? o.ms : 9e3); (slow[w] ??= []).push(`${z[0]} ${o.ms.toFixed(0)}${o.open ? "" : "（口沒開）"}`); } }
-    /* 沒開成，桌子正倒著放回來，又要收：等它放好再收一次 */
-    await size(NINE[6]); for (const w of here) { await room(w, 4); const o = await p.eval<{ ms: number; open: boolean }>("__wait.shut(true)"); redo[w] = o.open ? "" : `收了 ${o.ms.toFixed(0)} 毫秒，口沒開`; }
-    const f = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join("、");
-    for (const w of which) {
-      if (w !== "0") {
-      const d = Object.values(dim[w]); if (w === "a") ok(d.every((v) => v >= 4.5 && v <= 5.5) && Object.keys(dim.a).every((k) => lit.a[k] > dim.a[k] * 1.5), `a：還沒到齊的「開始」每一種螢幕一樣暗（${f(dim.a)}），到齊才亮（${f(lit.a)}）`);
-      else ok(d.every((v) => v >= 3), `${w}：還沒到齊的「開始」讀得到（${f(dim[w])}）`);
-      ok(far[w] < .5, `${w}：按下「開始」從原地接著走（${jump[w].join("、")}）`);
-      ok(grew[w], `${w}：人到齊「開始」變大 ${tall[w].join("、")}`);
-      }
-      ok(!wrong[w], `${w}：「開始」走到哪，按下去都是它 ${(wrong[w] ?? []).join("、")}`); ok(rush[w] < .35, `${w}：走到一半就按，停在那裡收（${dash[w].join("、")}）`);
-      if (here.includes(w)) ok(most[w] < 1300, `${w}：桌子收得完、不發呆（${slow[w].join("、")} 毫秒）`); if (here.includes(w)) ok(!redo[w], `${w}：沒開成，桌子放回去到一半又要收，照樣收好 ${redo[w]}`);
-    }
+    const f = (o: typeof dim) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join("、"), d = Object.values(dim);
+    ok(d.length === 4 && d.every((v) => v >= 4.5 && v <= 5.5) && Object.keys(dim).every((k) => lit[k] > dim[k] * 1.5), `還沒到齊的「開始」每一種螢幕一樣暗（${f(dim)}），到齊才亮（${f(lit)}）`); ok(grew.every(Boolean), `人到齊「開始」變大 ${tall.join("、")}`);
+    /* 按下去：頭一百毫秒，那兩個字還在原來的地方，只是開始動 */
+    const jump: string[] = []; let far = 0;
+    for (const z of [NINE[0], NINE[6]]) { await size(z); let a: number[] = [], b: number[][] = []; for (let i = 0; i < 6 && !b.length; i++) { await room(4); const L = await p.eval<number[][]>("__wait.press(300)"); a = L[0]; b = L.slice(1).filter((l) => l[0] <= 100); /* 機器忙，一百毫秒內一格都沒畫到就重按一次：比較晚的格子本來就收到半路了 */ } if (!b.length) throw new Error("按下「開始」之後一直拍不到前一百毫秒"); const m = Math.max(...b.map((l) => Math.hypot(l[1] - a[1], l[2] - a[2]) / a[3])), e = Math.max(...b.map((l) => Math.abs(l[3] / a[3] - 1))); far = Math.max(far, m, e); jump.push(`${z[0]} 移了 ${m.toFixed(2)} 個字高、大小差 ${(e * 100).toFixed(0)}%`); }
+    ok(far < .5, `按下「開始」從原地接著走（${jump.join("、")}）`);
+    /* 最後一位剛坐下：「開始」自己變大。變的每一格，正中央按下去都要是它 */
+    const wrong: string[] = []; for (const z of [NINE[0], NINE[4], NINE[6]]) { await size(z); await room(3); await p.eval("__wait.set({n:4})"); const L = await p.eval<[number, string][]>("__wait.aim(3600)"), b = L.filter((l) => l[1] !== "開始"); if (L.length < 20) throw new Error("「開始」變大的時候一格都沒量到"); if (b.length) wrong.push(`${z[0]} 有 ${b.length} 格按到「${b[0][1]}」（第 ${b[0][0].toFixed(0)}～${b.at(-1)![0].toFixed(0)} 毫秒）`); }
+    ok(!wrong.length, `「開始」一路變大，按下去都是它 ${wrong.join("、")}`);
+    /* 收桌多久。平板直拿的牌最大，最容易算錯什麼時候該走 */
+    type Shut = { ms: number; open: boolean }; const slow: string[] = []; let most = 0;
+    for (const z of [["平板直拿", 768, 1024, 2], ["大平板直拿", 1024, 1366, 1], NINE[4], NINE[6]] as typeof NINE) { await size(z); await room(4); const o = await p.eval<Shut>("__wait.shut()"); most = Math.max(most, o.open ? o.ms : 9e3); slow.push(`${z[0]} ${o.ms.toFixed(0)}${o.open ? "" : "（口沒開）"}`); }
+    ok(most < 1300, `桌子收得完、不發呆（${slow.join("、")} 毫秒）`);
+    /* 沒開成，桌子正倒著放回來，又要收：從半路接著收 */
+    await size(NINE[6]); await room(4); const o = await p.eval<Shut>("__wait.shut(true)"); ok(o.open && o.ms < 1300, `沒開成，桌子放回去到一半又要收，照樣收好（${o.ms.toFixed(0)} 毫秒${o.open ? "" : "，口沒開"}）`);
   } catch (e) { ok(false, "等待畫面的字：" + (e as Error).message.slice(0, 300)); await p.shot(OUT + "bad-fit.png").catch(() => {}); }
   await p.close();
 }
@@ -278,5 +295,5 @@ const want = (k: string) => !PART || PART === k;
 if (want("room")) await room();
 if (want("back")) await back();
 if (want("start")) await start();
-if (want("fit") || PART === "go") await fit((Deno.args[2] ?? (PART === "go" ? "0,a,b,c" : "a,b,c")).split(","));
+if (want("fit") || PART === "go") await fit();
 console.log(bad ? `壞了 ${bad} 條` : "全部過"); Deno.exit(bad ? 1 : 0);

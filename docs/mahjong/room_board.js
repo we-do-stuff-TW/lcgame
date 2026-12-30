@@ -1,4 +1,4 @@
-/* 平面的人：素材庫的去背頭像貼在一塊紙板上。房間裡排在桌前的自己、選角色那一排牌面、立體的人載不到時坐在桌邊的，都用這支。 */
+/* 平面的人：素材庫的去背頭像貼在一塊紙板上。立體的人載得慢、載不到時坐在桌邊的那幾位；選角色那一排牌面上的臉也從這裡拿圖（tex、headOf）。 */
 import { THREE, PPL } from "./show_kit.js";
 
 /* 頭像做成貼圖，同一位只做一次；拿不到回 null，下次再問 */
@@ -15,16 +15,16 @@ const shape = map => {
   for(let y = 0; y < M; y++) for(let i = 0; i < M; i++){ const on = k => k >= 0 && k < M && d[(y * M + k) * 4 + 3] > 120; if(!on(i)) continue; const a = i; while(on(i)) i++; if(i - a > 2) quad(P, T, a / M - .5, i / M - .5, .5 - (y + 1) / M, .5 - y / M); }
   for(let k = 0; k < P.length / 12; k++) I.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); return {P, T, I};
 };
-/* h＝高。side＝左右兩家；bare＝不接下面那一截；fade＝整個下半淡掉（房間頁排在桌前的人） */
+/* h＝高。side＝左右兩家；bare＝不接下面那一截 */
 export function board(h, o){
-  o = o || {}; const mat = new THREE.MeshBasicMaterial({transparent:true, alphaTest:.03, depthWrite:false, color:0xe9dcc8, toneMapped:true}), f = `${+!!o.side}${+!!o.bare}${+!!o.fade}`;
+  o = o || {}; const mat = new THREE.MeshBasicMaterial({transparent:true, alphaTest:.03, depthWrite:false, color:0xe9dcc8, toneMapped:true}), f = `${+!!o.side}${+!!o.bare}`;
   mat.customProgramCacheKey = () => "board" + f;
   mat.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <project_vertex>", "#include <project_vertex>\nvRoom = (modelMatrix * vec4(position, 1.)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <map_fragment>", `#ifdef USE_MAP      /* 照片還沒到、先在背後編好的時候沒有這張圖 */
     vec4 px = texture2D(map, vec2(vMapUv.x, max(vMapUv.y, .012)));
     float leg = clamp(-vMapUv.y / ${LEG.toFixed(2)}, 0., 1.); px.rgb *= mix(1., .03, smoothstep(-.42, .1, leg - max(vMapUv.y, 0.) * 2.4));
-    ${o.fade ? "px.a *= smoothstep(.02, .26, vMapUv.y);" : o.bare ? "px.a *= step(0., vMapUv.y);" : "px.a *= 1. - smoothstep(.12, .8, leg + max(0., abs(vMapUv.x - .5) - .2) * 3.4 * step(vMapUv.y, 0.) + max(0., abs(vMapUv.x - .5) - .3) * 1.6 * smoothstep(.1, 0., vMapUv.y));"}
+    ${o.bare ? "px.a *= step(0., vMapUv.y);" : "px.a *= 1. - smoothstep(.12, .8, leg + max(0., abs(vMapUv.x - .5) - .2) * 3.4 * step(vMapUv.y, 0.) + max(0., abs(vMapUv.x - .5) - .3) * 1.6 * smoothstep(.1, 0., vMapUv.y));"}
     ${o.side ? `px.a *= mix(1., smoothstep(.03, .62, vRoom.y), 1. - smoothstep(${RIM} - .3, ${RIM}, abs(vRoom.x)));` : ""}
     diffuseColor *= px;
     #endif`); };

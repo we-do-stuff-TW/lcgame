@@ -1,16 +1,16 @@
 /* 一個人打的開場：同一張桌子、同一套換角色，另外三位是電腦。畫面在 room_scene.js。
    開始、重新開始、回大廳都是按原本那一頁的那幾顆（它還在底下，只是看不見），流程只有一份。頭像拿不到就露出原本那一頁。 */
-import { PPL, sleep, stood } from "./show_kit.js";
+import { PPL, sleep, cloak, stood } from "./show_kit.js";
 import { castTable, isCast } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
-import { scene } from "./room_pick.js";
+import { scene } from "./room_scene.js";
 
 const saved = () => { try{ return JSON.parse(localStorage.getItem("mj.save") || "null"); }catch(e){ return null; } };
 export default async K => {
   const {MJ} = K, $ = id => document.getElementById(id), old = $("start"), now = MJ.now("menu"); if(!now) return K.end();
   let has = now.has, S = has ? saved() : null, four = S && Array.isArray(S.cast) && S.cast.length === 4 && S.cast.every(isCast) ? S.cast.slice() : castTable(MJ.wish, Math.random), going = false, R = null;
   MJ.bench = four;
-  const hide = K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; const face = PPL.face(four[0]); PPL.names(); let img = await Promise.race([face, sleep(900)]); K.live();
+  const hide = cloak(K, old); const face = PPL.face(four[0]); PPL.names(); let img = await Promise.race([face, sleep(900)]); K.live();
   if(!img){ hide(); img = await face; K.live(); if(!img) return K.end(); }
   while(document.querySelector("dialog[open]")) await K.wait(300);
 

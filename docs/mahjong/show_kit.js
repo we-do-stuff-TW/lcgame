@@ -30,9 +30,11 @@ export const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* 換到一頁，最多等它站好多久。大廳那塊灰底（game.js 的 dawn）跟下面的 stood 用同一個數字：各等各的話，灰底掀開了兩邊都還沒有東西 */
 export const STAND = 1500;
-/* 等待畫面：立體的站好了（w）才把原本那一頁的遮拿掉（show），那時候它已經藏在立體的後面。以前是先拿掉再等，立體的那一案晚到的時候，會先看到平面的房間頁，過幾秒整頁換掉。
-   從掛上去算起超過 STAND 還沒站好才露出原本那一頁：要用的東西它都有。站不起來（丟例外）也會露 */
-export const stood = async (K, w, show) => { const t = K.later(Math.max(0, STAND - (performance.now() - K.t0)), show); try{ return await w; }finally{ clearTimeout(t); show(); } };
+/* 等待畫面：立體的站好了（w）才把原本那一頁的遮拿掉（show），那時候它已經藏在立體的後面。以前是先拿掉再等，立體的晚到的時候，會先看到平面的房間頁，過幾秒整頁換掉。
+   從進這一頁算起超過 STAND 還沒站好才露出原本那一頁：要用的東西它都有。站不起來（丟例外）也會露。
+   cloak 遮上，回傳的那支就是 show。檔案晚到、它已經露出來給人用了，就不遮：遮了會先變成一張空桌子，還把打到一半的字抽走。立體的好了直接蓋上去 */
+export const cloak = (K, old) => { if(performance.now() - K.came >= STAND) return () => {}; const show = K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; return show; };
+export const stood = async (K, w, show) => { const t = K.later(Math.max(0, STAND - (performance.now() - K.came)), show); try{ return await w; }finally{ clearTimeout(t); show(); } };
 const all = Object.assign({}, GLYPH, GLYPH2);
 export const glyphPath = ch => all[ch][0];
 export const glyph = (ch, w) => `<svg viewBox="-520 -520 1040 1040" stroke-width="${w || 26}" stroke-linejoin="round" aria-hidden="true"><path d="${all[ch][0]}"/></svg>`;
@@ -43,7 +45,7 @@ export class Gone extends Error { get name(){ return "Gone"; } }      /* 名字�
 /* game＝window.MJ 那一包；list＝show.js 的 SHOWS；only＝網址上的 ?show= */
 export function createShow({game, list, only}){
   const TB = game.TB, SND = game.SND, S = TB.debug().S, kits = [], use = list.filter(x => only === null || only === undefined || only.split(",").includes(x.name));
-  let page = "", turn = 0, bag = {}, last = 0, ready = Promise.resolve();
+  let page = "", turn = 0, bag = {}, last = 0, came = 0 /* 什麼時候進這一頁的 */, ready = Promise.resolve();
   const files = new Map(), mods = {}, file = x => { if(!files.has(x.name)) files.set(x.name, x.load().then(m => mods[x.name] = m).catch(e => { console.warn("這一題載不到 " + x.name, e && e.message || e); files.delete(x.name); return null; })); return files.get(x.name); };
 
   /* ---- 一題壞了只拆那一題 ---- */
@@ -69,7 +71,7 @@ export function createShow({game, list, only}){
 
   class Kit {
     constructor(name){
-      Object.assign(this, {name, MJ:game, TB, E:game.E, SND, S, THREE, store:PPL, reduced, undo:[], ticks:new Set(), draws:new Set(), ears:{}, slots:{}, gates:{}, dead:false, t0:performance.now()});
+      Object.assign(this, {name, MJ:game, TB, E:game.E, SND, S, THREE, store:PPL, reduced, undo:[], ticks:new Set(), draws:new Set(), ears:{}, slots:{}, gates:{}, dead:false, t0:performance.now(), came});
       this.gone = new Promise(r => { this.bye = r; });
     }
     get D(){ return TB.view(); }                     /* 牌桌現在擺成什麼樣 */
@@ -141,7 +143,7 @@ export function createShow({game, list, only}){
     /* 有沒有哪一題說它會做這件事（檔案裡 export const 那個字 = true）。那一頁還沒掛上也問得到 */
     can:what => use.some(x => mods[x.name] && mods[x.name][what] === true),
     enter(p){
-      if(p === page) return ready; page = p; const me = ++turn; for(const k of kits.slice().reverse()) k.end(); kits.length = 0; bag = {}; const L = use.filter(x => x.at === p);
+      if(p === page) return ready; page = p; came = performance.now(); const me = ++turn; for(const k of kits.slice().reverse()) k.end(); kits.length = 0; bag = {}; const L = use.filter(x => x.at === p);
       return ready = !p || !L.length ? Promise.resolve() : Promise.all(L.map(file)).then(ms => { ms.forEach((m, i) => { if(me !== turn || !m) return; const k = new Kit(L[i].name); kits.push(k); safe(k, m.default, k); }); });
     },
     /* 這一頁的模組都掛好了（最多等 ms） */

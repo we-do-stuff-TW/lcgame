@@ -1,11 +1,11 @@
-/* 等待畫面 a（wait_a.js）桌邊的人：走進來坐下、起來走掉、砌自己面前那排牌。
+/* 等待畫面（room_scene.js）桌邊的人：走進來坐下、起來走掉、砌自己面前那排牌。
    人不准憑空出現：從畫面外面走進來，椅子往後拉、坐上去、椅子靠進來。走路和腿是抓位那一份（grab_walk.js），不另外寫；它認得的是「從第幾個位子繞到第幾個位子」，
    所以進來＝從隔壁那個位子的外面（離桌子很遠，畫面看不到的地方）繞過來，走掉＝倒過來。
-   只有兩種不用走：本來就坐著的（這一頁還沒給人看之前就擺好，見 wait_a.js 的 show），和同一個位子換樣子（電腦讓出角色、朋友換角色、我自己換）。換樣子的時候舊的先坐著，新的好了同一格換過去，中間不會空一下。
+   只有兩種不用走：本來就坐著的（這一頁還沒給人看之前就擺好，見 room_scene.js 的 show），和同一個位子換樣子（電腦讓出角色、朋友換角色、我自己換）。換樣子的時候舊的先坐著，新的好了同一格換過去，中間不會空一下。
    按了開始：還在走過來的走快一點，桌子收好的時候剛好坐定（hurry）。換頁抄最後那一格的時候，把每個人坐在哪、多大、手放哪交給下一頁（seam.people），它從同一個樣子開始動，臉才不會疊成兩層。
    接回打到一半的那一桌（繼續）沒有人來接這份資料，牌桌一上來大家就在自己的椅子上：這裡先坐到那個位置去（desk）。
-   模型載得慢、載不到：wait_a.js 用平面照片頂著。照片已經坐著了，立體的到了就在原地換，不再走進來一次。動作與長相是同一支 actor.js。 */
-import { THREE, PPL, reduced, sleep } from "./show_kit.js";
+   模型載得慢、載不到：room_scene.js 用平面照片頂著。照片已經坐著了，立體的到了就在原地換，不再走進來一次。動作與長相是同一支 actor.js。 */
+import { THREE, reduced, sleep } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { hand } from "./actor_acts.js";
 import { CHAIR as TABLE, wall, chair } from "./people.js";
@@ -13,7 +13,7 @@ import { entry, carry } from "./folk.js";
 import { seam } from "./seam.js";
 import { trip, legs, tall, plant, sink, shade, OUT } from "./grab_walk.js";
 
-const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), lim = (a, x, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, sm = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); }, near = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
+const lim = (a, x, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, sm = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); }, near = a => a - Math.round(a / Math.PI / 2) * Math.PI * 2;
 /* 橫的跟牌桌同一張表，進牌桌的時候人才不會忽大忽小。直拿時三家排在對面，坐得開一點、大一點：這裡桌上沒有牌要讓 */
 export const CHAIR = {
   wide:Object.assign({0:{p:[0, -.88, 6.85], face:Math.PI, to:0, k:1}}, TABLE.wide),

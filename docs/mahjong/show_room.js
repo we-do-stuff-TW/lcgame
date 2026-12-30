@@ -1,20 +1,20 @@
 /* 連線的房間：桌邊換人。畫面在 room_scene.js，這裡只回答它問的：誰坐著、能不能按、送出去成不成。
    判斷和送出全部走 lobby.js 的 desk（跟原本那一頁同一份），這裡不另外記座位或規則。
    原本那一頁還在底下：頭像拿不到、伺服器還沒有角色這件事、這一題壞掉，就把它露出來，什麼都不缺。 */
-import { PPL, sleep, stood } from "./show_kit.js";
+import { PPL, sleep, cloak, stood } from "./show_kit.js";
 import { isCast } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
-import { scene } from "./room_pick.js";
+import { scene } from "./room_scene.js";
 
 const SIDE = 760;                                     /* chat.js 換長相的那條線：窄的用最下面那條，寬的用一整欄 */
 export default async K => {
   const {MJ} = K, {NET, L} = MJ, D = L.desk, old = document.getElementById("room"), four = () => { const l = NET.room ? NET.around() : []; return l.length === 4 && isCast(l[0].ch) && l.every(s => s.kind === "open" || isCast(s.ch)); };
   if(!four()) return K.end();
   /* 頭像還沒到：先等一下下，超過就先給原本那一頁用，到了再換過來 */
-  const hide = K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; const face = PPL.face(NET.around()[0].ch); PPL.names(); let img = await Promise.race([face, sleep(900)]); K.live();
+  const hide = cloak(K, old); const face = PPL.face(NET.around()[0].ch); PPL.names(); let img = await Promise.race([face, sleep(900)]); K.live();
   if(!img){ hide(); img = await face; K.live(); if(!img) return K.end(); }
-  /* 他已經在原本那一頁打字、改規則了：不要從手底下抽走 */
-  const using = () => document.body.classList.contains("rm-set") || old.contains(document.activeElement) && document.activeElement.tagName === "INPUT" || MJ.CHAT.open; const idle = async () => { while(using()) await K.wait(400); if(!four()) K.end(); K.live(); }; await idle();
+  /* 這一題或頭像晚到，他已經在原本那一頁打字、改規則了：不要從手底下抽走 */
+  const using = () => document.body.classList.contains("rm-set") || old.contains(document.activeElement) && document.activeElement.tagName === "INPUT" || MJ.CHAT.open; while(using()) await K.wait(400); if(!four()) K.end(); K.live();
 
   K.TB.doze(false); K.on(() => K.TB.doze(true));      /* 牌桌在大廳和原本的房間頁是睡著的 */
   /* 聊天那兩塊是 chat.js 的，搬到夾板上，拆掉時放回去。晚一步放：牌局開始的那一刻它還要知道剛剛是不是正在打字 */
@@ -36,5 +36,5 @@ export default async K => {
     copy:f => D.copy(f), share:f => D.share(f), change:p => D.change(p),
   };
   K.css(`@media (max-width:${SIDE}px){.r2-ch>.ch{display:none!important}}@media (min-width:${SIDE + 1}px){.r2-ch>.ch-bar{display:none!important}}`);
-  const R = await stood(K, scene(K, A, idle), hide); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
+  const R = await stood(K, scene(K, A), hide); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
 };

@@ -11,19 +11,19 @@
 //   抄不到畫面、切出去才回來、蓋著的時候轉方向、看不見的頂列按不到、按了繼續又按重新開始、滑到一半離開再進來
 //   抓位演到一半轉成橫的，遠的兩位整顆頭還在；按了繼續一直點同一個地方，牌不會自己打出去，停一下再點、用推的都照樣打得出去
 //  ---- wait：等很久 ----
-//   等待畫面慢慢才載到：先不露原本那一頁，太久才露；減少動態的時候鍵盤的焦點不掉；連線慢：兩秒後說連線中、可以回大廳；登入過期又慢：按了回大廳就不再帶去登入
-//  ---- guest：連線的客人，開始是別人按的（等待畫面 a、b、c 三案；本機的伺服器，不碰線上）----
-//   桌上收乾淨才換頁、鏡頭接得上；a 案正在對面換角色的時候開局，直接淡過去、不轉半圈；b 案直拿，掀開之後桌子不轉（轉的話遠處的人會滑過去）；房主自己那邊不收第二次
+//   等待畫面慢慢才載到：先不露原本那一頁，太久才露，露出來了就一直留到立體的蓋上去；減少動態的時候鍵盤的焦點不掉、沒開成桌子照樣擺回來；連線慢：兩秒後說連線中、可以回大廳；登入過期又慢：按了回大廳就不再帶去登入
+//  ---- guest：連線的客人，開始是別人按的（電腦、直拿；本機的伺服器，不碰線上）----
+//   桌上收乾淨才換頁、鏡頭接得上、人沒有換；正在對面換角色的時候開局，直接淡過去、不轉半圈；房主自己那邊不收第二次
 //  ---- odd：等客人收桌子的時候出事 ----
 //   等的時候離開、位子不見了、那一頁一直沒說好、等到一半牌局又不開了：都不准卡住
 // 每一格都在頁面裡記下來再看：眼睛和截圖都會漏掉只有一兩格的東西。
 // 改弄壞一條看它會不會變紅：TAMPER=hush（不蓋那塊底）、TAMPER=seam（不蓋最後那一格）、TAMPER=lead（鏡頭不從上一頁的地方出發）、
-//   TAMPER=gate（客人不等桌子收好）、TAMPER=wide（在對面也留下來收桌子）、TAMPER=spin（在對面也從那裡滑過來）、TAMPER=tilt（直拿的桌子照樣從正的轉過去）、TAMPER=again（房主也再收一次）、TAMPER=hop（等完不看人還在不在這一頁）、TAMPER=cap（一直等下去）
+//   TAMPER=gate（客人不等桌子收好）、TAMPER=wide（在對面也留下來收桌子）、TAMPER=spin（在對面也從那裡滑過來）、TAMPER=again（房主也再收一次）、TAMPER=hop（等完不看人還在不在這一頁）、TAMPER=cap（一直等下去）
 //   TAMPER=ready（不先備）、TAMPER=lights（編的時候燈的數目跟牌桌不一樣，坐到牌桌前用不到）、TAMPER=drop（離開房間不丟）
-//   TAMPER=folk（人不從上一頁的樣子開始）、TAMPER=hand（手沒有接過來）、TAMPER=met（接回來的桌子不等人到齊）、TAMPER=early（伺服器說開了就當成沒開成）、TAMPER=seats（說開了就照抓完位的座位擺）、TAMPER=tidy（桌上不收就換頁）、TAMPER=pit（口裡面一片黑）、TAMPER=depth（口的遠近是平的）、TAMPER=skim（盤子進出的時候一塊一塊藏）、TAMPER=well（中央盤上來的時候口沒開）、TAMPER=undo（沒開成，桌子不擺回來）
+//   TAMPER=folk（人不從上一頁的樣子開始）、TAMPER=hand（手沒有接過來）、TAMPER=met（接回來的桌子不等人到齊）、TAMPER=early（伺服器說開了就當成沒開成）、TAMPER=seats（說開了就照抓完位的座位擺）、TAMPER=tidy（桌上不收就換頁）、TAMPER=pit（口裡面一片黑）、TAMPER=depth（口的遠近是平的）、TAMPER=skim（盤子進出的時候一塊一塊藏）、TAMPER=well（中央盤上來的時候口沒開）、TAMPER=undo（沒開成，桌子不擺回來）、TAMPER=flat（減少動態的時候收了多少沒有記）、TAMPER=lid（口只開到六成就換頁）
 //   TAMPER=copy（抄不到就不蓋）、TAMPER=away（只聽「切走」那一下）、TAMPER=turn（轉方向不管那張圖）、TAMPER=stale（轉方向還留著上一頁的人和鏡頭）、TAMPER=bar（頂列只是透明）、TAMPER=here（按過繼續還收重新開始）、TAMPER=land（上一趟還在滑的鏡頭不作廢）
 //   TAMPER=still（身體和頭交給彈簧，圖還沒淡掉就轉走）、TAMPER=wait（圖還在就開始換）、TAMPER=soft（一下子換過去）、TAMPER=greet（牌桌不接）、TAMPER=crown（照桌子擺正的時候量）、TAMPER=blur（一掀開就收）、TAMPER=same（同一串的下一下就算數）、TAMPER=stay（按了回大廳還是去登入）、TAMPER=late（回大廳之後，路上那一趟還是把人帶走）
-//   TAMPER=stood（一慢就露出原本那一頁）、TAMPER=focus（減少動態時補間剩一點點）、TAMPER=follow（鈕換了焦點不跟）、TAMPER=out（等再久也沒有回大廳）
+//   TAMPER=stood（一慢就露出原本那一頁）、TAMPER=cloak（原本那一頁露出來了又遮回去）、TAMPER=focus（減少動態時補間剩一點點）、TAMPER=follow（鈕換了焦點不跟）、TAMPER=out（等再久也沒有回大廳）
 //   不相干的幾條可以一起弄壞：TAMPER=copy,away,bar。每一條紅的是哪一行，還是要一行一行對
 //   鏡頭跳的那幾格印出來：DUMP=1
 // 抓不到的：看起來舒不舒服、真手機上編材質要多久。
@@ -33,15 +33,14 @@ const PART = Deno.args[0] ?? "", part = (n: string) => !PART || PART === n;
 let bad = 0; const ok = (c: unknown, m: string) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) bad++; };
 const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, string, string]> = {
   hush: ["seam.js", "get on(){ const e = cover(); return", "get on(){ const e = cover(); if(e) e.hidden = true; return"],
-  seam: ["game.js", "try{ seam.hold(TB, true); }catch(e){ console.error(e); }", ""],
+  seam: ["game.js", "try{ seam.hold(TB, !back); }catch(e){ console.error(e); }", ""],
   ready: ["grab_ready.js", "if(this.dead || !this.gen) return false;", "return false;"],
   lights: ["grab_ready.js", "if(o.isLight) L.push(o);", "if(o.isLight && L.length < 2) L.push(o);"],
   drop: ["grab_ready.js", 'K.on(() => { if(MJ.SHOW.page !== "table") ready.drop(); });', ""],
   gate: ["game.js", 'SHOW.gate("leave", null, 1600, true)', "Promise.resolve()"],
   wide: ["seam.js", "const WIDE = 1.2,", "const WIDE = 99,"],
   spin: ["seam.js", "from = far ? null : read(S.camera)", "from = read(S.camera)"],
-  tilt: ["grab_disc.js", "if(K.port && Math.abs(seam.az - R.a * Q) < .4)", "if(false)"],
-  again: ["wait_a.js", 'K.gate("leave", () => { if(tidied) return tidied;', 'K.gate("leave", () => { if(tidied){ tidied = null; swept = dive = mouth = 0; return tidy(); }'],
+  again: ["room_scene.js", 'K.gate("leave", () => { if(tidied) return tidied;', 'K.gate("leave", () => { if(tidied){ tidied = null; swept = dive = mouth = 0; return tidy(); }'],
   hop: ["game.js", "off = () => { if(h !== hop) return true;", "off = () => { return false;"],
   cap: ["game.js", 'SHOW.gate("leave", null, 1600, true)', 'SHOW.gate("leave", null, 160000, true)'],
   folk: ["seam.js", "folk = !far && who ? who() : [];", "folk = [];"],
@@ -49,11 +48,13 @@ const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, strin
   met: ["game.js", "SHOW.bag.sit.missing()) await beat();", "false) await beat();"],
   early: ["show_room.js", 'D.busy("start") || !!NET.room && NET.room.phase !== "lobby"', 'D.busy("start")'],
   seats: ["show_room.js", 'if(!NET.room || last && NET.room.phase !== "lobby") return last;', "if(!NET.room) return last;"],
-  tidy: ["room_scene.js", "gone = k; draw(); if(k >= 1) ok();", "if(k >= 1) ok();"],
+  tidy: ["room_scene.js", "clean = ok; o.goal =", "ok(); o.goal ="],
   pit: ["table_pit.js", "gl_FragColor = vec4(col, 1.);", "gl_FragColor = vec4(vec3(.003), 1.);"],
   depth: ["table_pit.js", "if(uReal > .5){", "if(false){"],
   well: ["grab_base.js", "well.visible = k < 1;", "if(k >= 1) well.visible = false;"],
-  undo: ["room_scene.js", "starting = false; undo();", "starting = false;"],
+  undo: ["room_scene.js", "if(starting !== 3 && (starting === 2 || tuck)) undo();", ""],
+  lid: ["room_scene.js", "B.mouth(mouth); fin();", "B.mouth(mouth * .6); fin();"],
+  flat: ["room_scene.js", "swept = stop = B.pack().all;", "swept = B.pack().all;"],
   skim: ["grab_disc.js", "skim.at = v;", "skim.at = v; ring.visible = v > .5;"],
   copy: ["seam.js", "if(!p){ slate(); return true; }", "if(!p) return true;"],
   away: ["grab_base.js", "let left = document.hidden ? performance.now() : 0;", "let left = 0;"],
@@ -63,6 +64,7 @@ const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, strin
   here: ["game.js", 'const here = () => at === "start" && !leaving;', "const here = () => true;"],
   land: ["table.js", "if(n !== coming) return; landed = k;", "landed = k;"],
   stood: ["show_kit.js", "export const STAND = 1500;", "export const STAND = 200;"],
+  cloak: ["show_kit.js", "if(performance.now() - K.came >= STAND) return () => {};", ""],
   focus: ["mahjong.css", "transition:none!important", "transition-duration:.01ms!important"],
   follow: ["room_scene.js", "follow(kb, kick, ai, D);", ";"],
   out: ["lobby.css", "hushWait .5s var(--e-std) 2s both", "hushWait .5s var(--e-std) 200s both"],
@@ -98,7 +100,7 @@ const apart = (F: Any[]) => { const i = F.findIndex((f) => f.pic > .97), j = F.f
 const shift = (A: Any, Z: Any): number[] => A.who.map((a: number[]) => Math.min(9, ...Z.who.map((z: number[]) => Math.max(Math.abs(a[0] - z[0]), Math.abs(a[1] - z[1]), Math.abs(a[2] / z[2] - 1)))));
 /** 圖淡完之前，每個人的頭、胸口離上一頁最多幾度；淡完之後那一秒，每 16.7 毫秒最多轉幾度、手最多移動多少（畫面的一半＝1）。
  *  room＝照房間看：接回牌局那條路兩頁的鏡頭本來就不一樣斜，照鏡頭看會把那個也算進去。
- *  認人：畫面上由左到右同一個順序。b 案我自己也坐在桌邊、最靠下面，下一頁沒有這一位，不算 */
+ *  認人：畫面上由左到右同一個順序。只算離畫面上緣最近的三位 */
 const poise = (F: Any[], room = false) => {
   const c = F.findIndex((f) => f.pic > .97), l = F.findIndex((f, k) => k > c && f.pic < .97), g = F.findIndex((f, k) => k > l && f.pic < .02), men = (f: Any): Any[] => [...f.who].sort((a: Any, b: Any) => b[1] - a[1]).slice(0, 3).sort((a: Any, b: Any) => a[0] - b[0]); if (c < 1 || l < 0 || g < 0) return { turn: 99, step: 99, hand: 99, n: 0 };
   const deg = (p: number[], q: number[]) => 2 * Math.acos(Math.min(1, Math.abs(p.reduce((s, x, i) => s + x * q[i], 0)))) * 57.3, k = room ? 2 : 0, A = men(F[c - 1]); let turn = A.length === 3 ? 0 : 99, step = 0, hand = 0;
@@ -132,7 +134,7 @@ if (part("solo")) for (const [n, o] of [["電腦", { w: 1280, h: 800 }], ["手�
     ok(F.some((f) => f.pic > .97) && F.every((f) => f.table > .97 && f.stage > .97), "按「開始」：從頭到尾桌子都亮著，沒有黑的");
     { const c = F.findIndex((f) => f.pic > .97), l = F.findIndex((f, k) => k > c && f.pic < .97), A = F[c - 1], Z = F[l], w = shift(A, Z);
       ok(F[0].tiles > 3 && A.tiles === 0, `按「開始」：桌上收乾淨才換頁（${F[0].tiles} 張 → ${A.tiles} 張）`); ok(w.length === 3 && Z.who.length === 3 && Math.max(...w) < .02, `按「開始」：掀開前後三個人在同一個地方、一樣大（最多差 ${(Math.max(...w) * 100).toFixed(1)}%）`); { const q = palms(A, Z); ok(q.length === 3 && Math.max(...q) < .01, `按「開始」：掀開前後手也在同一個地方（最多差 ${(Math.max(...q) * 100).toFixed(1)}%）`); }
-      const q = poise(F); ok(q.n > 2 && q.turn < 3, `按「開始」：圖淡完之前三個人的頭和身體沒有轉走（最多差 ${q.turn.toFixed(1)} 度）`);
+      const q = poise(F); ok(q.n > 2 && q.turn < 3, `按「開始」：圖淡完之前三個人的頭和身體沒有轉走（最多差 ${q.turn.toFixed(1)} 度，淡的時候量到 ${q.n} 格）`);
       const up = F.slice(l).find((f) => f.disc && f.disc[0] > -.5); ok(up && up.t - Z.t < 500, `按「開始」：掀開之後盤子馬上上來（${up ? (up.t - Z.t) | 0 : "沒有上來"} 毫秒）`);
       const D = F.filter((f) => f.disc); ok(D.length > 5 && D.every((f) => f.disc[1].length === 4 && f.disc[1].every((v: boolean) => v)), `盤子進出桌上的口：盤面、兩圈金邊、絨布一起畫（${D.length} 格）`); } { const [v, at] = fast(F); ok(v < .12, `按「開始」：鏡頭沒有跳（最快每毫秒 ${v.toFixed(3)} 單位，在第 ${at | 0} 毫秒）`); } { const d = apart(F); ok(d < 1.5, `按「開始」：掀開那一刻鏡頭還停在等待畫面的地方（差 ${d.toFixed(2)} 單位）`); }
     { const a = F.find((f) => f.pic > .97)?.t ?? 0, ms = (F.find((f) => f.t > a && f.pic < .97)?.t ?? 1e6) - a, late = made; /* 影子和朝向那幾支小，畫的時候才編得到 */
@@ -145,15 +147,14 @@ if (part("solo")) for (const [n, o] of [["電腦", { w: 1280, h: 800 }], ["手�
     const f0 = F.findIndex((f) => f.lobby > 0); ok(f0 > 0 && F[f0].table === 1 && F.at(-1).table === 0 && F.at(-1).lobby === 1, "回大廳：底鋪上來的時候桌子還在，鋪滿才藏");
     /* 接回打到一半的那一桌：桌邊三位要重新請，掀開來三個人都要在 */ await p.eval(solo); await p.until(ready1, "等待的畫面", 20000); await sleep(1500); await film(p); await p.eval(`${go}.click()`); await p.until("document.body.classList.contains('seamed')", "蓋上", 6000); await p.until("!document.body.classList.contains('seamed')", "掀開", 9000); await sleep(400); F = await film(p);
     { const c = F.findIndex((f) => f.pic > .97), Z = F.find((f, k) => k > c && f.pic < .97)!; ok(c > 0 && F[c - 1].who.length === 3 && Z.who.length === 3 && Z.t - F[c].t < 1300, `按「繼續」：一掀開三個人都坐好了（${Z.who.length} 位），沒有蓋太久（${(Z.t - F[c].t) | 0} 毫秒）`); }
-    /* 照房間看，一度都不該動（量到的都在 0.2 以內）。放到 3 度的話，圖還在就開始換也看不出來：起步慢，加上頭自己的彈簧，那半秒只轉一兩度 */ const calm = (F: Any[], w: string) => { const q = poise(F, true); ok(q.n > 2 && q.turn < .6, `按「繼續」${w}：圖淡完之前三個人的頭和身體沒有轉走（最多差 ${q.turn.toFixed(1)} 度）`); ok(q.step < 2.5 && q.hand < .008, `按「繼續」${w}：淡完才換成牌桌上的樣子，沒有跳（一格最多 ${q.step.toFixed(2)} 度，手 ${(q.hand * 100).toFixed(2)}%）`); };
+    /* 照房間看，一度都不該動（量到的都在 0.2 以內）。放到 3 度的話，圖還在就開始換也看不出來：起步慢，加上頭自己的彈簧，那半秒只轉一兩度 */ const calm = (F: Any[], w: string) => { const q = poise(F, true); ok(q.n > 2 && q.turn < .6, `按「繼續」${w}：圖淡完之前三個人的頭和身體沒有轉走（最多差 ${q.turn.toFixed(1)} 度，淡的時候量到 ${q.n} 格）`); ok(q.step < 2.5 && q.hand < .008, `按「繼續」${w}：淡完才換成牌桌上的樣子，沒有跳（一格最多 ${q.step.toFixed(2)} 度，手 ${(q.hand * 100).toFixed(2)}%）`); };
     await sleep(1100); calm(F.concat(await film(p)), "");
     await p.until("MJ.G&&!MJ.TB.busy()", "接回來", 20000); await home(p); await film(p); const kept = await p.eval<string>("localStorage.getItem('mj.save')");
-    /* 沒打就走：備好的要全部還回去。連去兩次，第二次不准比第一次多 */ await p.eval("localStorage.removeItem('mj.save')"); const left: string[] = []; for (let i = 0; i < 2; i++) { await p.eval(solo); await p.until("document.body.classList.contains('r2on')&&" + go, "等待的畫面", 20000); await p.until("__ready.box&&(__ready.box.done||" + !all + ")", "再備一次", 15000); await p.eval("document.getElementById('startBack').click()"); await p.until("MJ.at==='lobby'", "回大廳"); await sleep(900); left.push(await p.eval("(()=>{const i=MJ.TB.debug().S.r.info;return [i.programs.length,i.memory.textures,i.memory.geometries].join()})()")); }
-    ok(await p.eval("!__ready.box") && left[0] === left[1], `沒打就離開房間：備好的東西丟掉了（材質、貼圖、形狀 ${left.join(" → ")}）`);
-    /* 三案的等待畫面坐姿都不一樣，現在這一版差得最少：同一桌每一案都接一次 */ for (const w of ["a", "b", "c"]) {
-      await p.eval(`localStorage.setItem('mj.save',${JSON.stringify(kept)}),1`); await p.go(`/mahjong/?ppl=/__ppl/&fx=low&wait=${w}`); await p.until("window.MJ&&(MJ.at==='lobby'||MJ.at==='start')", "大廳", 40000); await sleep(400); if (await p.eval("MJ.at==='lobby'")) await p.eval(solo); await p.until(ready1, "等待的畫面", 25000); await sleep(1800); await film(p);
-      await p.eval(`${go}.click()`); await p.until("document.body.classList.contains('seamed')", "蓋上", 6000); await p.until("!document.body.classList.contains('seamed')", "掀開", 9000); await sleep(1500); calm(await film(p), `（${w} 案）`);
-    } quiet(p);
+    /* 沒打就走：備好的要全部還回去。連去三次，第三次不准比第二次多（第一次不比：同桌那幾位的模型第一次用到才送進顯示卡，之後留著給下一次用） */ await p.eval("localStorage.removeItem('mj.save')"); const left: string[] = []; for (let i = 0; i < 3; i++) { /* 每一趟坐同樣四位：每個人的貼圖張數不一樣，隨便抽的話本來就會差一兩張 */ await p.eval("(()=>{let a=7;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})()"); await p.eval(solo); await p.until("document.body.classList.contains('r2on')&&" + go, "等待的畫面", 20000); await p.until("__ready.box&&(__ready.box.done||" + !all + ")", "再備一次", 15000); await sleep(1800); await p.eval("document.getElementById('startBack').click()"); await p.until("MJ.at==='lobby'", "回大廳"); await sleep(900); left.push(await p.eval("(()=>{const i=MJ.TB.debug().S.r.info;return [i.programs.length,i.memory.textures,i.memory.geometries].join()})()")); }
+    ok(await p.eval("!__ready.box") && left[1] === left[2], `沒打就離開房間：備好的東西丟掉了（材質、貼圖、形狀 ${left.join(" → ")}）`);
+    /* 同一桌再接一次：重新打開網頁、畫質低 */ await p.eval(`localStorage.setItem('mj.save',${JSON.stringify(kept)}),1`); await p.go("/mahjong/?ppl=/__ppl/&fx=low"); await p.until("window.MJ&&(MJ.at==='lobby'||MJ.at==='start')", "大廳", 40000); await sleep(400); if (await p.eval("MJ.at==='lobby'")) await p.eval(solo); await p.until(ready1, "等待的畫面", 25000); await sleep(1800); await film(p);
+    await p.eval(`${go}.click()`); await p.until("document.body.classList.contains('seamed')", "蓋上", 6000); await p.until("!document.body.classList.contains('seamed')", "掀開", 9000); await sleep(1500); calm(await film(p), "（重新打開網頁、畫質低）");
+    quiet(p);
   } catch (e) { ok(false, String(e)); console.log(p.logs.slice(0, 5).join("\n")); } finally { await p.close(); }
 }
 
@@ -218,11 +219,13 @@ if (part("bump")) {
 
 /* ================= 等很久 ================= */
 if (part("wait")) {
-  console.log("等很久"); const lag = async (ms: number) => { const f = await Deno.makeTempFile({ suffix: ".js" }); await Deno.writeTextFile(f, `await new Promise(r=>setTimeout(r,${ms}));\n` + await Deno.readTextFile(new URL("../docs/mahjong/wait_a.js", import.meta.url))); return { ...extra, "/mahjong/wait_a.js": "/private" + f.replace(/^\/private/, "") }; };
+  /* 檔案在大廳就先拿了：從按下去那一刻才開始數，不然人還在大廳它就到了 */
+  console.log("等很久"); const lag = async (ms: number) => { const f = await Deno.makeTempFile({ suffix: ".js" }); await Deno.writeTextFile(f, `await new Promise(r=>addEventListener("click",e=>{if(e.target.closest("#lbSolo"))setTimeout(r,${ms})},true));\n` + await Deno.readTextFile(extra["/mahjong/room_scene.js"] ?? new URL("../docs/mahjong/room_scene.js", import.meta.url))); return { ...extra, "/mahjong/room_scene.js": "/private" + f.replace(/^\/private/, "") }; };
+  /* 慢的網路是一起慢的：檔案晚到之後，立體的還要再等頭像才開始搭，這一段原本那一頁也不能先抽走 */ const SLOW = `(()=>{const I=HTMLImageElement.prototype,d=I.decode;I.decode=function(){return /_c\\.webp/.test(this.src)?new Promise(r=>setTimeout(r,600)).then(()=>d.call(this)):d.call(this)}})()`;
   for (const [ms, flat] of [[900, false], [4200, true]] as const) {
     const p = await Page.start({ w: 1000, h: 680, extra: await lag(ms) }); try {
-      await p.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener('DOMContentLoaded',()=>{${REC}})` }); await p.go("/mahjong/?ppl=/__ppl/&fx=low&wait=a"); await p.until("window.MJ&&MJ.at==='lobby'", "大廳", 40000); await sleep(400); await film(p); await p.eval(solo); await p.until("document.body.classList.contains('r2on')", "等待的畫面", 20000); await sleep(400); const F = await film(p), n = F.filter((f) => f.old > .5 && f.hush < .5 && !f.room), t = F.find((f) => f.old > .5 && f.hush < .5 && !f.room)?.t - F.find((f) => f.lobby < .5)?.t;
-      ok(flat ? n.length > 20 && t > 1200 : !n.length, flat ? `等待畫面晚 ${ms} 毫秒才到：等夠久才先露出原本那一頁（第 ${t | 0} 毫秒）` : `等待畫面晚 ${ms} 毫秒才到：原本那一頁沒有先露出來（露了 ${n.length} 格）`); ok(F.at(-1).room, "立體的到了就換過去"); quiet(p);
+      await p.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener('DOMContentLoaded',()=>{${REC}});${flat ? SLOW : ""}` }); await p.go("/mahjong/?ppl=/__ppl/&fx=low"); await p.until("window.MJ&&MJ.at==='lobby'", "大廳", 40000); await sleep(400); await film(p); await p.eval(solo); await p.until("document.body.classList.contains('r2on')", "等待的畫面", 20000); await sleep(400); const F = await film(p), n = F.filter((f) => f.old > .5 && f.hush < .5 && !f.room), t = n[0]?.t - F.find((f) => f.lobby < .5)?.t, bare = F.filter((f) => f.lobby < .5 && f.hush < .5 && f.old < .5 && !f.room);
+      ok(flat ? n.length > 20 && t > 1200 : !n.length, flat ? `等待畫面晚 ${ms} 毫秒才到：等夠久才先露出原本那一頁（第 ${t | 0} 毫秒）` : `等待畫面晚 ${ms} 毫秒才到：原本那一頁沒有先露出來（露了 ${n.length} 格）`); ok(F.at(-1).room && !bare.length, `立體的到了就換過去，中間沒有變成一張空桌子（${bare.length} 格）`); quiet(p);
     } catch (e) { ok(false, String(e)); } finally { await p.close(); }
   }
   /* 減少動態＋鍵盤：打開換角色再按好了，焦點要在頁面裡看得到的東西上 */
@@ -238,13 +241,18 @@ if (part("wait")) {
     const u = await to(), c = await a.eval<string>("document.getElementById('lcIn').value").catch(() => ""); ok(/mahjong/.test(u) && c === "ABCD", `登入過期又慢（${when}），先按了回大廳：人留在大廳，房號還在那一格（${u}，${c || "空的"}）`);
     await a.eval("document.getElementById('lbGo').click(),1").catch(() => {}); let v = ""; for (let i = 0; i < 50 && !/login/.test(v); i++) { await sleep(150); v = await to(); } ok(/login/.test(v), `${when}：自己再按「進去」，這時候才去登入（${v}）`);
   } catch (e) { ok(false, String(e)); } finally { if (a) await a.close(); await net.stop(); } }
+  /* 減少動態：桌子是一下子收掉的，沒開成也要擺得回來 */
+  { const net = await startNet({ speed: 1, seed: 7, extra }); let a: Player | null = null; try {
+    a = await Player.open(net.base, { uid: "1", name: "阿甲", w: 1000, h: 680, reduced: true }); await a.page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener('DOMContentLoaded',()=>{window.__net={};${REC}})` }); await a.go("/mahjong/?ppl=/__ppl/&fx=low&open=1"); await a.until("MJ.at==='room'&&document.body.classList.contains('r2on')&&document.getElementById('hush').hidden", "房間", 40000);
+    await sleep(600); const n = async () => (await film(a!.page)).at(-1).tiles, n0 = await n(); await a.eval("(()=>{const N=MJ.NET,o=N.api;N.api=()=>{N.api=o;return new Promise(ok=>setTimeout(()=>ok({error:'有人先走了'}),900))}})()"); await a.eval(`${go}.click(),1`); await sleep(500); const n1 = await n(); await sleep(1200); const n2 = await n(); ok(n0 > 140 && n1 === 0 && n2 === n0, `減少動態，按了開始又說不行：桌上的牌收掉、又擺回來（${n0} → ${n1} → ${n2} 張）`);
+  } catch (e) { ok(false, String(e)); } finally { if (a) await a.close(); await net.stop(); } }
   /* 連線的房間：鍵盤放一個電腦、再移除；網路慢的時候等的那一頁 */
   { const net = await startNet({ speed: 1, seed: 7, extra }); let a: Player | null = null, b: Player | null = null; try {
     a = await Player.open(net.base, { uid: "1", name: "阿甲", w: 1000, h: 680 }); await a.go("/mahjong/?ppl=/__ppl/&fx=low&open=1"); await a.until("MJ.at==='room'&&document.body.classList.contains('r2on')&&document.getElementById('hush').hidden", "房間", 40000); await sleep(400);
     const on = () => a!.eval<string>("(()=>{const e=document.activeElement;return e&&e.closest('.r2')&&e.checkVisibility()?e.getAttribute('aria-label')||e.className:'頁面外'})()"); await a.eval("document.querySelector('.r2 [data-k=ai1]').focus(),document.querySelector('.r2 [data-k=ai1]').click(),1"); await a.until("MJ.NET.room.seats[1].kind==='ai'", "放好", 6000); await sleep(400); const s1 = await on(); ok(/移除/.test(s1), `鍵盤放一個電腦：焦點接到「移除」（${s1}）`);
     await a.eval("document.querySelector('.r2-who[data-r=\"1\"] button').click(),1"); await a.until("MJ.NET.room.seats[1].kind==='open'", "拿掉", 6000); await sleep(400); const s2 = await on(); ok(/放一個 AI/.test(s2), `按移除：焦點接回「放一個 AI」（${s2}）`);
     /* 桌子已經在收了才知道開不成 */ const desk = "(()=>{const S=MJ.TB.debug().S,d=document.querySelector('.r2');return [d.classList.contains('off')?'字不見了':'',S.hole.visible?'口開著':'',S.slots.some(m=>m.visible)?'縫開著':'',+getComputedStyle(d).opacity<1?'淡掉了':''].filter(Boolean).join('、')})()";
-    for (const r of [1, 2, 3]) { await a.eval(`document.querySelector('.r2 [data-k=ai${r}]').click(),1`); await a.until(`MJ.NET.room.seats[${r}].kind==='ai'`, "放好", 6000); } await a.until("!document.querySelector('.r2 [data-k=go]').hidden", "可以開始", 6000); await sleep(1200); await a.eval("(()=>{const N=MJ.NET,o=N.api;N.api=()=>{N.api=o;return new Promise(ok=>setTimeout(()=>ok({error:'有人先走了'}),900))}})()"); await a.eval("document.querySelector('.r2 [data-k=go]').click(),1"); await sleep(600); const mid = await a.eval(desk); await sleep(1800); const end = await a.eval(desk);
+    for (const r of [1, 2, 3]) { await a.eval(`document.querySelector('.r2 [data-k=ai${r}]').click(),1`); await a.until(`MJ.NET.room.seats[${r}].kind==='ai'`, "放好", 6000); } await a.until("!document.querySelector('.r2 [data-k=go]').hidden", "可以開始", 6000); await sleep(1200) /* 最後一位還在砌牌就按：收到一半的牌最多，最難擺回來 */; await a.eval("(()=>{const N=MJ.NET,o=N.api;N.api=()=>{N.api=o;return new Promise(ok=>setTimeout(()=>ok({error:'有人先走了'}),900))}})()"); await a.eval("document.querySelector('.r2 [data-k=go]').click(),1"); await sleep(600); const mid = await a.eval(desk); await sleep(2800) /* 還在飛的那幾張要等，最晚按下去 0.9 秒才送出去；加上 0.9 秒才回說不行、0.8 秒擺回來 */; const end = await a.eval(desk);
     ok(mid !== "" && end === "" && await a.eval("MJ.at==='room'"), `按了開始，伺服器說不行：收到一半的桌子照原樣擺回來（按下去：${mid || "沒有動"}；後來：${end || "擺回來了"}）`); await a.eval("document.querySelector('.r2-who[data-r=\"1\"] button').click(),1"); await a.until("MJ.NET.room.seats[1].kind==='open'", "空出來", 9000);
     const code = await a.eval("MJ.NET.code"); b = await Player.open(net.base, { uid: "2", name: "小乙", w: 393, h: 852, mobile: true }); await b.page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: "(()=>{const g=()=>{try{__fault.delay=3500}catch(e){setTimeout(g,5)}};g()})()" }); await b.go(`/mahjong/?ppl=/__ppl/&fx=low&room=${code}`);
     await b.until("window.MJ&&!document.getElementById('hush').hidden", "底", 20000); const see = "(()=>{const w=document.querySelector('.hush-w'),h=document.getElementById('hush'),c=w&&getComputedStyle(w),r=document.getElementById('hushOut');return {up:!h.hidden,on:!!w&&!h.hidden&&c.visibility==='visible'&&+c.opacity>.9,text:w?w.innerText.replace(/\\s+/g,' '):''}})()"; const early = await b.eval(see); ok(early.up && !early.on, "連線慢：剛開始只有那塊底，沒有字");
@@ -252,8 +260,8 @@ if (part("wait")) {
     await b.eval("document.getElementById('hushOut').click(),1"); await sleep(700); ok(await b.eval("MJ.at==='lobby'&&document.getElementById('hush').hidden&&!document.getElementById('lobby').hidden"), "按回大廳：馬上回到大廳"); 
     /* 來回各慢 3.5 秒：坐上了的回話要 3.5 秒才到，跟伺服器說離開又要 3.5 秒 */ const here = async () => (await net.peek(code)).seats.some((s: Any) => s.name === "小乙"); let sat = await here(), t0 = Date.now(); while (Date.now() - t0 < 14000) { const h = await here(); if (sat && !h) break; sat ||= h; await sleep(150); }
     ok(await b.eval("MJ.at==='lobby'&&document.getElementById('hush').hidden"), "伺服器後來回話了，也不會又被拉進房間"); ok(sat && !await here(), `位子也還回去了，朋友那邊不會多一個不在的人（${sat ? "坐上過，" + ((Date.now() - t0) / 1000).toFixed(1) + " 秒後空出來" : "沒有坐上過"}）`);
-    /* 房主自己按：伺服器回得比收桌子快，那不是沒開成，不准把牌擺回來 */ await b.close(); b = null; await a.until("MJ.NET.room.seats.filter(s=>s.kind==='open').length===1", "小乙走了", 15000); await a.eval("document.querySelector('.r2 [data-k=ai1]').click(),1"); await a.until("MJ.NET.room.seats[1].kind==='ai'", "放好", 6000); await sleep(1200);
-    await a.eval("(()=>{const w=window.__go={t:performance.now(),ms:0,gap:0};document.querySelector('.r2 [data-k=go]').click();const f=()=>{if(document.body.classList.contains('seamed')){w.ms=performance.now()-w.t;return}const S=MJ.TB.debug().S;w.gap=S.hole.visible?S.hole.gap:0;requestAnimationFrame(f)};f()})()"); await a.until("__go.ms>0", "換頁", 8000); const g: Any = await a.eval("__go"); ok(g.ms < 1300 && g.gap > .99, `房主按開始：收乾淨、口打開就換頁（${g.ms | 0} 毫秒，口開了 ${(g.gap * 100) | 0}%）`);
+    /* 房主自己按：伺服器回得比收桌子快，那不是沒開成，不准把牌擺回來。口開了幾成量抄下來的那一刻：量換頁的前一格，掉格的時候看到的是它還在開 */ await a.eval("import('/mahjong/seam.js').then(({seam})=>{const o=seam.hold;seam.hold=function(...x){const S=MJ.TB.debug().S;if(window.__go&&__go.gap<0)__go.gap=S.hole.visible?S.hole.gap:0;return o.apply(this,x)}})"); await b.close(); b = null; await a.until("MJ.NET.room.seats.filter(s=>s.kind==='open').length===1", "小乙走了", 15000); await a.eval("document.querySelector('.r2 [data-k=ai1]').click(),1"); await a.until("MJ.NET.room.seats[1].kind==='ai'", "放好", 6000); await sleep(4200) /* 他走過來、砌完、四排合起來。還在砌就按的要多等那幾張，在 mahjong_room 的 start 量 */;
+    await a.eval("(()=>{const w=window.__go={t:performance.now(),ms:0,gap:-1};document.querySelector('.r2 [data-k=go]').click();const f=()=>{if(document.body.classList.contains('seamed')){w.ms=performance.now()-w.t;return}requestAnimationFrame(f)};f()})()"); await a.until("__go.ms>0", "換頁", 8000); const g: Any = await a.eval("__go"); ok(g.ms < 1300 && g.gap > .99, `房主按開始：收乾淨、口打開就換頁（${g.ms | 0} 毫秒，口開了 ${(g.gap * 100) | 0}%）`);
   } catch (e) { ok(false, String(e)); if (b) console.log(b.page.logs.slice(0, 4).join("\n")); } finally { if (a) await a.close(); if (b) await b.close(); await net.stop(); } }
 }
 
@@ -261,8 +269,8 @@ if (part("wait")) {
 const PH = { w: 393, h: 852, dpr: 2, mobile: true }, MAC = { w: 1280, h: 800 }, SM = { w: 900, h: 600 };
 type Net = Awaited<ReturnType<typeof startNet>>;
 /** 開一桌：甲是房主，乙是客人，一個電腦，空一個位子（那一邊的牌還散著）。see 量哪一邊 */
-async function table(net: Net, W: string, o: Any, host = false) {
-  const mk = async (uid: string, name: string, x: string, s: Any) => { const p = await Player.open(net.base, { uid, name, ...s }); await p.page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener('DOMContentLoaded',()=>{window.__net={};${REC}})` }); await p.go(`/mahjong/?ppl=/__ppl/&wait=${W}${x}`); await p.until("document.querySelector('.r2')", "等待的畫面", 40000); return p; };
+async function table(net: Net, o: Any, host = false) {
+  const mk = async (uid: string, name: string, x: string, s: Any) => { const p = await Player.open(net.base, { uid, name, ...s }); await p.page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener('DOMContentLoaded',()=>{window.__net={};${REC}})` }); await p.go(`/mahjong/?ppl=/__ppl/${x}`); await p.until("document.querySelector('.r2')", "等待的畫面", 40000); return p; };
   const a = await mk("1", "阿甲", "&open=1", host ? o : SM); let b: Player | null = null;
   try {
     b = await mk("2", "小乙", "&room=" + await a.eval("MJ.NET.code"), host ? SM : o); const g = b; await a.eval("document.querySelector('.r2 [data-k=ai1]:not([hidden]),.r2 [data-k=ai2]:not([hidden])').click()"); await g.until("MJ.SHOW.can('grab')&&MJ.NET.room.seats.filter(s=>s.kind!=='open').length===3", "三個人", 15000); await sleep(3600);
@@ -275,7 +283,7 @@ const watch = async (t: Any, ms = 1300) => { await t.see.eval("__f.splice(0),1")
 const still = (p: Player) => ok(!p.news().some((l) => /^(例外|error|載不到)/.test(l)), "主控台零錯誤");
 if (part("guest") || part("odd")) {
   const net = await startNet({ speed: 1, seed: 7, extra }); if (net.seam) { ok(false, net.seam); }
-  const run = async (what: string, W: string, o: Any, f: (t: Any) => Promise<void>, host = false) => { if (!what.includes(Deno.args[1] ?? "")) return; console.log(what); let t: Any = null; try { t = await table(net, W, o, host); await f(t); still(t.see); } catch (e) { ok(false, what + "：" + String(e).slice(0, 300)); if (t) console.log(t.see.page.logs.slice(0, 5).join("\n")); } finally { if (t) await t.close(); } };
+  const run = async (what: string, o: Any, f: (t: Any) => Promise<void>, host = false) => { if (!what.includes(Deno.args[1] ?? "")) return; console.log(what); let t: Any = null; try { t = await table(net, o, host); await f(t); still(t.see); } catch (e) { ok(false, what + "：" + String(e).slice(0, 300)); if (t) console.log(t.see.page.logs.slice(0, 5).join("\n")); } finally { if (t) await t.close(); } };
   /** 收乾淨、接得上 */
   const clean = (x: Any) => {
     ok(x.F[x.i].tiles > 3 && x.last.tiles === 0, `伺服器說開了的時候桌上有 ${x.F[x.i].tiles} 張牌，換頁那一格剩 ${x.last.tiles} 張`); ok(x.wait > 350 && x.wait < 1850, `等桌子收好才換頁（${x.wait | 0} 毫秒）`);
@@ -283,32 +291,30 @@ if (part("guest") || part("odd")) {
     /* 掀開那一刻：鏡頭相對桌子還在原地。桌子自己可以是斜的，所以把鏡頭轉回桌子的方向再比 */ const rel = (f: Any) => { const c = Math.cos(-f.turn), s = Math.sin(-f.turn), [X, y, z] = f.cam; return [X * c + z * s, y, z * c - X * s]; }, p = rel(x.last), q = rel(x.first), d = Math.hypot(...p.map((v: number, k: number) => v - q[k])); ok(d < 1.5, `掀開那一刻鏡頭還停在等待畫面的地方（差 ${d.toFixed(2)} 單位）`);
   };
   if (part("guest")) {
-    await run("原本那一版，客人，電腦", "", MAC, async (t) => { const x = await watch(t); clean(x); const d = shift(x.last, x.first); if (Deno.env.get("DUMP")) console.log(JSON.stringify(await t.see.eval("window.__gr||0"))),console.log(JSON.stringify([x.F[x.i].who, x.last.who, x.first.who])); ok(d.length === 2 && Math.max(...d) < .02, `掀開前後大家在同一個地方，沒有換人（最多差 ${(Math.max(...d) * 100).toFixed(1)}%）`); });
-    await run("a 案，客人，電腦", "a", MAC, async (t) => clean(await watch(t)));
-    await run("a 案，客人正在對面換角色", "a", MAC, async (t) => {
+    await run("客人，電腦", MAC, async (t) => { const x = await watch(t); clean(x); const d = shift(x.last, x.first); if (Deno.env.get("DUMP")) console.log(JSON.stringify(await t.see.eval("window.__gr||0"))),console.log(JSON.stringify([x.F[x.i].who, x.last.who, x.first.who])); ok(d.length === 2 && Math.max(...d) < .02, `掀開前後大家在同一個地方，沒有換人（最多差 ${(Math.max(...d) * 100).toFixed(1)}%）`); });
+    await run("客人正在對面換角色", MAC, async (t) => {
       await t.see.eval("document.querySelector('.r2 [data-k=sw]').click()"); await sleep(1500); const x = await watch(t); ok(Math.abs(x.F[x.i].az) > 2.5, `開局的時候鏡頭在桌子對面（${(x.F[x.i].az * 57.3) | 0}°）`); ok(x.wait < 420, `不收桌子，馬上走（${x.wait | 0} 毫秒）`);
       const far = Math.max(...x.after.map((f: Any) => Math.abs(f.az))); ok(far < .3, `掀開之後鏡頭沒有從旁邊轉回來（最多偏 ${(far * 57.3).toFixed(0)}°）`);
     });
-    await run("b 案，客人，直拿", "b", PH, async (t) => { const x = await watch(t); clean(x); const T = x.after.map((f: Any) => f.turn), turned = Math.max(...T) - Math.min(...T); ok(turned < .05, `掀開之後桌子和人沒有轉（轉了 ${(turned * 57.3).toFixed(0)}°）`); });
-    await run("c 案，客人，電腦", "c", MAC, async (t) => clean(await watch(t)));
-    await run("a 案，房主自己按", "a", MAC, async (t) => { const x = await watch(t); ok(x.last.tiles === 0, `換頁那一格桌上剩 ${x.last.tiles} 張牌`); /* 剩下的只有最後一截和口蓋（三、四百毫秒）；從頭再收一次要一秒多 */ ok(x.wait < 700, `伺服器回話之後沒有再收一次（${x.wait | 0} 毫秒）`); }, true);
+    await run("客人，直拿", PH, async (t) => clean(await watch(t)));
+    await run("房主自己按", MAC, async (t) => { const x = await watch(t); ok(x.last.tiles === 0, `換頁那一格桌上剩 ${x.last.tiles} 張牌`); /* 剩下的只有最後一截和口蓋（三、四百毫秒）；從頭再收一次要一秒多 */ ok(x.wait < 700, `伺服器回話之後沒有再收一次（${x.wait | 0} 毫秒）`); }, true);
   }
   if (part("odd")) {
     const settled = "MJ.at==='lobby'&&!document.querySelector('.seam')&&!document.body.classList.contains('seamed')&&!document.body.classList.contains('r2on')";
-    await run("等的時候離開", "a", MAC, async (t) => {
+    await run("等的時候離開", MAC, async (t) => {
       const b: Player = t.b; await t.a.eval(begin); await b.until("MJ.NET.room&&MJ.NET.room.phase!=='lobby'", "開了", 8000); await sleep(150); ok(await b.eval("MJ.at==='room'"), "還在等桌子收好"); await b.eval("document.getElementById('back').click()"); await sleep(60); await b.eval("[...document.querySelectorAll('#dlg button')].find(x=>/離開/.test(x.textContent))?.click()");
       await b.until("MJ.at==='lobby'", "回大廳", 4000); await sleep(2600); ok(await b.eval(settled), "回到大廳，兩秒半之後還在大廳，沒有被帶去牌桌");
       await b.eval("document.getElementById('lbSolo').click()"); await b.until("MJ.at==='start'&&document.body.classList.contains('r2on')", "一個人打的等待畫面", 20000); await b.until(go, "開始", 8000); await sleep(900); await b.eval(`${go}.click()`); ok(await b.until("document.querySelector('.gr-skip')||MJ.G", "開打", 12000).then(() => true, () => false), "接著開一桌照樣進得去");
     });
-    await run("那一頁一直沒說收好了", "a", MAC, async (t) => { await t.see.eval("(MJ.SHOW.kit('room').gates.leave=()=>new Promise(()=>{}),1)"); const x = await watch(t, 300); ok(x.wait > 1500 && x.wait < 2300, `最多等一秒六就走（${x.wait | 0} 毫秒）`); ok(x.F.slice(x.i, x.c).every((f: Any) => f.room), "等的時候等待的畫面沒有被拆掉"); });
+    await run("那一頁一直沒說收好了", MAC, async (t) => { await t.see.eval("(MJ.SHOW.kit('room').gates.leave=()=>new Promise(()=>{}),1)"); const x = await watch(t, 300); ok(x.wait > 1500 && x.wait < 2300, `最多等一秒六就走（${x.wait | 0} 毫秒）`); ok(x.F.slice(x.i, x.c).every((f: Any) => f.room), "等的時候等待的畫面沒有被拆掉"); });
     /* 伺服器沒有這兩條路，直接改資料表：推播照樣是真的一筆一筆送 */
     const set = async (t: Any, sql: string) => { await net.rows(`update public.mj_rooms set rev = rev + 1, ${sql} where code = $1`, [await t.a.eval("MJ.NET.code")]); await net.drain(); };
-    await run("收到一半，牌局又不開了", "a", MAC, async (t) => {
+    await run("收到一半，牌局又不開了", MAC, async (t) => {
       const b: Player = t.b, n0 = (await film(b.page)).at(-1).tiles; await set(t, "phase = 'play'"); await b.until("MJ.NET.room.phase==='play'", "說開了", 5000); await sleep(350); await set(t, "phase = 'lobby'"); await b.until("MJ.NET.room.phase==='lobby'", "又說沒有", 5000); await sleep(2600);
       ok(await b.eval("MJ.at==='room'&&document.body.classList.contains('r2on')&&!document.querySelector('.seam')&&!document.querySelector('.r2').classList.contains('off')"), "留在等待的畫面，字也回來了"); const F = await film(b.page), low = Math.min(...F.map((f) => f.tiles)); ok(low < n0 && F.at(-1).tiles === n0, `收到剩 ${low} 張，又擺回來（${n0} → ${F.at(-1).tiles} 張）`);
       const x = await watch(t); ok(x.last.tiles === 0 && x.wait > 350, `之後真的開局：照樣收乾淨才走（剩 ${x.last.tiles} 張）`);
     });
-    await run("等的時候我的位子不見了", "a", MAC, async (t) => {
+    await run("等的時候我的位子不見了", MAC, async (t) => {
       const b: Player = t.b; await t.a.eval(begin); await b.until("MJ.NET.room.phase!=='lobby'", "開了", 8000); await sleep(100); await set(t, "seats = jsonb_set(seats, array[(select (n - 1)::text from jsonb_array_elements(seats) with ordinality x(s, n) where s->>'name' = '小乙')], '{\"kind\":\"open\",\"ch\":\"\"}')");
       await b.until("MJ.at==='lobby'", "回大廳", 5000); await sleep(2600); ok(await b.eval(settled) && await b.eval("!!document.getElementById('lbErr').textContent"), "回到大廳、說了原因，兩秒半之後還在大廳");
     });

@@ -1,6 +1,6 @@
-/* 房間與開場的實景：演在牌桌那個書房裡。這支負責把桌上的牌局收起來、擺自己的東西、管鏡頭；坐著誰、按什麼在 room_scene.js。
+/* 等待畫面的實景：演在牌桌那個書房裡。這支負責把桌上的牌局收起來、擺自己的東西、管鏡頭；坐著誰、按什麼在 room_scene.js。
    規矩：不蓋灰底。字和按鈕能做成房間裡的東西就做成東西，HTML 只在上面放一層看不見的按鈕（滑鼠、鍵盤、報讀都靠它）。 */
-import { THREE, U, reduced } from "./show_kit.js";
+import { THREE, reduced } from "./show_kit.js";
 import { board } from "./room_board.js";
 
 /* 一顆鈕換成另一顆（放一個 AI ↔ 移除）：鍵盤停在剛收掉的那顆上，就跟到接手的那顆；都沒有就回到整頁（tabindex -1 的那塊），不掉到頁面外面。
@@ -39,27 +39,14 @@ export function real(K){
   R.run = (key, ms, f, e, delay) => { if(reduced) ms = Math.min(ms, 1); const t0 = performance.now() + (delay || 0), id = {}; runs.set(key, id); const step = t => { if(K.dead || runs.get(key) !== id) return; const k = Math.max(0, Math.min(1, (t - t0) / ms)); f((e || out4)(k), k); K.wake(); if(k < 1) requestAnimationFrame(step); else runs.delete(key); }; step(performance.now()); };
 
   /* ---- 鏡頭 ----
-     一個機位＝把哪幾個點放進畫面的哪一塊（畫面大小一變就重算），兩個機位之間直接滑過去，不蓄力不甩過頭 */
-  const pv = V(); R.after = [];
-  const place = (o, W, H) => {
-    const p = o(W, H), el = p.el, yaw = p.yaw || 0, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-el, yaw, 0, "YXZ")), fw = V(0, 0, 1).applyQuaternion(q), rt = V(1, 0, 0).applyQuaternion(q), up = V(0, 1, 0).applyQuaternion(q);
-    if(p.eye) return {p:p.eye, q, f:p.fov};
-    const C = p.at ? p.at.clone() : V(0, 0, 0), [l, t, r, b] = p.box, ty = Math.tan(p.fov * Math.PI / 360); let d = p.d || 14; cam.fov = p.fov; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.quaternion.copy(q);
-    for(let i = 0; i < 70; i++){
-      cam.position.copy(C).addScaledVector(fw, d); cam.updateMatrixWorld(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for(const s of p.pts){ pv.copy(s).project(cam); const x = (pv.x * .5 + .5) * W, y = (-pv.y * .5 + .5) * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      const u = 2 * d * ty / H; C.addScaledVector(rt, ((x0 + x1) / 2 - (l + r) / 2) * u * .8).addScaledVector(up, -((y0 + y1) / 2 - (t + b) / 2) * u * .8); d *= 1 + (Math.max((x1 - x0) / (r - l), (y1 - y0) / (b - t)) - 1) * .7;
-    }
-    return {p:C.addScaledVector(fw, d), q, f:p.fov};
-  };
+     o(寬, 高) 回一個機位 {eye, el 往下看幾度, yaw, fov}：畫面大小一變、鏡頭要動，都再問它一次 */
+  const pv = V(), eu = new THREE.Euler(); R.after = [];
+  const place = (o, W, H) => { const p = o(W, H); return {p:p.eye, q:new THREE.Quaternion().setFromEuler(eu.set(-p.el, p.yaw || 0, 0, "YXZ")), f:p.fov}; };
   let shot = null, cur = null;
   const set = c => { cam.position.copy(c.p); cam.quaternion.copy(c.q); cam.fov = c.f; cam.aspect = S.boxW / S.boxH; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); K.wake(); for(const f of R.after) f(); };
-  R.shoot = (o, ms) => {
-    shot = o; const to = place(o, S.boxW, S.boxH), a = cur; if(!a || !ms || reduced){ runs.delete("cam"); cur = to; set(to); return; }
-    const q = new THREE.Quaternion(), from = {p:a.p.clone(), q:a.q.clone(), f:a.f}; R.run("cam", ms, k => { cur = {p:from.p.clone().lerp(to.p, k), q:q.slerpQuaternions(from.q, to.q, k).clone(), f:from.f + (to.f - from.f) * k}; set(cur); });
-  };
+  R.shoot = o => { shot = o; cur = place(o, S.boxW, S.boxH); set(cur); };
   /* 牌桌每次量完尺寸都會把鏡頭擺回牌局的取景：它一講好就換回來。每一格畫之前再擺一次，別的東西動過鏡頭也不怕 */
-  K.hear("size", () => { if(shot){ runs.delete("cam"); cur = place(shot, S.boxW, S.boxH); set(cur); } });
+  K.hear("size", () => { if(shot){ cur = place(shot, S.boxW, S.boxH); set(cur); } });
   K.draw(() => { if(cur && !cam.position.equals(cur.p)){ cam.position.copy(cur.p); cam.quaternion.copy(cur.q); cam.fov = cur.f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } });
   K.on(() => { cur = shot = null; cam.fov = S.boxW / S.boxH < 1.02 ? 40 : 34; cam.updateProjectionMatrix(); K.TB.reframe(0); });
   R.px = v => { pv.copy(v).project(cam); return [(pv.x * .5 + .5) * S.boxW, (-pv.y * .5 + .5) * S.boxH]; };
@@ -70,7 +57,7 @@ export function real(K){
   /* ---- 畫布貼圖 ---- */
   R.tex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); if(draw) draw(g, w, h); const t = own(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = S.maxAniso; t.redraw = f => { g.save(); g.clearRect(0, 0, w, h); f(g, w, h); g.restore(); t.needsUpdate = true; K.wake(); }; return t; };
   /* 印在桌布或木頭上的一塊字。不透明的地方才吃光；glow 給一點自己的亮，暗處也讀得到 */
-  R.print = (w, h, px, draw, o) => { o = o || {}; const t = R.tex(Math.round(w * px), Math.round(h * px), draw), m = new THREE.Mesh(own(new THREE.PlaneGeometry(w, h)), own(new THREE.MeshStandardMaterial({map:t, transparent:true, roughness:o.rough || .8, metalness:o.metal || 0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2, depthWrite:false, emissive:0xffffff, emissiveMap:t, emissiveIntensity:o.glow === undefined ? .3 : o.glow}))); m.receiveShadow = true; m.redraw = t.redraw; return m; };
+  R.print = (w, h, px, draw, glow) => { const t = R.tex(Math.round(w * px), Math.round(h * px), draw), m = new THREE.Mesh(own(new THREE.PlaneGeometry(w, h)), own(new THREE.MeshStandardMaterial({map:t, transparent:true, roughness:.8, metalness:0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2, depthWrite:false, emissive:0xffffff, emissiveMap:t, emissiveIntensity:glow}))); m.receiveShadow = true; m.redraw = t.redraw; return m; };
 
   /* ---- 麻將牌：遊戲那一種，正面換成自己畫的 ---- */
   const base = own(kit.tileGeo(3, .085)), n = base.attributes.position.count, cell = new Float32Array(n * 2); for(let i = 0; i < n; i++){ cell[i * 2] = BLANK % kit.COLS; cell[i * 2 + 1] = BLANK / kit.COLS | 0; }
@@ -83,13 +70,6 @@ export function real(K){
     g.face = d => t.redraw((c, w, h) => { c.save(); c.scale(w / 300, h / 402); d(c); c.restore(); }); if(draw) g.face(draw); return g;
   };
   R.corners = [[-.5, -.67, .42], [.5, -.67, .42], [.5, .67, .42], [-.5, .67, .42], [-.5, .67, -.42], [.5, .67, -.42]];
-  /* 蓋著的牌牆：四面各十八墩，跟開局前疊好的一樣 */
-  R.wall = (per, skip) => {
-    const L = []; for(let r = 0; r < 4; r++) for(let j = 0; j < 18; j++) for(let y = 0; y < 2; y++) if(!skip || !skip(r, j, y)) L.push([r, j, y]);
-    const g = own(base.clone()), c = L.length; g.setAttribute("aFace", new THREE.InstancedBufferAttribute(new Float32Array(c * 2).map((_, i) => i % 2 ? BLANK / kit.COLS | 0 : BLANK % kit.COLS), 2)); g.setAttribute("aFx", new THREE.InstancedBufferAttribute(new Float32Array(c * 2), 2));
-    const im = new THREE.InstancedMesh(g, R.skin.on, c), m = new THREE.Matrix4(), q = new THREE.Quaternion(), rnd = X.mulberry32(5); im.castShadow = im.receiveShadow = true;
-    L.forEach(([r, j, y], i) => { const a = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r * Q, 0)), p = V(9.47 - j * 1.022 + (rnd() - .5) * .03, .42 + y * .84, 9.12 + (rnd() - .5) * .05).applyQuaternion(a).multiplyScalar(U); q.copy(a).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Q, 0, (rnd() - .5) * .016))); m.compose(p, q, V(U, U, U)); im.setMatrixAt(i, m); }); own(im); return im;
-  };
 
   /* ---- 紙板人：room_board.js ---- */
   R.person = (h, o) => { const m = board(1, Object.assign({bare:K.port}, o)), wear = m.wear; m.scale.setScalar(h); own(m.material); m.wear = x => { wear(x); K.wake(); return m; }; K.on(() => m.geometry.dispose()); R.after.push(() => m.quaternion.copy(cam.quaternion)); return m; };

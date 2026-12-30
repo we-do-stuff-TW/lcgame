@@ -1,10 +1,10 @@
-/* 按了「開始」，伺服器一直沒回：四種等待畫面共用這一份。
+/* 按了「開始」，伺服器一直沒回的時候等待畫面（room_scene.js）怎麼辦。
    桌上一收，外面的字也跟著收乾淨（換頁抄走的那一格上面不能有字）。平常不到一秒就換頁；網路慢的時候最久要等八秒（net.js 的 TMO），那八秒整頁只剩一張空桌子，像當掉，想走也看不到「離開房間」。
    所以一秒半還沒換頁，上面那排和那句話就回來，離開按得到，其他的照樣收著。伺服器說開了、沒開成，都不用再等。
-   骨架和 class 四案一樣（room_scene.js 檔頭），各案自己怎麼收字（.r2.off）不一樣，這裡的規則寫得比它們重，蓋得過去。
+   收字（.r2.off）是 room_scene.js 自己的，這裡的規則寫得比它重，蓋得過去。
 
      say()   上面那句話：出了事就說什麼事，沒事但等很久了說「連線中」
-     wait()  按下去了，開始等     done()  不用等了。字要不要跟著換由那一案決定：馬上要換頁的讓它跟整層一起淡掉，沒開成的再 say() 一次 */
+     wait()  按下去了，開始等     done()  不用等了。字要不要跟著換由 room_scene.js 決定：馬上要換頁的讓它跟整層一起淡掉，沒開成的再 say() 一次 */
 const SLOW = 1500;
 
 export function overdue(K, A, D){
@@ -15,7 +15,7 @@ export function overdue(K, A, D){
   return {say, done, wait(){ done(); if(A.code()) t = K.later(SLOW, () => { D.classList.add("late"); say(); }); }};
 }
 
-/* 藏著的只用透明：打字打到一半、鍵盤按的「開始」，用 visibility 或 display 收的話游標會掉。聊天那塊各案自己滑走，不在這裡管 */
+/* 藏著的只用透明：打字打到一半、鍵盤按的「開始」，用 visibility 或 display 收的話游標會掉。聊天那塊自己會滑走，不在這裡管 */
 const CSS = `
 .r2.off.late{opacity:1;transition:opacity .3s ease-out}
 .r2.off.late>:is(.r2-top,.r2-msg){opacity:1;transition:opacity .3s ease-out}

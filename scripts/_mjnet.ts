@@ -178,9 +178,9 @@ export async function startNet(o: NetOpts = {}) {
 /** 一個人：一台自己的 Chrome（登入、localStorage 各自獨立），用真的滑鼠或手指 */
 export class Player {
   page!: Page; base = ""; uid = ""; name = ""; mobile = false; w = 0; h = 0; at = { x: 0, y: 0 }; #seen = 0;
-  static async open(base: string, o: { uid: string; name: string; w: number; h: number; dpr?: number; mobile?: boolean }) {
+  static async open(base: string, o: { uid: string; name: string; w: number; h: number; dpr?: number; mobile?: boolean; reduced?: boolean }) {
     const p = new Player(); Object.assign(p, { base, uid: o.uid, name: o.name, mobile: !!o.mobile, w: o.w, h: o.h });
-    p.page = await Page.start({ w: o.w, h: o.h, dpr: o.dpr ?? 1, mobile: o.mobile });
+    p.page = await Page.start({ w: o.w, h: o.h, dpr: o.dpr ?? 1, mobile: o.mobile, reduced: o.reduced });
     // 保險：不管哪裡漏換，都碰不到線上
     await p.page.cdp("Network.setBlockedURLs", { urls: FAR_OFF });
     return p;

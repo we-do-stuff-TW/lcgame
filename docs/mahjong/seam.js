@@ -26,8 +26,8 @@ let thin = null, seen = -1e9;      /* thin＝正在淡掉的那張圖；seen＝�
 const LOOK = 400;                  /* 掀開之後這麼久才算看清楚了 */
 const wipe = p => { if(!p) return; p.remove(); p.width = p.height = 0;      /* 手機的記憶體小，一整張畫面大的圖不等瀏覽器自己收 */ };
 const read = cam => eye(cam.position.toArray(), cam.quaternion.toArray(), cam.fov);
-/* 上一頁的鏡頭繞到桌子旁邊、對面去了（換角色、看牆上的規則）：滑回來等於半圈，整間房間在眼前掃過去，誰坐哪裡也跟著轉暈。偏超過這麼多就不滑，直接淡過去。
-   七十度：站在房間角落看的那一案偏四十五度，照滑 */
+/* 上一頁的鏡頭繞到桌子對面去了（換角色）：滑回來等於半圈，整間房間在眼前掃過去，誰坐哪裡也跟著轉暈。偏超過這麼多就不滑，直接淡過去。
+   坐在自己位子上是零度、繞到對面是一百八十度，中途就按了的偏到七十度以內還照滑 */
 const WIDE = 1.2, aside = cam => Math.abs(read(cam).az) > WIDE;
 
 export const seam = {

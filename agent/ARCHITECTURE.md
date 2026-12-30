@@ -52,10 +52,11 @@
 | `docs/mahjong/lian_*.js` | 連莊的旗子：三款布、站哪裡、連四以後掛什麼 | `show_lian.js` 的 `WAY`；`lian_more.js` 的 `MORE` |
 | `docs/mahjong/room_look.js` | 書房裡桌椅以外的東西：地板、護牆板、書櫃和書、壁爐、窗。對 `stage11.js` 做好的房間動手，不改它 | `dressRoom(room)` |
 | `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g, {low, nap})` |
-| `docs/mahjong/lobby.js`、`room_*.js`（`room_look.js` 除外） | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
-| `docs/mahjong/room_pick.js`、`wait_a*.js`、`wait_b*.js`、`wait_c*.js` | 等待畫面三案（a 砌牌等人、b 走進書房、c 坐下來等），在等他挑。沒挑就是 `room_scene.js` 那一版 | `room_pick.js` 的 `WAIT`；每案都是 `scene(K, A)`，網址 `?wait=a` 臨時換 |
-| `docs/mahjong/wait_fit.js` | 等待畫面三案共用：桌上的字離金線、牌、人至少 4 點，不小於 12 點；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
-| `docs/mahjong/room_late.js`、`room_desk.js` | 四種等待畫面共用：按開始一秒半還沒換頁就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk()`、`arc()` |
+| `docs/mahjong/lobby.js` | 大廳與房間的判斷、送出（`desk`） | `createLobby` |
+| `docs/mahjong/room_scene.js`、`room_tiles.js`、`room_folk.js` | 等待畫面（連線的房間、單機的開場）「砌牌等人」：整頁與鏡頭；桌上那一百四十四張牌、按開始怎麼收；桌邊的人走進走出 | `scene(K, A)`，A 是什麼見檔頭；`tiles` 的 `pack`／`leave`；`folk` |
+| `docs/mahjong/room_set.js`、`room_board.js`、`room_hud.js`、`room_glyph.js` | 等待畫面的底子：收起牌局、鏡頭、印字、單張的牌；平面的人；聊天的本子；毛筆字的輪廓 | `real(K)`；`board`；`hud`／`pad`；`START` |
+| `docs/mahjong/room_fit.js` | 等待畫面桌上的字離金線、牌、人至少 4 點，不小於 12 點；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
+| `docs/mahjong/room_late.js`、`room_desk.js` | 等待畫面：按開始一秒半還沒換頁就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk(S, port)` |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
 ## 架構不變量(⚠️ 動手前先看)
@@ -97,7 +98,7 @@
 | 麻將：連四以上掛什麼 | `docs/mahjong/lian_more.js` 的 `MORE`（燈籠 `lamp`、令旗 `ling`、繡球 `ball`） |
 | 麻將：比中指用自己的手還是泡棉大手 | `docs/mahjong/emote_acts.js` 的 `FINGER` |
 | 麻將：人物素材的網址（換一批） | `docs/mahjong/people_store.js` 的 `BASE` |
-| 麻將：等待畫面用哪一案 | `docs/mahjong/room_pick.js` 的 `WAIT`；挑定之後刪掉沒挑中的 `wait_*.js` |
+| 麻將：按開始收桌的快慢 | `docs/mahjong/room_tiles.js` 的 `pack`；沒挑中的等待畫面收在 `design/mahjong/look4/passed/` |
 | 麻將：桌布、牌背的顏色 | `docs/mahjong/table.js` 的 `FELT`、`BACK`；網頁介面上的牌背色在 `game.js` 的 `look` |
 | 麻將：台數、規則 | `docs/mahjong/engine.js`（改完跑 `scripts/mahjong_sync.py`，函式要重新部署） |
 
