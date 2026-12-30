@@ -10,6 +10,7 @@
    ============================================================ */
 import * as THREE from "three";
 import * as X from "./stage11.js";
+import { rim } from "./soft_rim.js";
 
 const Q = Math.PI / 2, U = .36, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, soft = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -146,7 +147,7 @@ export function buildTable(S, deck, o){
   const felt = new THREE.Mesh(fg, S.feltMat); felt.rotation.x = -Q; felt.receiveShadow = true; deck.add(felt); S.felt = felt;
   /* 木頭。漆是薄薄一層半亮的：太亮的話燈的倒影會蓋過木紋 */
   const wd = walnut(); wd.map.anisotropy = wd.nor.anisotropy = an;
-  S.woodMat = new THREE.MeshPhysicalMaterial({map:wd.map, vertexColors:true, roughness:.46, metalness:0, normalMap:wd.nor, normalScale:new THREE.Vector2(.42, .42), envMapIntensity:1.1, clearcoat:.42, clearcoatRoughness:.24});
+  S.woodMat = rim(new THREE.MeshPhysicalMaterial({map:wd.map, vertexColors:true, roughness:.46, metalness:0, normalMap:wd.nor, normalScale:new THREE.Vector2(.42, .42), envMapIntensity:1.1, clearcoat:.42, clearcoatRoughness:.24}));
   S.brass = new THREE.MeshStandardMaterial({color:0xC9A552, metalness:.92, roughness:.26, side:THREE.DoubleSide});
   /* 小五金用舊一點的銅：腳套、抽屜鈕、牌尺那一線。跟桌上那圈一樣亮的話，到處都是金的 */
   S.bronze = new THREE.MeshStandardMaterial({color:0x94733c, metalness:.88, roughness:.42});
@@ -205,8 +206,8 @@ export function buildChairs(S, scene, dist){
     pour(wood, slab(1.92, .10, .44, .13, .045, K), at(sx * .99, LEG + 1.315, -.06, 0, Q), 1, sx * 4 + 6, sx * .9 + 1);
   }
   const wv = weave(); wv.repeat.set(1 / WV, 1 / WV); wv.anisotropy = Math.min(8, S.maxAniso);
-  const wm = S.woodMat.clone(); wm.color.setRGB(.62, .58, .55); wm.clearcoat = .28; wm.clearcoatRoughness = .36; wm.roughness = .52;
-  const cm = tipped(new THREE.MeshPhysicalMaterial({color:0x1d4034, vertexColors:true, roughness:.92, metalness:0, specularIntensity:.3, sheen:.55, sheenRoughness:.5, sheenColor:new THREE.Color(0x6a917c), normalMap:wv, normalScale:new THREE.Vector2(.55, .55)}), .7);
+  const wm = rim(S.woodMat.clone()); wm.color.setRGB(.62, .58, .55); wm.clearcoat = .28; wm.clearcoatRoughness = .36; wm.roughness = .52;
+  const cm = rim(tipped(new THREE.MeshPhysicalMaterial({color:0x1d4034, vertexColors:true, roughness:.92, metalness:0, specularIntensity:.3, sheen:.55, sheenRoughness:.5, sheenColor:new THREE.Color(0x6a917c), normalMap:wv, normalScale:new THREE.Vector2(.55, .55)}), .7));
   const parts = [[cast(wood), wm], [cast(cloth), cm], [cast(met), S.bronze]];
   return [0, 1, 2, 3].map(i => {
     const c = new THREE.Group(), g = new THREE.Group(), rnd = X.mulberry32(3 + i * 17), a = i * Q; g.rotation.y = (rnd() - .5) * .13; g.position.x = (rnd() - .5) * .10; for(const [q, m] of parts){ const o = new THREE.Mesh(q, m); o.castShadow = o.receiveShadow = true; g.add(o); }
@@ -220,7 +221,7 @@ export function buildChairs(S, scene, dist){
 export function buildRack(S, deck){
   const g = new THREE.Group(); deck.add(g); S.rack = g; S.rackBars = []; S.rackGeo = {};
   /* 平躺在燈正下方：桌沿那種漆會映出一整片燈，木紋變成灰的一條一條。漆收掉 */
-  const m0 = S.woodMat.clone(); m0.roughness = .62; m0.clearcoat = .12; m0.clearcoatRoughness = .5; m0.normalScale.set(.25, .25); m0.envMapIntensity = .8;
+  const m0 = rim(S.woodMat.clone()); m0.roughness = .62; m0.clearcoat = .12; m0.clearcoatRoughness = .5; m0.normalScale.set(.25, .25); m0.envMapIntensity = .8;
   const wire = new THREE.BoxGeometry(1, .022, .022);
   for(let i = 0; i < 2; i++){ const b = new THREE.Group(), m = new THREE.Mesh(wire, m0); m.castShadow = m.receiveShadow = true; b.add(m); const l = new THREE.Mesh(wire, S.bronze); b.add(l); g.add(b); S.rackBars.push({b, m, l}); }
 }

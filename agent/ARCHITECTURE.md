@@ -38,6 +38,7 @@
 | `docs/mahjong/table.js`、`online.js`、`net.js` | 立體牌桌；照伺服器說的一件一件演；請求與推播 | `play(ev)`／`restore(G)`；`createOnline`；`createNet` |
 | `docs/mahjong/tile_look.js` | 牌的長相：形狀、牌面刻痕、樹脂的著色器、貼在桌上那一圈暗。等待畫面自己擺的牌也用這一份（`table.js` 的 `kit`） | `tileGeo`／`atlas`／`tileMat`／`settle` |
 | `docs/mahjong/table_set.js` | 桌布、桌沿、桌底下、椅子、牌尺。每一種料併成一塊，顯示卡畫一次。椅子外框照 11 的 `chair()`，人坐在上面，不准動 | `buildTable`／`buildChairs`／`buildRack`／`fitRack` |
+| `docs/mahjong/soft_rim.js` | 桌子、椅子、牌尺的細邊：火擦著邊照過去是連著的一條，不斷成一粒一粒 | `rim(材質)` |
 | `docs/mahjong/calm_ao.js` | 畫質「高」才有的牆角陰影：去掉牌側面的雜點 | `calm(Pass, nth)` |
 | `docs/mahjong/drag.js` | 手指推牌：牌黏著手指走，放手才決定打出去還是收回來。點一下、什麼時候能打，還是 `game.js` 管 | `createDrag(TB)` |
 | `docs/mahjong/seam.js` | 換頁的接縫：上一頁最後一格蓋著、鏡頭從它停的地方滑過去（`seam`）；大廳那塊底（`hush`） | `seam.hold`／`lift`／`take`；`hush.down`／`up` |
