@@ -4,7 +4,7 @@
 import { THREE, reduced } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { CHAIR as TABLE, wall } from "./people.js";
-import { entry } from "./folk.js";
+import { entry, carry } from "./folk.js";
 import { seam } from "./seam.js";
 
 const CHAIR = {
@@ -17,9 +17,16 @@ const LATE = 2600;                                    /* 立體的人這麼久�
 export function live(K, card){
   const on = {1:{key:""}, 2:{key:""}, 3:{key:""}}; let last = 0, idle = 5000;
   /* 臉朝著鏡頭：鏡頭換了位置就要重算 */
-  const face = x => { const {g, a, port, r} = x, c = CHAIR[port ? "port" : "wide"][r]; g.position.set(...c.p); g.rotation.y = c.face + c.to; g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = null;
-    if(r === 2 || !port) a.wall = wall(g, r, K.S.camera.position);
-    a.rebase({}); a.rebase(Object.assign(port ? {lean:2} : {}, facing(g, a, K.S.camera))); };
+  const sit = (x, from, cam) => { const {g, a, port, r} = x, c = from[port ? "port" : "wide"][r]; g.position.set(...c.p); g.rotation.y = c.face + c.to; g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = null;
+    if(r === 2 || !port) a.wall = wall(g, r, cam.position);
+    a.rebase({}); a.rebase(Object.assign(port ? {lean:2} : {}, facing(g, a, cam))); };
+  const face = x => { x.go = null; sit(x, CHAIR, K.S.camera); };
+  /* 接回打到一半的那一桌：鏡頭往牌局走（room_desk.js），人跟著換成牌桌那張椅子的位置、大小、臉朝那邊的鏡頭，換頁掀開才是同一個人。k＝換了幾成，at＝牌局的鏡頭在哪。中途才載好的從那時候開始換 */
+  const join = (k, at) => { for(const r of [1, 2, 3]){
+    const x = on[r]; if(!x.a) continue; const {g, a} = x;
+    if(!x.go){ const f = entry(r, x.ch, g, a); sit(x, TABLE, {position:at}); x.to = entry(r, x.ch, g, a); x.k0 = k < .1 ? 0 : k; x.go = carry(f, a); }
+    const q = x.go(x.to, x.k0 < 1 ? (k - x.k0) / (1 - x.k0) : 1); g.position.set(q.x, q.y, q.z); g.rotation.y = q.yaw; g.scale.setScalar(q.k);
+  } };
   const drop = r => { const x = on[r]; if(x.off) x.off(); on[r] = {key:""}; };
   /* 換人很快時，先叫的那位後到：只認最後一次。hello＝剛進來的，打個招呼 */
   const set = async (r, ch, port, hello) => {
@@ -37,5 +44,5 @@ export function live(K, card){
     return any;
   });
   /* 換頁的時候把大家現在的樣子交給下一頁 */ K.own(seam.people(() => [1, 2, 3].filter(r => on[r].a).map(r => entry(r, on[r].ch, on[r].g, on[r].a))));
-  return {set, has:r => !!on[r].a, away:(r, v) => { const x = on[r]; if(x.dim !== v){ x.dim = v; tint(x); } }, face:() => { for(const r of [1, 2, 3]) if(on[r].a) face(on[r]); }, cheer:() => { if(!reduced) [1, 2, 3].forEach(r => on[r].a && on[r].a.go("hu")); }};
+  return {set, has:r => !!on[r].a, away:(r, v) => { const x = on[r]; if(x.dim !== v){ x.dim = v; tint(x); } }, join, face:() => { for(const r of [1, 2, 3]) if(on[r].a) face(on[r]); }, cheer:() => { if(!reduced) [1, 2, 3].forEach(r => on[r].a && on[r].a.go("hu")); }};
 }

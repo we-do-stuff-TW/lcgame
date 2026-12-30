@@ -25,6 +25,7 @@ import { START } from "./room_glyph.js";
 import { tiles, OUT, LID } from "./wait_a_tiles.js";
 import { folk, CHAIR } from "./wait_a_folk.js";
 import { CHAIR as TABLE } from "./people.js";
+import { overdue } from "./room_late.js";
 import { seam, eye as spot, between, stand, lens } from "./seam.js";
 
 const CREAM = "#e9e4cf", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", START_WORD = "開始", N = CAST.length, F = 96;
@@ -47,7 +48,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   K.on(() => queueMicrotask(() => { if(A.bye) A.bye(); D.remove(); })); K.on(() => PPL.keepOnly("room", null));
   const $ = q => D.querySelector(q), hit = {}; for(const b of D.querySelectorAll("[data-k]")) hit[b.dataset.k] = b;
   const who = {}; for(const e of D.querySelectorAll(".r2-who")) who[e.dataset.r] = e;
-  const pk = $(".r2-pk"), ln = $(".r2-ln"), tl = [...D.querySelectorAll(".tl")], ch = $(".r2-ch"), tell = t => { $(".sr").textContent = t; };
+  const pk = $(".r2-pk"), ln = $(".r2-ln"), tl = [...D.querySelectorAll(".tl")], ch = $(".r2-ch"), tell = t => { $(".sr").textContent = t; }, pending = overdue(K, A, D);
   if(A.host) for(const n of A.host) ch.append(n);
 
   /* ---- 狀態 ---- 都是 0–1：grow 換角色、here 四個位子都有人了、full 四排合起來、dive 按了開始往桌子中間去、mute 字和房號收掉、come 剛進來坐下。
@@ -226,11 +227,9 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     if(starting) return; const v = !pk.on && everyone() && B.built.every(Boolean) ? 1 : 0; if(gather.at === v) return; if(v && B.busy && !now){ K.later(140, gather); return; } gather.at = v; const a = full;
     if(now){ full = v; B.close(v); return; } if(v) K.later(330, () => { snd("clack", {gain:.55}); snd("place", {gain:.4}); }); R.run("full", v ? 760 : 420, (_, k) => { full = a + (v - a) * io(k); B.close(full); table(); if(k >= 1){ full = v; B.close(v); lay(); } });
   }
-  /* 上面那行字。按了開始、桌子收好了還沒換頁：還不知道怎麼了也要講在幹嘛 */
-  function news(){ const m = A.msg(), t = m || (D.classList.contains("late") && A.code() ? "連線中" : ""), e = $(".r2-msg"); if(e.textContent !== t) e.textContent = t; e.hidden = !t; e.classList.toggle("soft", !m); }
   /* 照 A 現在說的重擺。沒變的不動 */
   function sync(now){
-    if(K.dead || !o && !now) return; news(); const kb = document.activeElement;
+    if(K.dead || !o && !now) return; pending.say(); const kb = document.activeElement;
     /* 開局的路上：桌上正在收，外面說什麼都不改字。別人按的：字和房號先收，桌上的等換頁來叫（gate "leave"） */
     if(!now && played()){ if(!mute){ tuck = true; hush(110); } told(); return; } if(starting === 1 || starting === 2 && A.busy()) return;
     if(starting !== 3 && (starting === 2 || tuck)) undo();      /* 沒開成 */
@@ -312,14 +311,14 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
      字收掉、桌上收乾淨、鏡頭往桌子中間落下去，三件事同一刻開始。換頁的時候抄走的是最後那一格（seam.js），上面還有什麼，就會一直留到下一頁搬好：所以等桌上空了、中間的口開到底了，才說收好了。
      鏡頭起步快、後面越走越慢，不停死：抄下來的那張圖會很慢地往前靠，剛好接上。只走到九成，剩下的換頁之後由抓位接著走，全程都是往前。
      接回打到一半的那一桌（again）沒有下一段，走到底停好。ease(幾秒, 多快, 全程幾秒) */
-  const hush = ms => { const a = mute; D.classList.add("off"); clearTimeout(hush.t); hush.t = K.later(SLOW, () => { if(sure || !D.classList.contains("off")) return; D.classList.add("late"); news(); }); R.run("mute", ms, k => { mute = a + (1 - a) * k; table(); note(); }, k => k); }, SLOW = 1500, FALL = 2600, DESK = 760, SEND = 390 /* 收好之前多久就先送出去：回話到的時候口剛好可以開 */;
+  const hush = ms => { const a = mute; D.classList.add("off"); if(!sure) pending.wait(); R.run("mute", ms, k => { mute = a + (1 - a) * k; table(); note(); }, k => k); }, FALL = 2600, DESK = 760, SEND = 390 /* 收好之前多久就先送出去：回話到的時候口剛好可以開 */;
   const fall = (t, w, T) => (1 - (1 + w * t) * Math.exp(-w * t)) / (1 - (1 + w * T) * Math.exp(-w * T));
   /* 確定會換頁了，桌上中間那塊也空了：口打開。只開這一次 */
   const lids = () => { if(!sure || again || reduced || mouth || !plan || swept < plan.pit) return; mouth = .001; R.run("mouth", LID, (_, k) => { mouth = Math.max(.001, k); B.mouth(mouth); fin(); }); };
   /* 都收好了：縫關了，口開到底了（接回去的那一桌：鏡頭站好了） */
   const fin = () => { if(!clean || plan && swept < plan.all || (again ? dive < 1 : mouth < 1)) return; const f = clean; clean = null; f(); };
   /* 伺服器說開了（或單機按下去）。還掛著的「連線中」跟著收掉 */
-  const told = () => { if(sure) return; sure = true; D.classList.remove("late"); lids(); };
+  const told = () => { if(sure) return; sure = true; pending.done(); lids(); };
   /* 收過了不收第二次，自己按的人換頁的時候還會再被問一次。上一次沒開成、退到一半又按了：從半路接著收，不從頭來 */
   const tidy = () => tidied || (tidied = new Promise(ok => {
     const s0 = swept, d0 = dive; clean = ok; o.goal = again ? desk() : o.over; hush(220); if(reduced){ if(!again){ B.pack(); swept = 1e4; table(); } clean = null; return ok(); }
@@ -339,7 +338,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   K.gate("leave", () => { if(tidied) return tidied; if(seam.aside(cam)) return; starting = 2; return tidy(); });
   /* 沒開成（連不上、有人先走了）：口先關上，牌原路回來、鏡頭退回座位、字再出來 */
   function undo(){
-    starting = 3; tidied = null; sure = false; clearTimeout(hush.t); D.classList.remove("off", "late"); news(); hit.go.setAttribute("aria-disabled", false); if(clean) clean(); /* 還在等的那一次換頁不要卡著：它自己會看牌局還在不在 */ clean = null;
+    starting = 3; tidied = null; sure = false; pending.done(); D.classList.remove("off"); pending.say(); hit.go.setAttribute("aria-disabled", false); if(clean) clean(); /* 還在等的那一次換頁不要卡著：它自己會看牌局還在不在 */ clean = null;
     const m = mute, d = dive, s = swept, u = mouth, all = plan ? plan.all : 0; const back = () => { starting = mute = dive = swept = 0; tuck = false; plan = null; if(s){ B.leave(0); B.close(full); } }, due = () => { /* 收著的時候有人走了、有人坐好了：現在補 */ P.hurry(0); for(const r of [1, 2, 3]) if(got[r] < 0){ if(B.built[r]) B.scatter(r); } else if(P.down(r)) sat(r); gather(); lay(); }; if(reduced){ back(); due(); return; }
     R.run("mute", 1, () => {}); R.run("mouth", u ? 180 : 1, (_, k) => { mouth = k < 1 ? u * (1 - k) : 0; B.mouth(mouth); }); R.run("fall", 760, (_, k) => { const e = io(k); mute = m * (1 - sm(k * 2 - 1)); dive = d * (1 - e); swept = s && Math.max(1, Math.min(s, all) * (1 - e)); if(k >= 1) back(); table(); note(); aim(); if(k >= 1) due(); });
   }
@@ -396,10 +395,6 @@ body.r2in>:is(.seats,.calls,.bar,.wait,.act,.start,.res),body:not(.r2on)>.r2{vis
 /* 開打了：字跟著桌上的一起收。整層一起淡掉，換頁的時候就不用再等字淡一次（seam.js 的 fade）。按鈕留在原地只是按不到，藏起來的話打字打到一半的游標會掉 */
 .r2.off{opacity:0;transition:opacity .13s linear}
 .r2-top,.r2-msg,.r2-rule{transition:opacity .2s ease-out}.r2.off>:is(.r2-top,.r2-msg,.r2-rule){opacity:0}.r2.off .r2-kick{opacity:0!important}.r2.off :is(button,.r2-who){pointer-events:none;outline-color:transparent!important}
-/* 一秒半還沒換頁：上面那排和那行字回來，離開按得到 */
-.r2.off.late{opacity:1}
-.r2.late>:is(.r2-top,.r2-msg){opacity:1;transition-duration:.3s}.r2.late .r2-t{pointer-events:auto;outline-color:var(--brass)!important}
-.r2-msg.soft{background:none;box-shadow:none;text-shadow:0 1px 6px rgb(0 0 0/.9)}
 .r2 [aria-disabled=true]{cursor:default}
 .r2-who{position:absolute;z-index:2;display:grid;place-items:end center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .r2-kick{min-height:44px;margin-bottom:-16px;padding:0 20px;font:700 max(15px,calc(var(--f)*1.02))/1 var(--serif);letter-spacing:.08em;text-indent:.08em;color:#ffe9b8;background:linear-gradient(#9c1d13,#7d130b);border-radius:6px;box-shadow:inset 0 0 0 3px #7d130b,inset 0 0 0 4px rgb(217 169 78/.8),0 5px 14px rgb(0 0 0/.5);opacity:0;pointer-events:none;transition:opacity .14s,scale .18s var(--e-out)}
