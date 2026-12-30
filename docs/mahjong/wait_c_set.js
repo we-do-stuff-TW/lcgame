@@ -2,11 +2,19 @@
    這裡只管「長怎樣、怎麼從這裡到那裡」，什麼時候動由 wait_c.js 決定。單位是房間的（桌布半邊 5.5、桌面 y＝0）。 */
 import { THREE, U, reduced } from "./show_kit.js";
 import { V, Q, SERIF, io } from "./room_set.js";
+import { MOUTH } from "./seam.js";
 
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x));
-const soft = k => k * k * (3 - 2 * k), SHUT = 125 /* 口關上 */, CATCH = 220 /* 還在半路上的牌這麼久之內到位 */;
+const soft = k => k * k * (3 - 2 * k), SHUT = 110 /* 口關上 */, CATCH = 220 /* 還在半路上的牌這麼久之內到位 */, MO = 220 /* 中間的口打開 */;
 /* 升降的口：靠桌心的邊、靠外面的邊（table.js 的 WALL_Z 前後 .69）。牌牆站在上面，兩面剛好也在這兩條線上 */
-const IN = 8.43 * U; export const LIP = 9.81 * U, HIGH = 1.68 * U /* 牌牆多高 */, GONE = 290 /* 一面牆開始沉之後多久，上緣沉到桌布以下 */;
+const IN = 8.43 * U; export const LIP = 9.81 * U, HIGH = 1.68 * U /* 牌牆多高 */;
+/* 牌牆站在升降台上，一路降到口裡看不見的地方（table_pit.js 的 DEEP 再加一面牆高），不停在桌布底下一點點：停在那裡的話，收完那一刻牌面是一下子不見的。
+   GONE＝開始沉之後多久，上緣沉到桌布以下 */
+const DOWN = 3.9 * U, SINK = 520; export const GONE = 250;
+/* 牌過了口邊、直著栽進去之後就沒有東西托著了：照真的重力掉（一張牌兩公分六＝.36，一秒平方 136 個單位），一百五十毫秒掉到看不見 */
+export const FALL = 150, fall = ms => ms > 0 ? 68 * (ms / 1000) ** 2 : 0;
+/* 推牌的手：前三分之一慢慢出力，之後一樣快推到底。到口邊不減速，減速的話牌會半倒不倒卡在那裡 */
+export const push = k => k < .35 ? k * k / .5775 : (k - .175) / .825, pushed = d => d <= 0 ? 0 : d < .35 * .35 / .5775 ? Math.sqrt(d * .5775) : d * .825 + .175;
 /* 牌平躺在布上往口那邊推了 d：重心還沒到邊就是平平地滑；過了邊，貼著那條邊翻下去，越過去越陡，尾巴離開布的那一刻剛好是直的。
    所以從頭到尾不會有哪一角穿進布裡。way＝往哪邊、axis＝繞哪條軸翻、e＝重心離邊多遠、half＝牌在那個方向上的一半 */
 export const over = (t, way, axis, e, d, half) => { const s = d - e; if(s <= 0){ t.p.addScaledVector(way, d); return; } const h = t.p.y, a = Q * soft(lim(0, s / half, 1)), c = Math.cos(a), n = Math.sin(a); t.p.addScaledVector(way, e + s * c + h * n); t.p.y = h * c - s * n; t.q.premultiply(tip.setFromAxisAngle(axis, a)); };
@@ -43,15 +51,16 @@ export function tiles(K, R){
      牌轉了 a 之後兩個邊朝哪，跟下面擺牌用的是同一個轉法：正負寫反的話，這裡以為沒疊到，擺出來是插在一起的 */
   const put = [], hx = .5 * U + .012, hy = .67 * U + .012, ax = a => [[Math.cos(a), -Math.sin(a)], [Math.sin(a), Math.cos(a)]], half = (a, n) => { const [u, v] = ax(a); return hx * Math.abs(u[0] * n[0] + u[1] * n[1]) + hy * Math.abs(v[0] * n[0] + v[1] * n[1]); };
   const hit = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; if(dx * dx + dz * dz > .37) return false; for(const n of [...ax(a.a), ...ax(b.a)]) if(Math.abs(dx * n[0] + dz * n[1]) > half(a.a, n) + half(b.a, n)) return false; return true; };
-  for(let i = 0, t = 0; i < 108 && t < 60000; t++){
-    /* 中間密、外面疏，像一雙手剛推開 */
-    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 3.46 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
+  for(let i = 0, t = 0; i < 108 && t < 20000; t++){
+    /* 中間密、外面疏，像一雙手剛推開。重心都在四道口的裡面這一側：收桌子的時候要從桌心往外推下去，壓在口上、散到口外面的沒有邊可以翻，會當場不見。這樣放得下的不到一百張，差的那幾張跟別張完全重疊（同一個位置、同一個花色，看不出來），輪到疊牆才分開 */
+    const ro = Math.pow(rnd(), .62) * mix(3.1, 4.3, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > IN || c.z < -IN || Math.abs(c.x) > 1.5 && c.z < -2.4 /* 角落那一塊推出去會卡在口的盡頭；直拿左右兩位的名字也寫在那裡 */) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
   }
   /* 對面那位的：躺在他那面牆要站的地方的，不拿走的話別人的牌會插在他的牆裡；不夠的從中間補，靠他那邊的先拿，他面前要寫名字。剩下的左右對分。
      每一堆照自己那面牆的方向排好再拿，疊的時候才不會東邊的牌飛到西邊去 */
   const n3 = Math.floor(put.length / 3), first = t => t.z < -2.70 ? t.z - 9 : Math.abs(t.x) + t.z * .25, mid = put.slice().sort((a, b) => first(a) - first(b)), rest = mid.slice(put.length - n3 * 2).sort((a, b) => a.x - b.x), heap = {2:mid.slice(0, put.length - n3 * 2).sort((a, b) => a.x - b.x), 3:rest.slice(0, n3).sort((a, b) => b.z - a.z), 1:rest.slice(n3).sort((a, b) => a.z - b.z)};
   const T = []; for(let r = 0; r < 4; r++) for(let k = 0; k < 18; k++) for(let y = 0; y < 2; y++){
-    const i = T.length, w = wall(r, k, y), h = r ? heap[r][(k * 2 + y) % heap[r].length] : null, up = rnd() < .34; T.push({i, r, k, y, wall:w, pile:h && {p:V(h.x, .42 * U + (k * 2 + y >= heap[r].length ? .84 * U : 0), h.z), q:qe(0, h.a, 0).multiply(qe(up ? -Q : Q, 0, 0))}, p:w.p.clone(), q:w.q.clone(), leg:null});
+    const i = T.length, w = wall(r, k, y), n = r && heap[r].length, j = k * 2 + y, twin = j >= n && r ? T[i - j + Math.floor((j - n + .5) * n / (36 - n))] : null, h = r && !twin ? heap[r][j] : null, up = rnd() < .34; if(twin) for(const c of [0, 1]) face[i * 2 + c] = face[twin.i * 2 + c];
+    T.push({i, r, k, y, wall:w, pile:twin ? twin.pile : h && {p:V(h.x, .42 * U, h.z), q:qe(0, h.a, 0).multiply(qe(up ? -Q : Q, 0, 0))}, p:w.p.clone(), q:w.q.clone(), leg:null});
   }
   /* 離他近的先拿，疊成牆的順序才不會牌從牌中間穿過去 */
   const m4 = new THREE.Matrix4(), sc = V(), live = new Set(), write = t => im.setMatrixAt(t.i, m4.compose(t.p, t.q, sc.setScalar(U))), flush = () => { im.instanceMatrix.needsUpdate = true; K.wake(); };
@@ -65,22 +74,33 @@ export function tiles(K, R){
   };
   /* 開局收桌子：桌布是實的，牌只有四道口能下去（牌桌開局時牌牆就是從那裡升上來的）。
      疊好的一面一面沉回自己的口。還散著的，整片往最近的口推過去：同一片裡每張走得一樣快、方向一樣，彼此不會撞進去；推到口邊，重心過了邊緣才一頭栽下去（over）。
-     那個口上本來站著牌牆的，等它沉完才推到。每一格的位置只看收了幾毫秒，倒過來放就是沒開成、牌從口裡回來 */
-  let left = null; const slots = R.S.slots, DOWN = 1.86 * U, SINK = 380, WAY = [V(0, 0, 1), V(1, 0, 0), V(0, 0, -1), V(-1, 0, 0)], LOW = [0, 90, 50, 130];
-  const pack = hand => {
+     那個口上本來站著牌牆的，等它沉完才推到。沒有牌要從那裡下去的口不開，收乾淨的口先關。
+     中間那個大口（抓位的銅盤從那裡升上來，seam.js 的 MOUTH）接在後面開、開了就不關：蓋子從正中間往兩邊退，退到哪裡，那裡的牌一定已經下去了（lid）。
+     最後一張牌掉進去的時候它差不多開完，桌子不會空著發呆。每一格的位置只看收了幾毫秒，倒過來放就是沒開成、牌從口裡回來 */
+  let left = null; const slots = R.S.slots, hole = R.S.hole, WAY = [V(0, 0, 1), V(1, 0, 0), V(0, 0, -1), V(-1, 0, 0)], LOW = [0, 90, 50, 130];
+  /* 蓋子退到離正中間 x 遠要多久（毫秒） */
+  const edge = x => x <= 0 ? 0 : x >= MOUTH * U ? 9e3 : MO * (.5 - Math.sin(Math.asin(1 - 2 * x / MOUTH / U) / 3));
+  /* more＝尺上那幾張：[{x 離正中間多遠、w 半寬、t 第幾毫秒直著栽進我這邊的口}] */
+  const pack = more => {
     live.clear(); const at = LOW.slice(), gap = [9, 9, 9, 9], L = T.map(t => { const to = t.leg && t.leg.to; t.leg = null; if(to === t.wall && to.p.distanceTo(t.p) > .02) at[t.r] = Math.max(at[t.r], CATCH); return {t, p:t.p.clone(), q:t.q.clone(), stand:to === t.wall || !to && t.p.distanceTo(t.wall.p) < .02, to}; });
-    let far = 0; for(const a of L){ if(a.stand) continue; const h = a.t.pile; let best = 1e9; for(const r of [1, 2, 3]){ const e = IN - h.p.dot(WAY[r]), c = e + (built[r] ? 1.5 : 0); if(c < best){ best = c; a.r = r; a.e = e; } } a.axis = V(0, 1, 0).cross(WAY[a.r]); a.half = Math.abs(V(1, 0, 0).applyQuaternion(h.q).dot(WAY[a.r])) * .5 * U + Math.abs(V(0, 1, 0).applyQuaternion(h.q).dot(WAY[a.r])) * .67 * U; far = Math.max(far, a.e + a.half); if(built[a.r]) gap[a.r] = Math.min(gap[a.r], a.e - a.half); }
+    let far = 0; for(const a of L){ if(a.stand) continue; const h = a.t.pile; let best = 1e9; for(const r of [1, 2, 3]){ const e = IN - h.p.dot(WAY[r]), c = e + (built[r] ? 1.5 : 0); if(c < best){ best = c; a.r = r; a.e = e; a.way = WAY[r]; } } const n = v => Math.abs(V(1, 0, 0).applyQuaternion(h.q).dot(v)) * .5 * U + Math.abs(V(0, 1, 0).applyQuaternion(h.q).dot(v)) * .67 * U; a.axis = V(0, 1, 0).cross(a.way); a.half = n(a.way); a.wide = n(V(1, 0, 0)); far = Math.max(far, a.e + a.half); if(built[a.r]) gap[a.r] = Math.min(gap[a.r], a.e - a.half); }
     /* 多久推完看多遠；什麼時候開始推看前面的牆什麼時候沉完 */
-    const ms = far ? 250 + far * 82 : 0, D = t => (far + .03) * soft(lim(0, (t - s0) / ms, 1)); let s0 = 0; for(const r of [1, 2, 3]) while(gap[r] < 9 && s0 < 900 && D(at[r] + GONE) > gap[r]) s0 += 10;
-    const all = Math.max(hand || 0, ...at.map(a => a + SINK), far ? s0 + ms : 0); left = {L, at, D, all}; return all + SHUT;
+    const ms = far ? 230 + far * 78 : 0, D = t => (far + .03) * push(lim(0, (t - s0) / ms, 1)); let s0 = 0; for(const r of [1, 2, 3]) while(gap[r] < 9 && s0 < 900 && D(at[r] + GONE) > gap[r]) s0 += 10;
+    /* 每個口：最後一張什麼時候沉到夠深，蓋子可以關了 */
+    const end = [0, 0, 0, 0]; let t1 = 0; const lid = (x, t) => { t1 = Math.max(t1, t - edge(x)); };
+    for(const a of L){ if(a.stand){ end[a.t.r] = Math.max(end[a.t.r], at[a.t.r] + GONE + 70); continue; } a.gone = s0 + ms * pushed((a.e + a.half) / (far + .03)); end[a.r] = Math.max(end[a.r], a.gone + 60); const x = a.t.pile.p.x, w = a.way.x; if(!w) lid(Math.abs(x) - a.wide, a.gone + 30); else for(let t = s0; t < a.gone + 40; t += 20) lid(Math.abs(x + w * D(Math.min(t, a.gone))) - a.wide, t); }
+    for(let r = 0; r < 4; r++) if(L.some(a => a.stand && a.t.r === r)) lid(r & 1 ? IN : 0, at[r] + GONE + 30);
+    for(const a of more || []){ end[0] = Math.max(end[0], a.t + 60); lid(a.x - a.w, a.t + 30); }
+    const all = Math.max(t1 + MO, ...end.map(e => e && e + SHUT), ...L.map(a => a.stand ? 0 : a.gone + FALL)) + 30 /* 多留兩格：交出去的那張圖一定是開到底的 */; left = {L, at, D, t1, from:end.map((e, r) => L.some(a => a.stand && a.t.r === r) ? r * 20 : Math.max(0, s0 - 40)), end, all}; return all;
   };
   const sink = t => {
-    if(!left) return; const {L, at, D, all} = left, d = D(t);
+    if(!left) return; const {L, at, D, t1, from, end, all} = left, d = D(t);
     for(const a of L){ const x = a.t; if(a.stand){ const w = x.wall, k = io(lim(0, t / CATCH, 1)); x.p.lerpVectors(a.p, w.p, k); x.q.slerpQuaternions(a.q, w.q, k); x.p.y -= DOWN * io(lim(0, (t - at[x.r]) / SINK, 1)); }
-      else{ const h = x.pile, k = a.to ? io(lim(0, t / CATCH, 1)) : 1; x.p.lerpVectors(a.p, h.p, k); x.q.slerpQuaternions(a.q, h.q, k); over(x, WAY[a.r], a.axis, a.e, d, a.half); } write(x); }
-    im.visible = t < all; slots.forEach((m, r) => { const k = Math.min(lim(0, (t - r * 20) / 90, 1), 1 - lim(0, (t - all) / SHUT, 1)); m.visible = k > 0; m.scale.y = Math.max(.001, k); }); flush();
+      else{ const h = x.pile, k = a.to ? io(lim(0, t / CATCH, 1)) : 1; x.p.lerpVectors(a.p, h.p, k); x.q.slerpQuaternions(a.q, h.q, k); over(x, a.way, a.axis, a.e, Math.min(d, a.e + a.half + .03), a.half); x.p.y -= fall(t - a.gone); } write(x); }
+    im.visible = t < all; slots.forEach((m, r) => { const k = end[r] ? Math.min(lim(0, (t - from[r]) / 90, 1), 1 - lim(0, (t - end[r]) / SHUT, 1)) : 0; m.visible = k > 0; m.scale.y = Math.max(.001, k); });
+    if(hole){ const k = lim(0, (t - t1) / MO, 1); hole.visible = k > 0; hole.scale.setScalar(MOUTH); hole.gap = soft(k); } flush();
   };
-  K.on(() => slots.forEach(m => { m.visible = false; m.scale.y = .001; }));
+  K.on(() => { slots.forEach(m => { m.visible = false; m.scale.y = .001; }); if(hole){ hole.visible = false; hole.gap = 1; hole.scale.setScalar(.001); } });
   /* 沒開成，已經倒著放回來了：收的時候有人坐下、有人走掉、疊到一半的，現在接著做 */
   const back = () => { if(!left) return; left = null; im.visible = true; const t0 = performance.now(); for(const t of T){ const to = built[t.r] ? t.wall : t.pile; if(t.p.distanceTo(to.p) > .02) send(t, to, t0, 420, .1); } for(const r of [1, 2, 3]) if(want[r] !== built[r]) build(r, want[r]); };
   const step = now => { let hit = -1; for(const t of live){ const l = t.leg, u = (now - l.t0) / l.ms; if(u <= 0) continue; const k = lim(0, u, 1), e = io(k); t.p.lerpVectors(l.p0, l.to.p, e); t.p.y += Math.sin(Math.PI * k) * l.arc; t.q.slerpQuaternions(l.q0, l.to.q, io(lim(0, k * 1.15 - .05, 1))); write(t); if(u >= 1){ t.leg = null; live.delete(t); hit = t.r; } } flush(); return hit; };

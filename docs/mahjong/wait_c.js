@@ -4,7 +4,7 @@
    鏡頭就是我坐在椅子上的眼睛，朋友坐下來是跟我面對面。面前那條牌尺就是等一下打牌的那一條：
    房號是尺上的四張牌，「開始」是右邊隔一點的兩張（剛摸進來的），最左邊那張是我自己。
    還沒有人坐的那一邊牌散在桌上，誰坐下來，他那一面牆就疊起來；四面都疊好就是人到齊。
-   按「開始」：牌倒下、四面牆沉回桌子裡，鏡頭繞著桌子站起來，停在抓位第一眼看桌子的地方。
+   按「開始」：牌倒下、四面牆沉回桌子裡，中間的口打開，鏡頭繞著桌子站起來，停在抓位第一眼看桌子的地方。
 
    這支只管長怎樣、按了叫誰，問的都是 A（一條一條寫在 room_scene.js 檔頭），網頁的骨架和 class 也照那一份，兩邊的測試是同一支。
    桌上的東西在 wait_c_set.js，人怎麼走進來在 wait_c_people.js。
@@ -12,11 +12,11 @@
 import { THREE, PPL, U, reduced } from "./show_kit.js";
 import { CAST } from "./cast.js";
 import { headOf, tex } from "./room_board.js";
-import { real, fonts, carve, V, Q, SERIF, io, out3 } from "./room_set.js";
+import { real, fonts, follow, carve, V, Q, SERIF, io, out3 } from "./room_set.js";
 import { hud, pad } from "./room_hud.js";
 import { START } from "./room_glyph.js";
-import { folk, ROW } from "./wait_c_people.js";
-import { rack, tiles, sheet, tea, chips, word, over, LIP, GONE } from "./wait_c_set.js";
+import { folk, desk, ROW } from "./wait_c_people.js";
+import { rack, tiles, sheet, tea, chips, word, over, push, pushed, fall, FALL, LIP, GONE } from "./wait_c_set.js";
 import { eye as orbit, between, stand, lens } from "./seam.js";
 
 const CREAM = "#efe8d2", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#aaa392", SOFT = "#d3c8ab", N = CAST.length;
@@ -42,7 +42,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   if(A.host) for(const n of A.host) ch.append(n);
 
   /* ---- 桌上 ---- */
-  let o = null, boss = A.boss(), grow = 0, full = A.ready ? 1 : 0, rise = 0, come = reduced ? 0 : 1, talk = A.talk(), starting = false, slow = false /* 按了開始、一秒半還沒換頁 */, chat = 0, gone = 0, mute = 0;      /* grow 0 坐著 → 1 換角色；full 0 等人 → 1 到齊；rise 1＝站起來到打牌的高度；come 1＝還站著，正要坐下 */
+  let o = null, boss = A.boss(), grow = 0, full = A.ready ? 1 : 0, rise = 0, come = reduced ? 0 : 1, talk = A.talk(), starting = false, slow = false /* 按了開始、一秒半還沒換頁 */, stay = false /* 接回打到一半的那一桌：桌上的牌不收 */, chat = 0, gone = 0, mute = 0;      /* grow 0 坐著 → 1 換角色；full 0 等人 → 1 到齊；rise 1＝站起來到打牌的高度；come 1＝還站著，正要坐下 */
   const bar = rack(R), deck = tiles(K, R), H = hud(R), pads = pad(R, H), note = sheet(R, 1.34, .92), cup = tea(K, R, .37), chip = chips(R, .27, ["#7d1f1a", "#7d1f1a", "#20304f", "#7d1f1a", "#20304f"]); R.add(note);
   /* 疊牌的聲音：好幾張同時到的只響一下，隔著桌子，很小聲 */
   let tapped = 0; deck.tap = r => { const t = performance.now(); if(t - tapped < 55) return; tapped = t; snd("grab", {gain:.34, far:.45, pan:[0, .4, 0, -.4][r]}); };
@@ -90,11 +90,11 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     return {eye:V(0, d * s, z + d * c), el, fov};
   };
   /* 繞著桌子上去，不是兩點拉直線：拉直線會先靠近桌子再退開 */
-  const TO = .97, orb = s => orbit(s.eye.toArray(), [Math.sin(-s.el / 2), 0, 0, Math.cos(s.el / 2)], s.fov), arc = (a, b, k) => { const e = between(orb(a), orb(b), k); return {eye:V(...stand(e)), el:e.el, fov:e.fov}; };
+  const TO = .985, orb = s => orbit(s.eye.toArray(), [Math.sin(-s.el / 2), 0, 0, Math.cos(s.el / 2)], s.fov), arc = (a, b, k) => { const e = between(orb(a), orb(b), k); return {eye:V(...stand(e)), el:e.el, fov:e.fov}; };
   const blend = (a, b, k) => ({eye:a.eye.clone().lerp(b.eye, k), el:mix(a.el, b.el, k), fov:mix(a.fov, b.fov, k)});
   /* 朋友來了，直拿的鏡頭讓位給聊天那一條：只記從哪裡來、讓了幾成，要去的地方永遠問現在的 o.seat。記兩頭的話，滑到一半手機轉方向，滑完會停回舊方向的位置 */
   let yard = null; const sitting = () => yard && yard.k < 1 ? blend(yard.a, o.seat, yard.k) : o.seat;
-  const shot = (W, h) => { let s = sitting(); if(come > 0) s = {eye:s.eye.clone().add(V(0, 1.5 * come, 1.5 * come)), el:s.el + .075 * come, fov:s.fov}; if(grow > 0) s = blend(s, o.near, grow); return rise > 0 ? arc(s, o.up || (o.up = play()), rise * TO) : s; };
+  const shot = (W, h) => { let s = sitting(); if(come > 0) s = {eye:s.eye.clone().add(V(0, 1.5 * come, 1.5 * come)), el:s.el + .075 * come, fov:s.fov}; if(grow > 0) s = blend(s, o.near, grow); return rise > 0 ? arc(s, o.up || (o.up = stay ? desk(S, o.port) : play()), rise * (stay ? 1 : TO)) : s; };
   const aim = () => R.shoot(shot, 0);
   const eye = () => o.seat.eye;
 
@@ -133,20 +133,21 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const slot = () => A.code() ? {me:-3.55, code:-2.05, go:[2.6, 3.6]} : {me:-2.4, code:0, go:[-.5, .5]}, st = V(), flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Q, 0, 0));
   /* 站著 → 往前推倒躺在布上（跟攤牌同一個手勢）。k＝倒了幾成 */
   const put = (t, x, k, up) => { const p = 1.022 * U * o.now, a = bar.at(x * p, up), s = bar.s; t.scale.setScalar(s); if(k <= 0){ t.position.copy(a.p); t.quaternion.copy(a.q); return; } st.set(x * p, .42 * s, bar.position.z - 1.42 * s); const e = soft(lim(0, k, 1)); t.position.lerpVectors(a.p, st, e); t.position.y += Math.sin(Math.PI * e) * .30 * s; t.quaternion.slerpQuaternions(a.q, flat, e); };
-  /* 開局收桌子（gone＝收了幾毫秒）：牌往前倒下，貼著桌布滑進我這邊那道口，重心過了口邊才一頭栽下去（跟桌上散牌同一支 over）。i＝第幾張走，按下去的那兩張先。
+  /* 開局收桌子（gone＝收了幾毫秒）：牌往前倒下，貼著桌布滑進我這邊那道口，重心過了口邊才一頭栽下去（跟桌上散牌同一支 over），栽進去就照重力掉。
+     t.n＝第幾張走：按下去的那兩張先，房號從中間往兩邊，我自己最後。中間那個大口是從正中間往兩邊打開的，靠中間的要先下去。
      口上本來站著我那面牆：等它沉到桌布以下，牌的前緣才到口邊（cue）。口只有一張半牌寬、就那麼長，尺上的牌比較大：滑過去的路上收小到放得下（nar；1.04 是翻到一半、斜斜卡在口裡最寬的那一刻量出來的，比站直的時候寬） */
-  const TIP = 220, GO = 330, NEXT = 18, BACK = V(0, 0, -1), ROLL = V(-1, 0, 0); let cut = null;
-  const aimCut = () => { lean(); const s = bar.s, n = faces.reduce((m, t) => t && t.visible ? Math.max(m, Math.abs(t.position.x) + s / 2) : m, 0), nar = Math.min(1, 1.04 / o.now, 2.9 / Math.max(n, .1)), e = bar.position.z - 1.42 * s - LIP, far = e + .67 * s * nar + .03; let cue = 130; while(cue < 900 && far * soft(lim(0, (GONE - cue) / GO, 1)) > e - .67 * s) cue += 10; cut = {nar, far, cue}; return cue + (grow > .01 ? 10 : 6) * NEXT + GO; };
-  const tuck = (t, i) => { const k = cut ? lim(0, (gone - cut.cue - i * NEXT) / GO, 1) : 0; if(k <= 0) return; const q = soft(k), f = mix(1, cut.nar, q), s = bar.s * f; t.scale.setScalar(s); t.position.x *= f; t.position.y *= f; over({p:t.position, q:t.quaternion}, BACK, ROLL, t.position.z - LIP, cut.far * q, .67 * s); if(k >= 1) t.visible = false; }, tip = i => soft(lim(0, (gone - i * 20) / TIP, 1));
+  const TIP = 220, GO = 330, NEXT = 14, BACK = V(0, 0, -1), ROLL = V(-1, 0, 0); let cut = null;
+  const aimCut = () => { hand(); const s = bar.s, L = [...go, ...code, ...faces].filter(t => t && t.visible), n = L.reduce((m, t) => Math.max(m, Math.abs(t.position.x) + s / 2), 0), nar = Math.min(1, 1.04 / o.now, 2.9 / Math.max(n, .1)), e = bar.position.z - 1.42 * s - LIP, far = e + .67 * s * nar + .03; let cue = 90; while(cue < 900 && far * push(lim(0, (GONE - cue) / GO, 1)) > e - .67 * s) cue += 10; cut = {nar, far, cue}; const ms = cue + GO * pushed(1 - .03 / far); return L.map(t => ({x:Math.abs(t.position.x) * nar, w:s * nar / 2, t:ms + t.n * NEXT})); };
+  const tuck = t => { const ms = cut ? gone - cut.cue - t.n * NEXT : 0, k = lim(0, ms / GO, 1); if(k <= 0) return; const q = push(k), f = mix(1, cut.nar, q), s = bar.s * f; t.scale.setScalar(s); t.position.x *= f; t.position.y *= f; over({p:t.position, q:t.quaternion}, BACK, ROLL, t.position.z - LIP, cut.far * q, .67 * s); t.position.y -= fall(ms - GO); if(ms > GO + FALL) t.visible = false; }, tip = i => stay ? 0 : soft(lim(0, (gone - i * 20) / TIP, 1));
   const away = 19;      /* 換角色：右邊推一排進來，原本的就被推到左邊去。推多遠（幾張牌） */
   function hand(){
-    lean(); const l = slot(), g = soft(grow), late = (k, i) => lim(0, k * 1.36 - i * .09, 1);
-    code.forEach((t, i) => { put(t, l.code + i - away * g, Math.max(late(full, i), tip(i + 2)), t.hop || 0); t.visible = g < .96; tuck(t, i + 2); });
-    go.forEach((t, i) => { t.ink(starting ? 1 : Math.round(lim(0, full * 2 - 1, 1) * 5) / 5); put(t, l.go[i] - away * g, tip(i), t.hop || 0); t.visible = boss && g < .96; tuck(t, i); });
+    lean(); const l = slot(), g = soft(grow), late = (k, i) => lim(0, k * 1.36 - i * .09, 1), n0 = boss ? 2 : 0;
+    code.forEach((t, i) => { t.n = n0 + [3, 1, 0, 2][i]; put(t, l.code + i - away * g, Math.max(late(full, i), tip(t.n)), t.hop || 0); t.visible = g < .96; tuck(t); });
+    go.forEach((t, i) => { t.ink(starting ? 1 : Math.round(lim(0, full * 2 - 1, 1) * 5) / 5); t.n = i; put(t, l.go[i] - away * g, tip(i), t.hop || 0); t.visible = boss && g < .96; tuck(t); });
     /* 一排十八張臉。放得下就整排不動、選中的抬起來；放不下就整排跟著手指滑，選中的停在中間 */
-    faces.forEach((t, i) => { if(!t) return; const own = i === got[0], n = own ? 6 : 6 + Math.min(4, Math.abs(wrap(i - x)) * .5) /* 換角色的時候開局：整排從我那張往兩邊一起倒 */, base = o.still ? i - (N - 1) / 2 : wrap(i - x), d = Math.min(1, Math.abs(o.still ? wrap(i - x) : base)), u = own ? mix(l.me, base, g) : base + away * (1 - g); t.visible = own || g > .004 && Math.abs(u) < 12; if(!t.visible) return; put(t, u, tip(n), (1 - d) * .26 * g + (own ? Math.sin(Math.PI * g) * .30 : 0) + (t.hop || 0)); tuck(t, n); });
+    faces.forEach((t, i) => { if(!t) return; const own = i === got[0], n = t.n = n0 + code.length + (own ? 0 : Math.min(4, Math.abs(wrap(i - x)) * .5)) /* 換角色的時候開局：整排從我那張往兩邊一起倒 */, base = o.still ? i - (N - 1) / 2 : wrap(i - x), d = Math.min(1, Math.abs(o.still ? wrap(i - x) : base)), u = own ? mix(l.me, base, g) : base + away * (1 - g); t.visible = own || g > .004 && Math.abs(u) < 12; if(!t.visible) return; put(t, u, tip(n), (1 - d) * .26 * g + (own ? Math.sin(Math.PI * g) * .30 : 0) + (t.hop || 0)); tuck(t); });
     /* 尺跟著沉下去（牌局開打的時候它就是這樣升上來的）；茶、籌碼、那張紙收回我這邊。直拿的看得到桌沿外面的地毯，往我這邊收會飄在半空，所以貼著桌布往兩旁推出去 */
-    const k = soft(lim(0, (gone - 220) / 400, 1)), m = io(lim(0, gone / (o.port ? 420 : 520), 1)), aside = Math.max(m, soft(lim(0, grow * 1.6, 1))); bar.position.y = -k * 1.5 * bar.s; bar.visible = k < 1; for(const x of [cup, chip, note]) if(x.at){ const e = x === note ? m : aside; x.position.copy(x.at); if(o.port) x.position.x += (x === note ? -4 : 4) * e; else{ x.position.z += e * 5.2; x.position.y += (x === note ? soft(lim(0, e * 3.2, 1)) : Math.sin(e * Q)) * .72 /* 紙要先抬過尺上的牌再往我這邊來 */; } if(x !== note) x.visible = e < 1 && !o.none[x.id]; }
+    const k = stay ? 0 : soft(lim(0, (gone - 220) / 400, 1)), m = io(lim(0, gone / (o.port ? 420 : 520), 1)), aside = Math.max(m, soft(lim(0, grow * 1.6, 1))); bar.position.y = -k * 1.5 * bar.s; bar.visible = k < 1; for(const x of [cup, chip, note]) if(x.at){ const e = x === note ? m : aside; x.position.copy(x.at); if(o.port) x.position.x += (x === note ? -4 : 4) * e; else{ x.position.z += e * 5.2; x.position.y += (x === note ? soft(lim(0, e * 3.2, 1)) : Math.sin(e * Q)) * .72 /* 紙要先抬過尺上的牌再往我這邊來 */; } if(x !== note) x.visible = e < 1 && !o.none[x.id]; }
   }
   const wrap = d => mod(d + N / 2, N) - N / 2;
 
@@ -257,16 +258,15 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   }
   /* 開打了：伺服器說這一桌不在等人了（我按的、房主按的都一樣）。換頁的人馬上來接手，這裡停在大家坐著等的樣子，只把字收乾淨。
      照舊重擺的話，最後留住的那一格會是「牌局進行中」、「開始」不見、鏡頭還往回坐 */
-  const begun = now => { const r = !now && K.MJ.NET && K.MJ.NET.room, on = !!r && r.phase !== "lobby"; if(on && !mute){ D.classList.add("off"); R.run("mute", 110, (_, k) => { mute = k; fades(); book(); }); } else if(!on && (mute || tidied) && !starting){ R.run("mute", 1, () => { mute = 0; }); D.classList.remove("off"); if(tidied) settle(); } return on; };      /* 又不開了：收掉的東西擺回來。自己按的還在等回話，不歸這裡管 */
+  const begun = now => { const r = !now && K.MJ.NET && K.MJ.NET.room, on = !!r && r.phase !== "lobby"; if(on && !mute && !tidied){ D.classList.add("off"); R.run("mute", 110, (_, k) => { mute = k; fades(); book(); }); } else if(!on && (mute || tidied) && !starting){ R.run("mute", 1, () => { mute = 0; }); D.classList.remove("off"); if(tidied) settle(); } return on; };      /* 又不開了：收掉的東西擺回來。自己按的還在等回話，不歸這裡管。桌子已經在收了：字跟著鏡頭走掉，這裡不用再收一次 */
   function sync(now){
-    if(K.dead || !o && !now) return; if(begun(now)) return; const focus = document.activeElement, L = A.seats(), was = boss; boss = A.boss(); let moved = was !== boss;
+    if(K.dead || !o && !now) return; if(begun(now)) return; const kb = document.activeElement, L = A.seats(), was = boss; boss = A.boss(); let moved = was !== boss;
     for(const r of [1, 2, 3]){
       const s = L[r], old = seated[r]; seated[r] = s; const i = s.kind === "open" ? -1 : CAST.indexOf(s.ch), fresh = !now && s.kind !== "open" && (old.kind === "open" || old.pid !== s.pid);
       if(i !== got[r] || old.kind !== s.kind){ got[r] = i; if(i >= 0) look(i); marks(); crew.set(r, i < 0 ? "" : CAST[i], fresh ? "walk" : "fade"); if(now) deck.build(r, i >= 0, true); else if(i < 0) deck.build(r, false); }
       if(!pk.on) crew.tint(r, s.away ? .5 : 1); const ai = hit["ai" + r], w = who[r], kick = w.firstChild; ai.hidden = s.kind !== "open" || !boss; ai.setAttribute("aria-label", SIDE[r] + "空位，放一個 AI"); ai.setAttribute("aria-disabled", !!s.busy);
       w.hidden = s.kind === "open" || !boss || !!s.keep; if(w.hidden || old.pid !== s.pid) w.classList.remove("on"); kick.textContent = "移除"; kick.setAttribute("aria-label", "移除 " + s.name); kick.setAttribute("aria-disabled", !!s.busy);
-      /* 按完那顆就不見了：游標交給同一張椅子的另一顆，不要掉到頁面外面 */
-      if(focus === ai && ai.hidden || focus === kick && w.hidden) (!ai.hidden ? ai : !w.hidden ? kick : D).focus({preventScroll:true});
+      if(kb === ai || kb === kick) follow(kb, kick, ai, D);      /* 按完那顆就不見了：游標交給同一張椅子的另一顆 */
       if(!now && (fresh || old.kind !== "open" && s.kind === "open")){ lit[r] = 0; down[r] = !fresh || !(o.port || r === 2); reveal(r, fresh ? 120 : 760); }
       if(!now && old.kind && (old.kind !== s.kind || old.pid !== s.pid)) tell(s.kind === "open" ? old.name + "離開了" : s.name + "坐下了"); letters(s.name);
     }
@@ -275,7 +275,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const me = CAST.indexOf(L[0].ch); if(!pk.on && !pend && me >= 0 && me !== got[0]){ got[0] = me; make(me); look(me); x = to = me; vel = 0; marks(); moved = true; }
     letters(L[0].name); if(self()) moved = true; if(law()) moved = true; if(hit.go.getAttribute("aria-label") !== A.word){ hit.go.setAttribute("aria-label", A.word); moved = true; } { const t = A.wait() || "", m = /^等 (.+) 開始$/.exec(t); if(wait.say(m ? [[["等 " + m[1], CREAM]], [["開始", CREAM]]] : [[[t || "　", CREAM]]], 6)) moved = true; letters(t); } hit.code.setAttribute("aria-label", "複製房號 " + A.code());
     const m = A.msg() || (slow ? "連線中" : ""), e = $(".r2-msg"); if(e.textContent !== m) e.textContent = m; e.hidden = !m;
-    if(starting && !A.busy() && !starting.hold) settle();
+    if(starting && !A.busy()) settle();
     hit.go.setAttribute("aria-disabled", !!starting); gather(now); if(ruleOn) paper(); font();
     const t = A.talk(); if(t !== talk){ const p = o.port; talk = t; if(p){ const y = {a:sitting(), k:0}; plan(); yard = y; R.run("foot", 360, k => { if(yard === y){ y.k = k; aim(); } }, io); } else moved = true; }
     if(!now){ draw(); if(moved){ words(); hits(); } }
@@ -297,18 +297,27 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     K.listen(who[r], "click", e => { if(e.target.closest("button")){ if(e.target.getAttribute("aria-disabled") !== "true"){ snd("tap"); A.kick(r); } return; } for(const q of [1, 2, 3]) who[q].classList.toggle("on", q === r && !who[q].classList.contains("on")); });
   }
   K.listen(D, "pointerdown", e => { if(!e.target.closest(".r2-who")) for(const r of [1, 2, 3]) who[r].classList.remove("on"); });
-  /* 開始：牌倒下、滑進桌子，四面牆沉回升降的口，尺跟著下去；同時鏡頭繞著桌子站起來，停在抓位的第一眼。
-     桌子收空才叫開局：一叫，牌桌那一頁就留住這一格蓋著，還在的東西會一下子不見。
-     收完要多久看桌上還有多少（deck.pack 算的，七、八百毫秒）；叫了開局到留住畫面之間，連線的還有伺服器來回加淡出 130 毫秒，單機的是 show_start.js 的 250 加 130：提早 lead 這麼久叫，收空的那一刻剛好接上，桌子不會空著發呆。
-     鏡頭一按就動、越走越慢（蓄力、甩過頭都不要），最後還在很慢地往前，接手的那一頁從這裡接著走 */
-  const W5 = 13.5, ease = k => 1 - (1 + W5 * k) * Math.exp(-W5 * k);
-  const clear = () => { const all = deck.pack(aimCut()); snd("rise", {gain:.6}); D.classList.add("off"); if(reduced){ mute = 1; book(); } R.run("clear", all, (_, k) => { gone = k * all; deck.sink(gone); hand(); fades(); }, null); if(!reduced) R.run("rise", 2600, k => { rise = k; aim(); }, ease); return all; };
+  /* 開始：牌倒下、滑進桌子，四面牆沉回升降的口，尺跟著下去，中間的大口接著打開；同時鏡頭繞著桌子站起來，停在抓位的第一眼。
+     一按就叫開局，不等收完：伺服器來回那一下剛好拿來收桌子。換頁的人（game.js 的 depart）會問 gate("leave")，收好了才留住畫面，看到的是一個打開的口，銅盤直接從裡面升上來。
+     收完要多久看桌上還有多少（deck.pack 算的，六百多毫秒）；問完到留住畫面之間還有淡掉別的東西的 130 毫秒，所以提早那麼多回話，收好的那一刻剛好接上，桌子不會空著發呆。
+     鏡頭一按就動、越走越慢（蓄力、甩過頭都不要），最後還在很慢地往前，接手的那一頁從這裡接著走。
+     接回打到一半的那一桌（stay）：下一頁桌上本來就有牌，四面牆、尺都留著，口也不開，只有鏡頭站起來停到牌桌的取景 */
+  const W5 = 16, ease = k => 1 - (1 + W5 * k) * Math.exp(-W5 * k), LEAD = 130, STAY = 620;
+  const clear = () => {
+    o.up = null; const all = stay ? STAY + 20 : deck.pack(aimCut()), up = k => { rise = k; aim(); if(o.up) crew.join(k, o.up.eye); }; if(!stay) snd("rise", {gain:.6}); if(reduced){ mute = 1; book(); }
+    R.run("clear", all, (_, k) => { gone = k * all; deck.sink(gone); hand(); fades(); }, null); if(!reduced) R.run("rise", stay ? STAY : 2600, up, stay ? out3 : ease); return all;
+  };
   /* 收好了回一聲。收過了不收第二次：自己按的人，換頁的時候還會再被問一次。
-     別人按的（我是客人）：換頁的人先問這一聲再留住畫面，看到的才跟房主一樣。這一案的鏡頭從頭到尾對著桌子，換角色到一半也照收：對面換回真的坐在那裡的人，整排臉跟著尺一起倒 */
-  let tidied = null; const tidy = lead => tidied || (tidied = new Promise(ok => { if(pk.on){ pk.on = pend = false; crew.view(""); crew.hold([]); cand = -1; for(const r of [1, 3]) crew.tint(r, seated[r].away ? .5 : 1); } const all = clear(); K.later(reduced ? 60 : all - lead, ok); })); K.gate("leave", () => tidy(130));
+     別人按的（我是客人）：換頁的人先問這一聲再留住畫面，看到的才跟房主一樣。這一案的鏡頭從頭到尾對著桌子，換角色到一半也照收：對面換回真的坐在那裡的人，整排臉跟著尺一起倒。
+     還有人在走過來就等他坐下（他會走快一點）：算好讓他坐穩的時候桌子也差不多收完。全部加起來要在 depart 肯等的一秒六以內 */
+  let tidied = null, freed = null, no = 0;
+  const tidy = () => tidied || (tidied = new Promise(ok => {
+    if(pk.on){ pk.on = pend = false; crew.view(""); crew.hold([]); cand = -1; for(const r of [1, 3]) crew.tint(r, seated[r].away ? .5 : 1); } freed = ok; stay = A.word === "繼續"; cut = null; D.classList.add("off");
+    const me = ++no, wait = reduced ? 0 : crew.hurry(1000) - 460, run = () => { if(me !== no) return; const all = clear(); K.later(reduced ? 60 : all - LEAD, ok); }; if(stay || wait > 0) hop(go); wait > 0 ? K.later(wait, run) : run();
+  })); K.gate("leave", tidy);
   /* 沒開成：同一段倒著放，牌從口裡爬回來，牆升上來 */
-  const settle = () => { starting = slow = false; tidied = null; if(grow && !pk.on){ pk.on = true; open(false); } R.run("mute", 1, () => { mute = 0; }); const a = rise, b = gone; R.run("clear", 460, (_, k) => { gone = b * (1 - k); deck.sink(gone); if(k >= 1) deck.back(); hand(); fades(); }); R.run("rise", 420, k => { rise = a * (1 - k); if(k >= 1) rise = 0; aim(); }, io); D.classList.remove("off"); hit.go.setAttribute("aria-disabled", false); };
-  K.listen(hit.go, "click", () => { if(starting) return; const me = starting = {hold:true}; hit.go.setAttribute("aria-disabled", true); snd("clack"); K.later(1500, () => { if(starting === me){ slow = true; sync(); } }); tidy(A.code() ? 140 : 370).then(() => { if(K.dead) return; if(!begun()) A.start(); queueMicrotask(() => { if(starting) starting.hold = false; }); }); });
+  const settle = () => { starting = slow = false; no++; if(freed) freed(); tidied = null; crew.again(); if(grow && !pk.on){ pk.on = true; open(false); } R.run("mute", 1, () => { mute = 0; }); const a = rise, b = gone; R.run("clear", 460, (_, k) => { gone = b * (1 - k); deck.sink(gone); if(k >= 1) deck.back(); hand(); fades(); }); R.run("rise", 420, k => { rise = a * (1 - k); if(k >= 1) rise = 0; aim(); if(o.up) crew.join(rise, o.up.eye); }, io); D.classList.remove("off"); hit.go.setAttribute("aria-disabled", false); };
+  K.listen(hit.go, "click", () => { if(starting) return; const me = starting = {}; hit.go.setAttribute("aria-disabled", true); snd("clack"); K.later(1500, () => { if(starting === me){ slow = true; sync(); } }); tidy(); A.start(); });
   for(const b of D.querySelectorAll(".r2-t")) K.listen(b, "click", () => { snd("tap"); A[b.dataset.t](); });
   /* 平板直拿：點到紀錄或打字框，把本子拉上來看多一點 */
   const slip = b => { if(!o.port || pk.on || chat === b || !ch.querySelector(".ch-list")) return; const a = chat; R.run("chat", 260, k => { chat = a + (b - a) * k; plan(); draw(); if(k >= 1) hits(); }); };
@@ -401,6 +410,4 @@ body.r2on .ch-sheet .pad .ch-box{border-color:rgb(90 60 26/.5)}body.r2on .ch-she
 .r2.low .r2-rule :is(.sm){margin-top:0;display:grid;grid-template-columns:1fr 1fr;column-gap:26px}
 @media (max-width:440px){.r2-rule .pk button{padding:0 6px;font-size:15px}.r2-rule .pk button[aria-pressed=true]::after{left:6px;right:6px}}
 @media (max-width:380px){.r2-rule{padding-inline:16px}}
-/* 看不見的按鈕不准有過場：mahjong.css 在「減少動態」時給每樣東西 .01 毫秒的過場，收起換角色那一刻「換角色」還算藏著，鍵盤焦點就掉到頁面外面 */
-@media (prefers-reduced-motion:reduce){.r2-t,.r2-kick,.r2 .hit{transition:none!important}}
 `;
