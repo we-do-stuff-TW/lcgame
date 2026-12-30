@@ -134,8 +134,11 @@ export function stage(K, {g, names, ch, t0}){
     if(M.from) o = M.from.go(o, M.from.e);
     { const g = M.g; g.visible = M.show && !(M.fade < .02); if(!M.show) return; g.scale.setScalar(o.k * (M.big || 1)); g.position.set(o.x, o.y + M.hop, o.z); g.rotation.y = o.yaw + M.yaw; if(!M.plain) ghost(M); M.A.tick(d); M.dim.value = M.lit; }
   };
-  /* 大家先擺成上一頁最後那一格的樣子，ms 裡換成這裡的（folk.js）。那張椅子現在坐的不是同一位就不接 */
-  R.greet = ms => { for(const f of seam.meet()){ const M = R.M[f.r], P = (K.bag.people || {})[f.r]; if(!M || !M.A || !P || P.ch !== f.ch) continue; R.met = true; const me = M.from = {go:join(f, M.A), e:0}; R.run(ms, e => { me.e = e; }, {ease:E.io}).then(() => { pose(M, 0); if(M.from === me) M.from = null; }); } };
+  /* 大家先擺成上一頁最後那一格的樣子（folk.js）。上一頁那張圖整張淡掉才開始換，ms 到的時候剛好換完：鏡頭、桌子也是那時候停。那張椅子現在坐的不是同一位就不接。
+     按了跳過會再蓋一次，幕後照樣要走完，不等那張圖 */
+  R.greet = ms => { const t0 = C.t, clear = new Promise(ok => { const j = () => { if(seam.up && !R.jump) return; C.jobs.delete(j); ok(); }; C.jobs.add(j); });
+    for(const f of seam.meet()){ const M = R.M[f.r], P = (K.bag.people || {})[f.r]; if(!M || !M.A || !P || P.ch !== f.ch) continue; R.met = true; const me = M.from = {go:join(f, M.A, true), e:0}, end = () => { if(M.from !== me) return; me.e = 1; pose(M, 0); M.from = null; };
+      /* 換到一半整段收掉：姿勢要還成他自己的，不然他回到桌邊還歪著上一頁的頭 */ K.on(() => { if(M.from === me){ M.from = null; me.go(f, 1); } }); clear.then(() => R.run(Math.max(400, ms - C.t + t0), e => { me.e = e; }, {ease:E.io})).then(end); } };
   /* 走去新的座位（步伐在 grab_walk.js）。M.tile＝他手上拿著的那張牌，一路帶著走 */
   const FLOOR = -X0.TABLE_H + .03, turnY = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)], hw = V();
   const carry = (M, t) => { const w = M.trip; return E.io(clamp((t - 30) / (w.UP - 60), 0, 1)) * (1 - E.io(clamp((t - w.end + 170) / 380, 0, 1))); };      /* 牌拿在手上幾成：起身時從桌上拿起來，坐下時放回桌上 */
