@@ -21,11 +21,13 @@ export function board(h, o){
   mat.customProgramCacheKey = () => "board" + f;
   mat.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <project_vertex>", "#include <project_vertex>\nvRoom = (modelMatrix * vec4(position, 1.)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <map_fragment>", `vec4 px = texture2D(map, vec2(vMapUv.x, max(vMapUv.y, .012)));
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <map_fragment>", `#ifdef USE_MAP      /* 照片還沒到、先在背後編好的時候沒有這張圖 */
+    vec4 px = texture2D(map, vec2(vMapUv.x, max(vMapUv.y, .012)));
     float leg = clamp(-vMapUv.y / ${LEG.toFixed(2)}, 0., 1.); px.rgb *= mix(1., .03, smoothstep(-.42, .1, leg - max(vMapUv.y, 0.) * 2.4));
     ${o.fade ? "px.a *= smoothstep(.02, .26, vMapUv.y);" : o.bare ? "px.a *= step(0., vMapUv.y);" : "px.a *= 1. - smoothstep(.12, .8, leg + max(0., abs(vMapUv.x - .5) - .2) * 3.4 * step(vMapUv.y, 0.) + max(0., abs(vMapUv.x - .5) - .3) * 1.6 * smoothstep(.1, 0., vMapUv.y));"}
     ${o.side ? `px.a *= mix(1., smoothstep(.03, .62, vRoom.y), 1. - smoothstep(${RIM} - .3, ${RIM}, abs(vRoom.x)));` : ""}
-    diffuseColor *= px;`); };
+    diffuseColor *= px;
+    #endif`); };
   const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.renderOrder = 1; m.visible = false; m.userData.shade = true; let all = 6;
   m.onBeforeRender = (r, s, c, geo, used) => { if(used !== m.material) geo.setDrawRange(6, all - 6); }; m.onAfterRender = (r, s, c, geo) => geo.setDrawRange(0, 6);
   /* 換臉：同一塊板子可以換人。parameters 給別題讀板子大小用，跟 PlaneGeometry 同名 */

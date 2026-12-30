@@ -38,7 +38,7 @@ const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, strin
   wide: ["seam.js", "const WIDE = 1.2,", "const WIDE = 99,"],
   spin: ["seam.js", "from = far ? null : read(S.camera)", "from = read(S.camera)"],
   tilt: ["grab_disc.js", "if(K.port && Math.abs(seam.az - R.a * Q) < .4)", "if(false)"],
-  again: ["wait_a.js", 'K.gate("leave", () => { if(tidied) return tidied;', 'K.gate("leave", () => { if(tidied){ tidied = null; return tidy(130); }'],
+  again: ["wait_a.js", 'K.gate("leave", () => { if(tidied) return tidied;', 'K.gate("leave", () => { if(tidied){ tidied = null; swept = dive = mouth = 0; return tidy(); }'],
   hop: ["game.js", "off = () => { if(h !== hop) return true;", "off = () => { return false;"],
   cap: ["game.js", 'SHOW.gate("leave", null, 1600, true)', 'SHOW.gate("leave", null, 160000, true)'],
   folk: ["seam.js", "folk = !far && who ? who() : [];", "folk = [];"],
@@ -223,7 +223,7 @@ if (part("guest") || part("odd")) {
     });
     await run("b 案，客人，直拿", "b", PH, async (t) => { const x = await watch(t); clean(x); const T = x.after.map((f: Any) => f.turn), turned = Math.max(...T) - Math.min(...T); ok(turned < .05, `掀開之後桌子和人沒有轉（轉了 ${(turned * 57.3).toFixed(0)}°）`); });
     await run("c 案，客人，電腦", "c", MAC, async (t) => clean(await watch(t)));
-    await run("a 案，房主自己按", "a", MAC, async (t) => { const x = await watch(t); ok(x.last.tiles === 0, `換頁那一格桌上剩 ${x.last.tiles} 張牌`); ok(x.wait < 420, `伺服器回話之後沒有再收一次（${x.wait | 0} 毫秒）`); }, true);
+    await run("a 案，房主自己按", "a", MAC, async (t) => { const x = await watch(t); ok(x.last.tiles === 0, `換頁那一格桌上剩 ${x.last.tiles} 張牌`); /* 剩下的只有最後一截和口蓋（三、四百毫秒）；從頭再收一次要一秒多 */ ok(x.wait < 700, `伺服器回話之後沒有再收一次（${x.wait | 0} 毫秒）`); }, true);
   }
   if (part("odd")) {
     const settled = "MJ.at==='lobby'&&!document.querySelector('.seam')&&!document.body.classList.contains('seamed')&&!document.body.classList.contains('r2on')";

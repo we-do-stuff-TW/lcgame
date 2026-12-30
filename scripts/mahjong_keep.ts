@@ -51,8 +51,8 @@ const PARTS: Record<string, (p: Page) => Promise<void>> = {
     for (const w of ["", "a", "b", "c"]) {
       if (w && !await Deno.stat(new URL(`../docs/mahjong/wait_${w}.js`, import.meta.url)).then(() => true, () => false)) continue;      /* 挑定之後會刪掉沒挑中的 */
       const L: number[][] = []; for (let i = 0; i < 4; i++) {
-        await p.eval(`globalThis.PICK={wait:"${w}"};document.getElementById("lbSolo").click()`); await p.until("document.body.classList.contains('r2on')&&document.querySelector('.r2 [data-k=go]')", "等待畫面", 40000); await sleep(1800);
-        await p.eval("document.getElementById('startBack').click()"); await p.until("MJ.at==='lobby'&&!document.body.classList.contains('r2on')", "回大廳", 20000); await sleep(500); L.push(await mem(p)); }
+        /* 每一趟坐同樣四位：每個人的模型大小、貼圖張數不一樣，照平常隨便抽的話，數字本來就會上下差一兩張 */ await p.eval(`(()=>{let a=7;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();globalThis.PICK={wait:"${w}"};document.getElementById("lbSolo").click()`); await p.until("document.body.classList.contains('r2on')&&document.querySelector('.r2 [data-k=go]')", "等待畫面", 40000); await sleep(1800);
+        await p.eval("document.getElementById('startBack').click()"); await p.until("MJ.at==='lobby'&&!document.body.classList.contains('r2on')", "回大廳", 20000); await sleep(500); await touch(p); await sleep(150); L.push(await mem(p)); }
       /* 第一次不比：人的模型、桌上的東西第一次用到才送進顯示卡，之後留著給下一次用。真的漏的話，後面每一次都會再多 */
       ok(same(L[3], L[1]), `等待畫面「${w || "原本"}」再進出三次，回大廳都一樣多（${L.map(say).join(" → ")}）`);
     }
