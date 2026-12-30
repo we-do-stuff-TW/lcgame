@@ -28,6 +28,11 @@ export { THREE, PPL };
 export const U = .36, SEATQ = [0, 1, 2, 3].map(r => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r * Math.PI / 2, 0)));
 export const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* 換到一頁，最多等它站好多久。大廳那塊灰底（game.js 的 dawn）跟下面的 stood 用同一個數字：各等各的話，灰底掀開了兩邊都還沒有東西 */
+export const STAND = 1500;
+/* 等待畫面：立體的站好了（w）才把原本那一頁的遮拿掉（show），那時候它已經藏在立體的後面。以前是先拿掉再等，立體的那一案晚到的時候，會先看到平面的房間頁，過幾秒整頁換掉。
+   從掛上去算起超過 STAND 還沒站好才露出原本那一頁：要用的東西它都有。站不起來（丟例外）也會露 */
+export const stood = async (K, w, show) => { const t = K.later(Math.max(0, STAND - (performance.now() - K.t0)), show); try{ return await w; }finally{ clearTimeout(t); show(); } };
 const all = Object.assign({}, GLYPH, GLYPH2);
 export const glyphPath = ch => all[ch][0];
 export const glyph = (ch, w) => `<svg viewBox="-520 -520 1040 1040" stroke-width="${w || 26}" stroke-linejoin="round" aria-hidden="true"><path d="${all[ch][0]}"/></svg>`;

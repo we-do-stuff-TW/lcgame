@@ -40,7 +40,7 @@ class Box {
       const one = () => { const n = new THREE.SkinnedMesh(g); n.bind(bones, new THREE.Matrix4()); return n; }, man = () => { const n = one(); skin.dress({skin:dot, head:dot, box:[0, 1, 1, 0]}, n); return n; }, own = n => { this.undo.push(() => n.material.dispose()); all.push(n); return n; };
       own(man()); base.dimmable(own(man()).material, {value:1}); { const n = own(man()); base.dimmable(n.material, {value:1}).transparent = true; } const v = one(); v.material = base.veil(); own(v); }
     for(const o of all) yield this.make(o);
-    if(S.hole) yield this.make(S.hole);
+    if(S.hole) yield this.make(S.hole);      /* 桌上每一個口都是同一支 */
     const G = yield* disc.props(this.kit); this.props = G; this.undo.push(() => { G.g.removeFromParent(); G.g.traverse(o => { if(o.geometry) o.geometry.dispose(); for(const m of [].concat(o.material || [])) m.dispose(); }); });
     const mine = [], pics = new Set(); G.g.traverse(o => { if(!o.isMesh) return; mine.push(o); for(const m of [].concat(o.material)) for(const k in m) if(m[k] && m[k].isTexture) pics.add(m[k]); }); yield;
     for(const o of [...mine, ...this.table]) yield this.make(o); this.table = [];

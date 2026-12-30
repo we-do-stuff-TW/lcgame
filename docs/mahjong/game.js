@@ -12,7 +12,7 @@ import * as V from "./veil.js";
 import * as PPL from "./people_store.js";
 import { castTable, grabDone, grabSeats } from "./cast.js";
 import { openHand } from "./open.js";
-import { createShow } from "./show_kit.js";
+import { createShow, STAND } from "./show_kit.js";
 import { SHOWS } from "./show.js";
 import { drawFace } from "./faces.js";
 import { GLYPH } from "./glyphs.js";
@@ -422,10 +422,12 @@ function menu(){
   $("go").textContent = has ? "回到牌桌" : "坐下"; $("resume").hidden = !has; SHOW.enter("start"); SHOW.emit("menu", {has:saved});
   /* 桌邊的房間蓋著這一頁（show_start.js 把它藏起來）的話，走的時候直接收掉。照樣淡出的話，房間一拆它就露出來，像跳錯頁 */
   const leave = fn => { SND.unlock(); if(getComputedStyle(s).visibility === "hidden") s.hidden = true; else{ s.classList.add("off"); setTimeout(() => { if(at !== "start") s.hidden = true; }, 420); } $("bar").hidden = false; $("seats").hidden = false; fn(); };
-  $("go").onclick = () => { if(at === "start") depart(() => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } onTable(() => { if(has) return resume(old); if(!seam.on) TB.arrive(); begin(); }); })); };
+  /* 按了「繼續」桌子就在收了，這一頁剩下的那顆不算：清掉的會是已經接回來在打的那一局 */
+  const here = () => at === "start" && !leaving;
+  $("go").onclick = () => { if(here()) depart(() => leave(() => { at = "table"; if(!has){ G = null; clearBar(); } onTable(() => { if(has) return resume(old); if(!seam.on) TB.arrive(); begin(); }); })); };
   $("resume").onclick = () => {
-    const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
-    n.onclick = () => dlg.close(); y.onclick = () => { dlg.close(); store("mj.save", null); p.innerHTML = ""; menu(); }; open("重新開始這一場？", b);
+    if(!here()) return; const l = WIND, g = old.G, b = el("div", "ask"), y = el("button", "lnk neg", "重新開始"), n = el("button", "big", "留著"); b.append(el("p", "", `打到${l[g.round]}風${l[(g.dealer - old.M.first + 4) % 4]}局的牌和輸贏會清掉。`), n, y);
+    n.onclick = () => dlg.close(); y.onclick = () => { dlg.close(); if(!here()) return; store("mj.save", null); p.innerHTML = ""; menu(); }; open("重新開始這一場？", b);
   };
 }
 
@@ -441,8 +443,9 @@ function walkIn(f){ if(at !== "lobby") return f(); if(leaving) return; leaving =
 /* 這一頁站好了才讓人看：等待的畫面搬進來（body.r2on）之後再多畫兩格。頭像拿不到就是原本那一頁露出來，所以最多等一秒半 */
 const beat = () => Promise.race([new Promise(requestAnimationFrame), new Promise(r => setTimeout(r, 120))]);
 async function dawn(){
-  if(!hush.on) return; const h = hop, t0 = performance.now(), room = at !== "table"; await SHOW.ready(1500);
-  while(h === hop && room && !document.body.classList.contains("r2on") && performance.now() - t0 < 1500) await beat();
+  if(!hush.on) return; const h = hop, t0 = performance.now(), room = at !== "table"; await SHOW.ready(STAND);
+  while(h === hop && room && !document.body.classList.contains("r2on") && performance.now() - t0 < STAND) await beat();
+  while(h === hop && seam.on) await beat();      /* 直接走進抓位：桌子還在搬，掀開只看得到一張不會動的圖。最多七秒（seam.js） */
   await beat(); await beat(); if(h === hop) hush.up(420);
 }
 /* 先問這一頁要不要收（等待畫面的 gate("leave")）：不是自己按開始的人，是伺服器說開了才知道，桌上的牌還堆著、鏡頭還站在別的地方，馬上抄就是一張淡掉的牌牆。
@@ -450,12 +453,20 @@ async function dawn(){
    go＝還要不要走，每等完一次問一次：收到一半牌局可能又不開了 */
 function depart(f, go){
   if(leaving) return; leaving = true; const h = hop, off = () => { if(h !== hop) return true; if(!go || go()) return false; leaving = false; return true; };      /* 人已經在別頁了：leaving 是那一頁的事，不要碰 */
-  SHOW.gate("leave", null, 1600, true).then(() => off() || seam.fade(furniture)).then(() => { if(off()) return; leaving = false; seam.hold(TB, true); f(); });
+  /* 收、淡、抄畫面都是讓換頁好看的，哪一樣壞了都照樣換頁：人已經按了開始，或別人已經在打了 */
+  const try_ = async g => { try{ await g(); }catch(e){ console.error(e); } };
+  try_(() => SHOW.gate("leave", null, 1600, true)).then(() => off() || try_(() => seam.fade(furniture))).then(() => { if(off()) return; leaving = false; try{ seam.hold(TB, true); }catch(e){ console.error(e); } f(); });
 }
 function clear(keep){
-  run++; hop++; leaving = false; if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
+  run++; hop++; leaving = false; TB.landNow(); if(!keep) seam.drop(); SHOW.enter(""); ONLINE.stop(); clearTimeout(fuse); mine = M = null; grabbing = null; shy = false; dealing = laid = ting = false; showRes(false); seenRes = ""; for(const id of ["act", "wait", "start", "bar", "seats"]) $(id).hidden = true; if($("dlg").open) $("dlg").close();
 }
 function toLobby(msg, code){ clear(); at = "lobby"; ON = false; G = null; try{ sessionStorage.removeItem("mj.solo"); }catch(e){ /* 無痕模式 */ } L.openLobby(msg, code); TB.doze(true); CHAT.paint(); hush.up(300); }
+/* 灰的那塊蓋太久（網路慢、伺服器沒回）：兩秒後上面有「連線中」和這顆（lobby.css），等不下去的人有路走。
+   還沒開打的位子還回去；打到一半的不讓出去，電腦先代打，房號填在大廳，按進去就坐回來。還在路上的那一趟回來時人已經不等了，見 stay */
+let stay = false, bound = "";      /* bound＝打開網頁時正要坐回去的那一桌 */
+const letGo = r => { if(!r) return ""; const code = r.code; if(r.phase === "play"){ NET.part(); return code; } NET.leave(); return ""; };
+function giveUp(){ stay = true; toLobby("", letGo(NET.room) || bound); $("lobby").focus({preventScroll:true}); }
+$("hushOut").onclick = giveUp; $("hushOut").hidden = false;
 function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.doze(true); CHAT.paint(); SHOW.enter("room"); dawn(); }
 /* 牌桌還在搬進來（剛開網頁）就按了：等它好。
    鏡頭推近只給從頭發牌的那一桌：回到打到一半的桌子可能馬上就輪到你，牌還在滑，看準了點下去會點到隔壁那張 */
@@ -536,7 +547,7 @@ function stageUp(){
 (async () => {
   SND.setOn(!!pref.sound); TB.setSfx(SND.sfx); $("seats").hidden = true;
   CHAT = createChat({NET, where:() => !ON ? "" : at === "room" || at === "table" ? at : "", myTurn:() => !!mine});
-  const url = fromUrl(), solo = AUTO || Q.get("seed"), last = NET.last(); let had = false; try{ had = Object.keys(localStorage).some(k => /^sb-.+-auth-token/.test(k)); }catch(e){ /* 無痕模式 */ }
+  const url = fromUrl(), solo = AUTO || Q.get("seed"), last = NET.last(); let had = false; bound = url.room || (url.open ? "" : last) || ""; try{ had = Object.keys(localStorage).some(k => /^sb-.+-auth-token/.test(k)); }catch(e){ /* 無痕模式 */ }
   /* 有地方要回去（朋友的連結、剛才那一桌）就先不秀大廳，免得閃一下 */
   had = had || Q.has("code");                          /* 剛從 Google 轉回來：鑰匙正在換 */
   if(!solo && !had && url.room && sb) return login("?room=" + url.room);
@@ -561,11 +572,15 @@ async function arrive(signed, url, last){
     if(url.room && sb) return login("?room=" + url.room);         /* 鑰匙過期了：重新登入，回來照樣坐下 */
     return solo && at !== "table" ? toSolo() : at || toLobby();
   }
-  url.wipe();
+  url.wipe(); if(stay) return;
   const code = url.room || (url.open ? "" : last);
-  if(url.open){ const d = await NET.create(); return d.error ? toLobby(d.error) : entered(d); }
-  if(!code) return solo && (!at || at === "lobby") ? toSolo() : at || toLobby();
-  const d = await NET.join(code); if(!d.error) return entered(d);
+  if(!code && !url.open){ bound = ""; return solo && (!at || at === "lobby") ? toSolo() : at || toLobby(); }
+  const d = await (url.open ? NET.create() : NET.join(code));
+  bound = "";
+  /* 等到一半按了回大廳：位子坐上了，人不在。他自己又按了一次進去的話不碰，那一趟會接手 */
+  if(stay){ if(!d.error && !ON && !L.busy && NET.code === d.room.code) letGo(NET.room); return; }
+  if(url.open) return d.error ? toLobby(d.error) : entered(d);
+  if(!d.error) return entered(d);
   /* 朋友的連結進不去要講為什麼；自己上次那一桌散了就安靜回大廳 */
   if(d.status) NET.forget(); toLobby(url.room ? d.error : d.status ? "" : d.error, url.room || (d.status ? "" : code));
 }

@@ -4,6 +4,8 @@
 import { THREE, reduced } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { CHAIR as TABLE, wall } from "./people.js";
+import { entry } from "./folk.js";
+import { seam } from "./seam.js";
 
 const CHAIR = {
   wide:TABLE.wide,      /* 跟牌桌同一張：三張臉一樣大 */
@@ -21,7 +23,7 @@ export function live(K, card){
   const drop = r => { const x = on[r]; if(x.off) x.off(); on[r] = {key:""}; };
   /* 換人很快時，先叫的那位後到：只認最後一次。hello＝剛進來的，打個招呼 */
   const set = async (r, ch, port, hello) => {
-    const key = ch ? ch + port : ""; if(on[r].key === key) return; drop(r); card(r, false); if(!ch) return; const x = on[r] = {key, r, port};
+    const key = ch ? ch + port : ""; if(on[r].key === key) return; drop(r); card(r, false); if(!ch) return; const x = on[r] = {key, r, port, ch};
     K.later(LATE, () => { if(on[r] === x && !x.a) card(r, true); });
     const a = await actor(ch); if(K.dead || on[r] !== x){ if(a) a.dispose(); return; } if(!a) return card(r, true);
     const g = new THREE.Group(); g.add(a.root); K.S.scene.add(g); x.a = a; x.g = g; x.off = K.own(() => { a.dispose(); g.removeFromParent(); }); face(x); tint(x); card(r, false); if(hello && !reduced) a.go("talk"); K.wake();
@@ -34,5 +36,6 @@ export function live(K, card){
     if(!reduced && l.length && (idle -= dt) < 0){ const a = on[l[Math.floor(Math.random() * l.length)]].a; if(!a.acting) a.go(Math.random() < .7 ? "idle" : "think"); idle = 5000 + Math.random() * 6000; }
     return any;
   });
+  /* 換頁的時候把大家現在的樣子交給下一頁 */ K.own(seam.people(() => [1, 2, 3].filter(r => on[r].a).map(r => entry(r, on[r].ch, on[r].g, on[r].a))));
   return {set, has:r => !!on[r].a, away:(r, v) => { const x = on[r]; if(x.dim !== v){ x.dim = v; tint(x); } }, face:() => { for(const r of [1, 2, 3]) if(on[r].a) face(on[r]); }, cheer:() => { if(!reduced) [1, 2, 3].forEach(r => on[r].a && on[r].a.go("hu")); }};
 }

@@ -1,7 +1,7 @@
 /* 連線的房間：桌邊換人。畫面在 room_scene.js，這裡只回答它問的：誰坐著、能不能按、送出去成不成。
    判斷和送出全部走 lobby.js 的 desk（跟原本那一頁同一份），這裡不另外記座位或規則。
    原本那一頁還在底下：頭像拿不到、伺服器還沒有角色這件事、這一題壞掉，就把它露出來，什麼都不缺。 */
-import { PPL, sleep } from "./show_kit.js";
+import { PPL, sleep, stood } from "./show_kit.js";
 import { isCast } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
 import { scene } from "./room_pick.js";
@@ -14,8 +14,7 @@ export default async K => {
   const hide = K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; const face = PPL.face(NET.around()[0].ch); PPL.names(); let img = await Promise.race([face, sleep(900)]); K.live();
   if(!img){ hide(); img = await face; K.live(); if(!img) return K.end(); }
   /* 他已經在原本那一頁打字、改規則了：不要從手底下抽走 */
-  const using = () => document.body.classList.contains("rm-set") || old.contains(document.activeElement) && document.activeElement.tagName === "INPUT" || MJ.CHAT.open; while(using()) await K.wait(400);
-  if(!four()) return K.end();
+  const using = () => document.body.classList.contains("rm-set") || old.contains(document.activeElement) && document.activeElement.tagName === "INPUT" || MJ.CHAT.open; const idle = async () => { while(using()) await K.wait(400); if(!four()) K.end(); K.live(); }; await idle();
 
   K.TB.doze(false); K.on(() => K.TB.doze(true));      /* 牌桌在大廳和原本的房間頁是睡著的 */
   /* 聊天那兩塊是 chat.js 的，搬到夾板上，拆掉時放回去。晚一步放：牌局開始的那一刻它還要知道剛剛是不是正在打字 */
@@ -24,7 +23,8 @@ export default async K => {
   const A = {
     code:() => NET.code || "", word:"開始", ready:false, host:[col, bar], bye(){ foot.before(col); old.append(bar); },
     seats(){
-      if(!NET.room) return last; const R = NET.room, me = Math.max(0, NET.seat());
+      /* 開打那一刻伺服器給的座位已經是抓完位的樣子：照著擺的話，還在收桌子大家就先換了椅子，掀開來又坐回去重抓一次。這一頁只看還沒開之前的 */
+      if(!NET.room || last && NET.room.phase !== "lobby") return last; const R = NET.room, me = Math.max(0, NET.seat());
       return last = NET.around().map((s, r) => s.kind === "open" ? {kind:"open", ch:"", name:"", busy:D.busy("s" + (me + r) % 4)}
         : {kind:s.kind === "ai" ? "ai" : "human", ch:s.ch, pid:s.pid || "", name:s.kind === "ai" && PPL.nameOf(s.ch) || s.name, away:s.kind === "human" && !D.live(s), keep:s.kind === "human" && s.pid === R.host_pid, busy:D.busy("s" + (me + r) % 4)});
     },
@@ -36,5 +36,5 @@ export default async K => {
     copy:f => D.copy(f), share:f => D.share(f), change:p => D.change(p),
   };
   K.css(`@media (max-width:${SIDE}px){.r2-ch>.ch{display:none!important}}@media (min-width:${SIDE + 1}px){.r2-ch>.ch-bar{display:none!important}}`);
-  hide(); const R = await scene(K, A); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
+  const R = await stood(K, scene(K, A, idle), hide); D.watch = () => { if(NET.room && !four()) return K.end(); R.sync(); }; K.on(() => { D.watch = null; }); MJ.CHAT.paint();
 };
