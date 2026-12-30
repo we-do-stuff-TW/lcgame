@@ -143,7 +143,7 @@ export function buildTable(S, deck, o){
   const fg = new THREE.ShapeGeometry(rrect(A, RC), 16), fp = fg.attributes.position, fu = fg.attributes.uv, nm = nap(), map = feltMap(A, RC, o.slot, X.FX.tier === "high" ? 2048 : 1024); for(let i = 0; i < fp.count; i++) fu.setXY(i, fp.getX(i) / A / 2 + .5, fp.getY(i) / A / 2 + .5);
   nm.repeat.set(A * 2 / NAP, A * 2 / NAP); map.anisotropy = nm.anisotropy = Math.min(an, 8);
   S.feltMat = tipped(new THREE.MeshPhysicalMaterial({map, roughness:.97, metalness:0, normalMap:nm, normalScale:new THREE.Vector2(.6, .6), specularIntensity:.18, sheen:.46, sheenRoughness:.62}), .34);
-  const felt = new THREE.Mesh(fg, S.feltMat); felt.rotation.x = -Q; felt.receiveShadow = true; deck.add(felt);
+  const felt = new THREE.Mesh(fg, S.feltMat); felt.rotation.x = -Q; felt.receiveShadow = true; deck.add(felt); S.felt = felt;
   /* 木頭。漆是薄薄一層半亮的：太亮的話燈的倒影會蓋過木紋 */
   const wd = walnut(); wd.map.anisotropy = wd.nor.anisotropy = an;
   S.woodMat = new THREE.MeshPhysicalMaterial({map:wd.map, vertexColors:true, roughness:.46, metalness:0, normalMap:wd.nor, normalScale:new THREE.Vector2(.42, .42), envMapIntensity:1.1, clearcoat:.42, clearcoatRoughness:.24});

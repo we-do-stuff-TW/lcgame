@@ -3,8 +3,17 @@
 import { THREE, U, reduced } from "./show_kit.js";
 import { board } from "./room_board.js";
 
+/* 一顆鈕換成另一顆（放一個 AI ↔ 移除）：鍵盤停在剛收掉的那顆上，就跟到接手的那顆；都沒有就回到整頁（tabindex -1 的那塊），不掉到頁面外面。
+   kb＝動手之前先記下的 document.activeElement：藏起來的東西什麼時候丟掉焦點，每家瀏覽器不一樣，藏完再問就晚了。改完 hidden 馬上叫，next 照順序挑第一個看得到的 */
+export const follow = (kb, ...next) => { if(!kb || !kb.closest || !kb.closest("[hidden]")) return; const n = next.find(x => x && !x.closest("[hidden]")); if(n) n.focus({preventScroll:true}); };
+
 export const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const SERIF = '"Noto Serif TC","Songti TC",serif', SANS = '"Archivo","PingFang TC","Noto Sans TC",sans-serif';
+/* 從上面看下來會看到地板的盡頭，外面是一條黑的：往我這邊再接一塊一樣的，盡頭那條踢腳板先收掉。sides＝左右也接 */
+export function apron(K, S, sides){
+  const f = S.room.g.children.find(o => o.isMesh && o.geometry.type === "PlaneGeometry" && Math.abs(o.rotation.x + Q) < .01 && o.position.y < -2.2); if(f){ const {width:w, height:h} = f.geometry.parameters; for(const [x, z] of [[0, 1], ...(sides ? [[1, 0], [-1, 0], [1, 1], [-1, 1]] : [])]){ const c = f.clone(); c.position.x += x * w; c.position.z += z * h; S.room.g.add(c); K.on(() => c.removeFromParent()); } }
+  const e = S.room.g.children.find(o => o.isMesh && Math.abs(o.position.z - 13.96) < .02 && o.position.y < -1.5); if(e){ e.visible = false; K.on(() => { e.visible = true; }); }
+}
 export const out4 = k => 1 - Math.pow(1 - k, 4), out3 = k => 1 - Math.pow(1 - k, 3), io = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
 const BLANK = 42;                                       /* table.js 圖集裡空白的那一格 */
 const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);

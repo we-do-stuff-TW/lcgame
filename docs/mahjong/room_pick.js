@@ -4,7 +4,8 @@
 import { scene as first } from "./room_scene.js";
 const WAIT = "";
 
-export async function scene(K, A){
+/* idle＝檔案到了、要蓋上去之前再問一次：等太久的話原本那一頁已經露出來給人用了，他可能正在打字 */
+export async function scene(K, A, idle){
   const w = (globalThis.PICK || {}).wait ?? new URLSearchParams(location.search).get("wait") ?? WAIT; if(!/^[a-c]$/.test(w)) return first(K, A);
-  let m = null; try{ m = await import(`./wait_${w}.js`); }catch(e){ console.warn("這一案載不到 " + w, e && e.message || e); } K.live(); return (m ? m.scene : first)(K, A);
+  let m = null; try{ m = await import(`./wait_${w}.js`); }catch(e){ console.warn("這一案載不到 " + w, e && e.message || e); } K.live(); if(idle) await idle(); return (m ? m.scene : first)(K, A);
 }

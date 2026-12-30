@@ -22,6 +22,7 @@ import * as W from "./motion.js";
 import { squareRug } from "./rug.js";
 import { calm } from "./calm_ao.js";
 import * as SET from "./table_set.js";
+import { pit } from "./table_pit.js";
 import { dressRoom } from "./room_look.js";
 
 export const U = .36;
@@ -202,6 +203,8 @@ export function setLook(felt, back){
    只有人在呼吸、火在跳、靜下來疊細的那幾格，影子根本沒變也照算。會投影的東西全部跟上次比一遍（位置、形狀、多了、少了），比一遍比重算便宜幾百倍 */
 const cast = []; let book = null;      /* 哪一本影子算的：顯示卡連線斷掉再回來（手機切出去一陣子）會換一本新的，舊的那張是空的，不重算整張桌子就一直黑著 */
 function shadeOnce(r, scene){
+  /* 桌上的口開著：桌布最先畫，口緊接著蓋上去，其他的再照遠近來（table_pit.js）。平常照舊，近的先畫 */
+  S.felt.renderOrder = S.hole.visible || S.well.visible || S.slots.some(m => m.visible) ? -2 : 0;
   if(scene.overrideMaterial) return; let n = 0, fresh = !S.lamp.shadow.map || r.shadowMap !== book; book = r.shadowMap; const put = v => { if(cast[n] !== v){ cast[n] = v; fresh = true; } n++; };
   scene.traverseVisible(o => { if(!o.castShadow) return; put(o.id); for(const v of o.matrixWorld.elements) put(v); if(o.isSkinnedMesh) fresh = true; const g = o.geometry; if(g){ put(g.id); put(g.attributes.position.version); if(o.isInstancedMesh){ put(o.count); put(o.instanceMatrix.version); } } });
   if(cast.length !== n){ cast.length = n; fresh = true; } if(fresh) r.shadowMap.needsUpdate = true;
@@ -233,20 +236,17 @@ function buildConsole(deck){
   });
   /* 收牌時中央升起來，底下是洞 */
   S.post = new THREE.Mesh(new THREE.CylinderGeometry(.82, .82, 5, 40), new THREE.MeshPhysicalMaterial({color:0x23211d, roughness:.34, metalness:.85, clearcoat:.4})); S.post.position.y = -2.6; S.post.castShadow = S.post.receiveShadow = true; S.post.visible = false; g.add(S.post);
-  S.hole = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({color:0x030303, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-8 /* 離桌布只有一根頭髮高：直拿的手機鏡頭遠，桌布會從洞裡露出一條一條 */})); S.hole.rotation.x = -Q; S.hole.position.y = .006; S.hole.scale.setScalar(.001); S.hole.visible = false; deck.add(S.hole);
+  /* 圓的口給抓位的銅盤（大小由用的人寫在 scale）；方的口跟中央盤一樣大，盤子自己就是蓋子 */
+  S.hole = pit(new THREE.CircleGeometry(1, 128), [1, 1], 1, S.feltMat.color, .09); S.hole.scale.setScalar(.001); deck.add(S.hole);
+  S.well = pit(new THREE.ShapeGeometry(SET.rrect(H + .09, .78), 12), [H + .09, H + .09], .78, S.feltMat.color, .06); deck.add(S.well);
 }
 export function turnLight(r){ S.side.forEach((x, i) => { x.want = i === r ? 1 : 0; }); wake(); }
 export function setWinds(dealer){ "東南西北".split("").forEach((c, i) => { const r = (dealer + i) % 4; const m = S.side[r].w.material; if(m.map) m.map.dispose(); m.map = glyphTex(c, 256); m.needsUpdate = true; }); wake(); }
 
 /* 牌牆升上來的四道口 */
 function buildSlots(deck){
-  /* 洞不是一塊平的黑：靠我這邊的口緣有光、越往裡越暗，外圍一圈絨布壓邊 */
-  const c = document.createElement("canvas"); c.width = 512; c.height = 64; const x = c.getContext("2d"), l = x.createLinearGradient(0, 0, 0, 64);
-  l.addColorStop(0, "#0a0f0c"); l.addColorStop(.45, "#050706"); l.addColorStop(.82, "#18241d"); l.addColorStop(1, "#33493c"); x.fillStyle = l; x.fillRect(0, 0, 512, 64); x.strokeStyle = "#0b3a28"; x.lineWidth = 5; x.strokeRect(0, 0, 512, 64);
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const slotMat = new THREE.MeshBasicMaterial({map:tx});
-  S.slots = [0, 1, 2, 3].map(r => { const h = new THREE.Group(); h.rotation.y = r * Q; const m = new THREE.Mesh(new THREE.PlaneGeometry(18.47, 1.42), slotMat);      /* 剛好蓋住桌布上那道縫（buildTable 的 slot） */
-    m.rotation.x = -Q; m.position.set(.785, .005, WALL_Z); m.scale.y = .001; m.visible = false; h.add(m);
-    deck.add(h); return m; });
+  /* 剛好蓋住桌布上那道縫（buildTable 的 slot） */
+  S.slots = [0, 1, 2, 3].map(r => { const h = new THREE.Group(), m = pit(new THREE.PlaneGeometry(18.47, 1.42), [18.47 / 2, .71], 0, S.feltMat.color, .035); h.rotation.y = r * Q; m.position.set(.785, .005, WALL_Z); m.scale.y = .001; h.add(m); deck.add(h); return m; });
 }
 /* 剛打出來的那張：牌面外圍一圈細銅框。跟著牌走，被吃碰走就消失 */
 function buildRing(deck){
@@ -364,7 +364,7 @@ function pull(r, id){ if(D.drawn[r] === id){ D.drawn[r] = null; return true; } c
    牌跑到別的位子、兩件事疊在一起演。零件直接到終點：骰子落地、收牌的洞關上、畫面亮回來 */
 function cut(){
   era++; later.length = 0; for(const a of anims.splice(0)) if(a.keep) anims.push(a); else a.fn(1);
-  S.hole.visible = S.post.visible = false; S.con.position.y = 0; for(const m of S.slots) m.visible = false; S.canvas.style.opacity = "";
+  S.hole.visible = S.well.visible = S.post.visible = false; S.con.position.y = 0; for(const m of S.slots) m.visible = false; S.canvas.style.opacity = "";
 }
 
 /* ================= 開一局 ================= */
@@ -423,8 +423,8 @@ function placeMarker(r, now){
 }
 async function sweep(){
   turnLight(-1); undim();
-  const con = S.con, UP = 4.5; S.hole.visible = S.post.visible = true;     /* 盤底要高過滾進來的牌（盤身厚 3），不然牌會插進盤裡 */
-  anim(360, k => { con.position.y = UP * k; S.hole.scale.setScalar(2.95 * k + .001); }, {ease:E.io}); snd("lift", 0);
+  const con = S.con, UP = 4.5; S.well.gap = 1; S.well.visible = S.post.visible = true;     /* 盤底要高過滾進來的牌（盤身厚 3），不然牌會插進盤裡 */
+  anim(360, k => { con.position.y = UP * k; }, {ease:E.io}); snd("lift", 0);
   const on = S.tiles.filter(t => t.p.y > -1);
   /* 四家手上的牌推倒之後平貼在門前：在吃碰那一排的外側，不疊到 */
   const laid = new Map(); D.hand.forEach((h, r) => { const row = h.concat(D.drawn[r] === null ? [] : [D.drawn[r]]).filter(id => T(id).p.y > -1), z = [12.5, 12.36, 13.46, 12.36][r]; row.forEach((id, k) => { const x = (k - (row.length - 1) / 2) * STEP; laid.set(id, {x, g:flat(r, x, z + jit(id, 28) * .06, 0, jit(id, 29) * .06)}); }); });
@@ -437,7 +437,7 @@ async function sweep(){
     /* 滑到洞邊不停，直接翻下去 */
     const m = 340 + d * 12, end = {p:V(mid.p.x * .55, -3.2, mid.p.z * .55), q:qOf(jit(t.id, 27) * 3, 1, 1), s:1}; t.go(end, {chain:!!up, delay:dl, dur:m + 190, via:[[m, mid.p]], hit:[0, -.03, 0], turn:[[0, m - 60, mid.q], [m - 60, m + 190]]}); if(i % 3 === 0) after(dl + m, () => snd("tumble", 0, .5));
   });
-  await wait(1230); anim(320, k => { con.position.y = UP * (1 - k); S.hole.scale.setScalar(2.95 * (1 - k) + .001); }, {ease:E.io}).then(() => { S.hole.visible = S.post.visible = false; snd("seat", 0, .6); });
+  await wait(1230); anim(320, k => { con.position.y = UP * (1 - k); }, {ease:E.io}).then(() => { S.well.visible = S.post.visible = false; snd("seat", 0, .6); });
   snd("shuffle", 0); await wait(560);
 }
 
@@ -751,9 +751,11 @@ function aim(d, cv, el, dx){ const ce = Math.cos(el), se = Math.sin(el), c = S.c
 /* 尺寸變了：手牌、名牌的位置跟著重擺，正在飛的牌讓它飛完 */
 function reseat(){ for(let r = 0; r < 4; r++) D.river[r].forEach((id, n) => { if(!T(id).busy) T(id).put(riverPose(r, n, id)); }); for(let r = 0; r < 4; r++) lieOrStand(r, true); placeMarker(D.dealer, true); }
 /* 開場：鏡頭從高處落到座位上。from＝有上一頁可以接的話，從它停著的地方滑過來 */
-export function arrive(from){ if(REDUCED) return Promise.resolve(); led = from || null; landed = 0; stand(); return anim(from ? 1250 : 1700, k => { landed = k; stand(); if(k >= 1) led = null; }, {ease:E.io, keep:true}); }
+export function arrive(from){ if(REDUCED) return Promise.resolve(); const n = ++coming; led = from || null; landed = 0; stand(); return anim(from ? 1250 : 1700, k => { if(n !== coming) return; landed = k; stand(); if(k >= 1) led = null; }, {ease:E.io, keep:true}); }
+/* 還在滑就離開牌桌了：那一趟作廢。留著的話它會跑到下一次坐下，先到終點把新的那一趟也收掉，鏡頭跳一格 */
+let coming = 0; export function landNow(){ if(landed >= 1 && !led) return; coming++; landed = 1; led = null; if(S && S.now) stand(); }
 /* 現在這一刻的畫面抄成一張圖。要重畫一次、同一個步驟裡就抄走：畫布交給螢幕之後就清空了，晚一拍抄到的是一張黑的 */
-export function still(){ if(!S || !S.canvas.width) return null; const c = document.createElement("canvas"); c.width = S.canvas.width; c.height = S.canvas.height; paint(); c.getContext("2d").drawImage(S.canvas, 0, 0); return c; }
+export function still(){ if(!S || !S.canvas.width) return null; const c = document.createElement("canvas"); c.width = S.canvas.width; c.height = S.canvas.height; const x = c.getContext("2d"); if(!x) return null; /* 手機的畫布記憶體用完了會給空的 */ paint(); x.drawImage(S.canvas, 0, 0); return c; }
 
 /* ================= 給介面用的 ================= */
 const pv = V();

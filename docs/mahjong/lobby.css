@@ -17,6 +17,11 @@
 body:is(.in-lobby,.in-room)::before{pointer-events:none;animation:lbIn .24s var(--e-std) both}
 /* 同一塊底，蓋在最上面（seam.js 的 hush）。寫在網頁裡、不等程式：剛打開的那一兩秒就是這塊，不是黑的 */
 .hush{z-index:51}
+/* 兩秒還沒好才出來的一行字和一顆鈕。從鋪上那一刻算（藏起來再打開，動畫自己重來），一秒內好的人看不到；還沒出來之前按不到、Tab 也走不到 */
+.hush-w{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:4px;visibility:hidden;animation:hushWait .5s var(--e-std) 2s both}
+.hush-w p{margin:0;color:var(--ink-2);font-size:15px;letter-spacing:.06em}
+@media (prefers-reduced-motion:reduce){.hush-w{animation-delay:2s!important}}      /* 這兩秒是等，不是動態 */
+@keyframes hushWait{from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}
 /* 後面的牌桌看不到也不能走得到：不藏的話 Tab 會走進被蓋住的「計分」「坐下」。
    用 visibility 不用 display：display:none 的畫布量起來是 0×0，回到牌桌時會停在錯的尺寸（11 的 closeRoom 踩過） */
 body:is(.in-lobby,.in-room)>:is(.table,.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden}

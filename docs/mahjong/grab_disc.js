@@ -7,7 +7,8 @@
    所以紅色在這一段只出現一次，出現就是莊；門風也等到這時候才寫上名牌 */
 import { stage, dice, wash, THREE, V, Q, E, U, WIND, mix, clamp, reduced, sum } from "./grab_base.js";
 import { canvas, word, tex, reliefIn, gold, orm } from "./lian_kit.js";
-import { seam } from "./seam.js";
+import { seam, MOUTH } from "./seam.js";
+import { apron } from "./room_set.js";
 
 const RI = 3.75, RO = 9.0, RM = 6.45, TS = 1.75;
 /* 盤面：拉絲的銅、兩道刻線、四個放牌的凹槽、一圈刻度。
@@ -36,10 +37,10 @@ export function* props(K){
   const lathe = pr => { const m = new THREE.Mesh(new THREE.LatheGeometry(pr.map(a => new THREE.Vector2(a[0], a[1])), 160), side); m.castShadow = true; side.side = THREE.DoubleSide; return m; }; const spin = new THREE.Group(), rims = [lathe([[RO + .30, 0], [RO + .30, H - .02], [RO + .20, H + .10], [RO + .04, H + .10], [RO, H]]), lathe([[RI, H], [RI - .02, H + .16], [RI - .14, H + .20], [RI - .28, H + .14], [RI - .34, .10]])]; spin.add(ring); g.add(spin, ...rims);
   const bowl = new THREE.Mesh(new THREE.CircleGeometry(RI - .3, 80), new THREE.MeshPhysicalMaterial({color:0x4a0d10, roughness:.95, sheen:1, sheenRoughness:.5, sheenColor:new THREE.Color(0xff5a50)})); bowl.rotation.x = -Q; bowl.position.y = .10; bowl.receiveShadow = true; g.add(bowl);
   yield; const word = []; for(let w = 0; w < 4; w++){ const m = yield* medal(K, WIND[w]); g.add(m); word.push(m); yield; } const red0 = bowl.material.color.clone();
-  /* 盤子進出桌上的洞：盤面和洞口差不多高的時候，兩層會互相咬成一圈鋸齒。洞（table.js 的 S.hole）為了不讓桌布透上來往前拉了一點，盤子不在定位的時候也往前拉一樣多，高低才比得準。
-     整片過了洞口才畫，剛出洞口是暗的、再上來才亮；收下去倒過來 */
-  const lay = [face, bowl.material], dim = (h, up) => .12 + .88 * Math.max(0, Math.min(1, h / up)); for(const m of lay){ m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; }
-  const skim = h => { const a = h + H - .02, b = h + .10 - .02, v = dim(a, .36); for(const m of lay) m.polygonOffset = h < 0; ring.visible = a > 0; bowl.visible = b > 0; rims.forEach((m, i) => { m.visible = h + H + [.10, .20][i] > .10; });      /* 兩圈金邊是立起來的，往前拉會從布裡透出來：等它真的高過洞口再畫 */ face.color.setScalar(v); face.emissiveIntensity = .5 * v; face.envMapIntensity = 3.2 * v; const u = dim(b, .075); bowl.material.color.copy(red0).multiplyScalar(u); bowl.material.sheen = u; /* 絨布的紅大半是絨毛那一層的 */ };
+  /* 盤子進出桌上的口（table_pit.js）。口是真的看得進去的，所以整塊一直都畫：兩圈金邊、絨布、盤面一起升、一起降，被口的邊擋住的部分自己不見。
+     以前是各自「過了洞口才畫」，收盤的時候裡圈那一圈比較高，最後剩它一個浮在黑的上面。
+     燈在桌子上面，沉在裡面的照不太到：h 是盤底離桌面多高 */
+  const env = side.envMapIntensity, col0 = side.color.clone(), skim = h => { const x = Math.max(0, Math.min(1, (h + 1.5) / 1.4)), v = .14 + .86 * x * x * (3 - 2 * x); if(v === skim.at) return; skim.at = v; face.color.setScalar(v); face.emissiveIntensity = .5 * v; face.envMapIntensity = 3.2 * v; side.color.copy(col0).multiplyScalar(v); side.envMapIntensity = env * v; bowl.material.color.copy(red0).multiplyScalar(v); bowl.material.sheen = v; /* 絨布的紅大半是絨毛那一層的 */ };
   return {g, spin, word, H, side, skim};
 }
 
@@ -88,8 +89,7 @@ export const play = async (K, o) => {
     let q = m0; tail.forEach((t, i) => { const z = i === n - 1; R.at(q + t * .74, () => { if(z){ sfx.puck({gain:.75}); sfx.die({gain:.7}); } else sfx.die({gain:.42 + i * .12}); }); q += t; });
     return R.run(ms, (_, k) => { const t = k * ms; if(k >= 1){ b.a = to; b.h = 0; return; } if(t < m0){ b.a = a + cut * SPD(t / m0); const i = Math.floor((b.a - a) * 3); if(i !== last){ last = i; sfx.die({gain:.16}); } return; } let u = t - m0, i = 0; while(i < n - 1 && u > tail[i]) u -= tail[i++]; const x = clamp(u / tail[i], 0, 1); b.a = a + cut + (i + drop(x)) / 3; b.h = i === n - 1 ? -.05 * Math.sin(clamp((x - .42) / .58, 0, 1) * Math.PI) : 0; }, {ease:E.lin});
   };
-  /* 直拿從上面看，會看到地板的盡頭：往旁邊再接一樣的（斜著擺的時候左右也看得到） */
-  { const f = S.room.g.children.find(o => o.isMesh && o.geometry.type === "PlaneGeometry" && Math.abs(o.rotation.x + Q) < .01 && o.position.y < -2.2); if(f){ const {width:w, height:h} = f.geometry.parameters; for(const [x, z] of [[0, 1], ...(K.port ? [[1, 0], [-1, 0], [1, 1], [-1, 1]] : [])]){ const c = f.clone(); c.position.x += x * w; c.position.z += z * h; S.room.g.add(c); K.on(() => c.removeFromParent()); } } const e = S.room.g.children.find(o => o.isMesh && Math.abs(o.position.z - 13.96) < .02 && o.position.y < -1.5); if(e){ e.visible = false; K.on(() => { e.visible = true; }); } }
+  /* 直拿桌子斜著擺的時候，左右的盡頭也看得到 */ apron(K, S, K.port);
   /* 落地燈從頭頂看下去只剩燈罩的一圈邊，像地板上懸著一彎月亮：鏡頭在上面的時候收掉（它照出來的光留著），落座時再現出來 */
   const lamp = S.room.g.children.find(o => o.isGroup && Math.abs(o.position.z - 6) < .01 && o.position.x < -11 && o.children.some(c => c.isPointLight)), lit = lamp ? lamp.children.filter(c => c.isMesh) : [], shade = lit.find(c => c.geometry.parameters.openEnded), lampOn = k => { for(const c of lit) c.visible = k > 0; if(shade){ shade.material.transparent = k < 1; shade.material.opacity = k; } }; lampOn(0); K.on(() => lampOn(1));
   /* 從天花板看：四個人的臉都在；湊近看盤；最後落進座位 */
@@ -167,6 +167,8 @@ export const play = async (K, o) => {
     for(let i = 0; i < 4; i++){ const x = (r.first + i) % 4; R.tag(r.at[x], r.own[x], !i); sfx.tick({i:[0, 2, 3, 5][i], gain:.6}); await R.wait(B.tag); } const late = R.late(); if(late) R.say(R.sum(), true); else if(r.first) R.say("你是" + WIND[r.own[0]] + "風"); /* 念的還落在後面就不逐句補了，直接念結果，不然開局了還在念誰抓到什麼 */ await R.wait(B.end); mark("end"); R.fin = true;
   };
   R.sum = () => { const r = R.R, m = name(r.at[r.first]); return `你抓到${WIND[r.wind[0]]}，${m}坐莊${r.first ? "，你是" + WIND[r.own[0]] + "風" : ""}`; };
+  /* 盤子要進出的那個口：比盤子大一圈的圓，口蓋從中間往兩邊退。DOWN＝盤子沉到多深才整個不見 */
+  const DOWN = -1.6, shaft = () => { const h = S.hole; if(!shaft.set){ shaft.set = true; K.on(() => { h.visible = false; h.gap = 1; h.scale.setScalar(.001); }); } h.scale.setScalar(MOUTH); h.visible = true; };
   /* 銅盤從桌子裡升上來，跟最後沉下去是同一套：洞先開、盤子上來、字牌和四張牌才從盤子裡浮出來。鏡頭同時從上一頁停著的地方滑到盤子上方 */
   const rise = () => {
     if(reduced) return;
@@ -175,14 +177,16 @@ export const play = async (K, o) => {
        照舊從正的轉過去的話，遠處那個人會從左邊滑到右邊 */
     if(K.port && Math.abs(seam.az - R.a * Q) < .4) seam.turn(-R.a * Q);
     else if(K.port){ const a = R.a; R.a = 0; R.blend = 1; R.run(B.enter, e => { R.a = a * e; R.blend = 1 - e; }, {ease:E.io}); }
-    const hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); b.h = -1; put.k = 1; for(const t of T) t.up = -1.7; hole.visible = true; hole.scale.setScalar(.001); R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
-    /* 洞全開了，盤邊才到洞口：早一點的話外圈會從還沒開的布裡穿出來 */ R.run(240, e => { hole.scale.setScalar(r * e + .001); }, {ease:E.io, delay:190}); R.at(350, () => R.snd("rise", 0, .8)); R.run(420, e => { b.h = e - 1; }, {delay:350}).then(() => { hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:640}).then(() => R.snd("place", 0, .5));
+    /* 上一頁已經把口打開了（room_scene.js 的收桌）：掀開來盤子就在升 */
+    const open = seam.pit(), t0 = open ? 0 : 110; R.greet(B.enter); shaft(); S.hole.gap = open ? 1 : 0; b.h = DOWN; put.k = 1; for(const t of T) t.up = -1.7; R.M[0].show = R.chairs[0].show = false;      /* 我自己還沒出場：上一頁看到的是正面，直接換成後腦勺會嚇一跳，椅子空著也怪 */
+    /* 口蓋一退盤子就跟在後面，空桌只是一眨眼。盤子升好，字牌和四張牌再從盤子裡浮出來 */
+    if(!open) R.run(260, e => { S.hole.gap = e; }, {ease:E.io}); R.at(t0, () => R.snd("rise", 0, .8)); R.run(560, e => { b.h = DOWN * (1 - e); }, {ease:E.io, delay:t0}).then(() => { S.hole.visible = false; }); return R.run(330, e => { put.k = 1 - e; for(const t of T) t.up = -1.7 * (1 - e); }, {delay:t0 + 480}).then(() => R.snd("place", 0, .5));
   };
   await R.ready(o.kit.done); performance.mark("grab:0"); const up = rise(); R.reveal(); await Promise.all([R.glide(B.enter), up]); R.M[0].show = R.chairs[0].show = true; await body(); C.k = 1; R.done(); await K.wait(R.skip ? 900 : 1500); R.names(false);
   /* 銅盤沉下去，換平常打牌的盤子升上來 */
-  /* 牌、字牌、骰子先收進盤子裡，盤子再整塊沉進桌上的洞，洞合起來。直接往下沉的話，厚的東西會留在桌布上，看起來是盤子先不見 */
-  if(!reduced){ const d0 = D.g.position.y, hole = S.hole, r = RO + .33; K.on(() => { hole.visible = false; hole.scale.setScalar(.001); }); R.snd("rise", 0, .8);
-    await R.run(230, e => { put.k = e; for(const t of T) t.up = -1.7 * e; D.g.position.y = d0 - 1.3 * e; }, {ease:E.in2}); hole.scale.setScalar(r); hole.visible = true;
-    R.run(250, e => { b.h = -e; D.g.position.y = d0 - 1.3 - e; }, {ease:E.in2}); await R.run(220, e => { hole.scale.setScalar(r * (1 - e) + .001); }, {ease:E.io, delay:180 /* 盤子剛好整個在桌面下 */}); hole.visible = false; }
+  /* 牌、字牌、骰子先收進盤子裡，盤子再整塊沉進桌子，盤邊過了口蓋的厚度，兩片蓋子才在上面合起來 */
+  if(!reduced){ const d0 = D.g.position.y; R.snd("rise", 0, .8);
+    await R.run(230, e => { put.k = e; for(const t of T) t.up = -1.7 * e; D.g.position.y = d0 - 1.3 * e; }, {ease:E.in2}); shaft();
+    R.run(330, e => { b.h = DOWN * e; D.g.position.y = d0 - 1.3 + DOWN * e; }, {ease:E.in2}); await R.run(220, e => { S.hole.gap = 1 - e; }, {ease:E.io, delay:230}); S.hole.visible = false; }
   for(const t of T){ t.on = false; t.slot = undefined; t.h = -9; R.put(t); } G.g.visible = D.g.visible = false; R.close();
 };

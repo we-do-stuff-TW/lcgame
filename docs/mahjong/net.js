@@ -170,6 +170,7 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   async function enter(action, args, code){
     if(N.code) N.leave(); coming = code || null;
     const ch = store.get(db + ".ch"), d = await N.api(action, ch ? Object.assign({ch}, args) : args); if(coming === (code || null)) coming = null; if(!d) return {error:"連不上伺服器"}; if(d.error) return d;
+    if(N.code && N.code !== d.room.code) N.leave();      /* 等的時候又坐進了別桌（第一趟慢、人已經改去下一桌）：那一桌也要還，不然留一個空位子占著 */
     N.code = d.room.code; N.room = N.mine = null; N.chat = []; store.set(db + ".room", N.code); takeRoom(d.room); if(d.me) takeHand(d.me); subscribe(); beat = Date.now(); return d;
   }
   /* 回 {error} 或伺服器的回應 */
@@ -179,6 +180,8 @@ export function createNet({sb, url, key, store, db = "mj", fetch:get}){
   N.wish = ch => store.set(db + ".ch", ch);
   /* 沒接通補送一次。但人已經又坐回同一桌就不補：那一趟會排在坐下後面，把自己踢出去 */
   N.leave = () => { const code = N.code; if(!code) return Promise.resolve(); drop(); return N.api("leave", {code}).then(d => d || coming === code || N.code === code ? d : N.api("leave", {code})); };
+  /* 人先走、位子留著（30 秒沒消息由電腦代打）：不跟伺服器說離開，房號也不忘，隨時坐得回來 */
+  N.part = () => { const code = N.code; if(!code) return; drop(); store.set(db + ".room", code); };
   N.last = () => store.get(db + ".room");
   N.forget = () => store.set(db + ".room", null);
 

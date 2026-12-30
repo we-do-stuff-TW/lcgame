@@ -17,13 +17,14 @@
      A.pick(ch)  換角色，回空的＝成了、字＝為什麼不行。沒有這支就是不能換
      A.ai(r) A.kick(r) A.start() A.copy(f) A.share(f) A.leave() A.records() A.change(patch) A.again()
    ============================================================ */
-import { THREE, PPL, reduced } from "./show_kit.js";
+import { THREE, U, PPL, reduced } from "./show_kit.js";
 import { CAST } from "./cast.js";
 import { board, headOf, tex } from "./room_board.js";
-import { real, fonts, carve, V, Q, SERIF, io } from "./room_set.js";
+import { real, fonts, carve, V, Q, SERIF, io, follow, apron } from "./room_set.js";
 import { hud, pad, ledge, plaque } from "./room_hud.js";
 import { START } from "./room_glyph.js";
 import { live } from "./room_live.js";
+import { seam, MOUTH } from "./seam.js";
 import { CHAIR } from "./people.js";
 
 const CREAM = "#e9e4cf", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", N = CAST.length;
@@ -89,6 +90,20 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const looks = new Set(); K.on(() => looks.forEach(i => tex(CAST[i]).then(t => t && t.dispose())));      /* 上了牌桌就不用這十八張大頭了，顯示卡先還它；下次進來再放上去 */
   const look = i => { if(i < 0 || looks.has(i)) return; looks.add(i); tex(CAST[i]).then(t => { if(K.dead) return; if(!t){ looks.delete(i); return; } img[i] = t.image; men[i].wear(t); if(rack[i]) rack[i].k = null; marks(); draw(); }); };
 
+  /* ---- 收桌 ----
+     按下去桌上就自己收：字和前面的自己退場，兩張牌倒下去，四面牌牆從它升上來的那道縫降回去，桌子中間的口打開，兩張牌掉進去。收乾淨了才換頁：抄走的是最後那一格（seam.js），
+     上面還有什麼，下一頁搬好之前就一直是那張不會動的圖，再淡成另一張桌子。口留著不關：抓位的銅盤直接從裡面升上來，等的那一下看到的是打開的口，不是一張空桌子。gone＝收了幾成；at(a, b)＝整段的第 a 成到第 b 成這一件做了多少。
+     hold＝接回打到一半的那一桌：桌上本來就有牌，四面牆留著 */
+  let gone = 0, tidied = null, hold = false; const CLEAR = 520, at = (a, b) => { const k = lim(0, (gone - a) / (b - a), 1); return k * k * (3 - 2 * k); };
+  /* 直拿有夾板：夾板滑下去，後面露出來的是地板的盡頭 */ apron(K, S);
+  for(const m of S.slots) R.keep(m.parent, "scale"); K.on(() => { for(const m of S.slots){ m.visible = false; m.scale.y = .001; } S.hole.visible = false; S.hole.gap = 1; S.hole.scale.setScalar(.001); });
+  const clear = () => tidied || (tidied = new Promise(ok => {
+    hold = A.word === "繼續"; D.classList.add("off"); if(pk.on || grow){ const a = grow; pk.on = false; D.classList.remove("pick"); R.run("grow", CLEAR, (_, k) => { grow = a * (1 - k); if(k >= 1) pk.hidden = true; }); }
+    if(!hold && !reduced) K.later(60, () => snd("rise", {gain:.5})); R.run("clear", CLEAR, (_, k) => { gone = k; draw(); if(k >= 1) ok(); });
+  }));
+  /* 沒開成（連不上、有人先走了）：照原路回來 */
+  const undo = () => { if(!tidied) return; tidied = null; D.classList.remove("off"); const a = gone; R.run("clear", 300, (_, k) => { gone = a * (1 - k); draw(); }); };
+
   /* ---- 擺法 ---- */
   let o = null, grow = 0, full = A.ready ? 1 : 0, chat = 0, talk = A.talk(), starting = false;      /* grow 0 坐著 → 1 換角色；full 0 等人 → 1 到齊；chat 平板直拿把本子拉上來 */
   const safe = () => { const c = getComputedStyle(D); return [c.paddingLeft, c.paddingRight, c.paddingBottom, c.paddingTop].map(parseFloat); };      /* 瀏海和下面那條橫槓 */
@@ -119,11 +134,12 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
 
   /* 桌子中間：房號、分享連結、開始。人到齊就不用再找人了，房號像電動桌那樣降下去，換「開始」站起來；換角色時整組都降下去 */
   function table(){
-    const dn = grow, off = Math.max(dn, Math.min(1, full * 1.8)), up = Math.max(0, full * 1.5 - .5), [s, z] = o.c;
+    const dn = grow, off = Math.max(dn, Math.min(1, full * 1.8), at(.72, 1) /* 還有空位就開了：房號那四張牌還站著，跟「開始」一樣掉進打開的口裡 */), up = Math.max(0, full * 1.5 - .5), [s, z] = o.c;
     code.forEach((t, i) => { t.scale.setScalar(s); t.rotation.x = -.12; t.position.set((i - 1.5) * s * 1.07, .67 * s - s * 2.4 * off + (t.hop || 0), z); t.visible = off < .99; });
-    const g = o.g, S0 = mix(g.s[0], g.s[1], up), a = mix(-Q, -.10, up); go.forEach((t, i) => { t.ink(starting ? 1 : Math.round(up * 5) / 5); t.scale.setScalar(S0); t.rotation.x = a - (t.tip || 0); t.position.set((i - .5) * S0 * 1.07, mix(.42, .67, up) * S0 - S0 * 2.4 * dn + Math.sin(up * Math.PI) * .5, mix(g.z[0], g.z[1], up)); t.visible = boss && dn < .99; });
-    share.material.opacity = 1 - off; share.visible = code.length > 0 && share.material.opacity > .01; wait.material.opacity = 1 - dn; wait.visible = !boss && dn < .99; for(const m of [rule, ...nam]) m.visible = dn < .3;
-    spot.target.position.set(0, 0, mix(z, 1, full)); spot.intensity = mix(110, 190, full) * (1 - dn); spot.target.updateMatrixWorld();
+    const g = o.g, S0 = mix(g.s[0], g.s[1], up), a = mix(-Q, -.10, up); go.forEach((t, i) => { t.ink(starting ? 1 : Math.round(up * 5) / 5); t.scale.setScalar(S0); t.rotation.x = a - (t.tip || 0); t.position.set((i - .5) * S0 * 1.07, mix(.42, .67, up * (1 - Math.min(1, (t.tip || 0) / 1.46))) * S0 - S0 * 2.4 * Math.max(dn, at(.72, 1)) + Math.sin(up * Math.PI) * .5, mix(g.z[0], g.z[1], up)); t.visible = boss && dn < .99 && gone < .99; });
+    const ink = 1 - at(0, .3); share.material.opacity = (1 - off) * ink; share.visible = code.length > 0 && share.material.opacity > .01; wait.material.opacity = (1 - dn) * ink; wait.visible = !boss && dn < .99 && ink > .01; for(const m of [rule, ...nam]){ m.visible = dn < .3 && ink > .01; m.material.opacity = ink; }
+    { const down = !hold && gone > 0, slot = down ? at(0, .16) * (1 - at(.56, .7)) : 0; bricks.position.y = down ? -2.1 * U * o.wall * at(.08, .56) : 0; bricks.visible = !down || gone < .57; S.hole.visible = down && gone > .5; S.hole.scale.setScalar(MOUTH); S.hole.gap = at(.5, .9); S.slots.forEach(m => { m.parent.scale.setScalar(o.wall); m.visible = slot > .001; m.scale.y = Math.max(.001, slot); }); }
+    spot.target.position.set(0, 0, mix(z, 1, full)); spot.intensity = mix(110, 190, full) * (1 - dn) * (1 - at(0, 1)); spot.target.updateMatrixWorld();
   }
   const list = () => CAST.map((_, i) => i).filter(i => !owner(i));      /* 被別人選走的不在這一排裡，滑不到 */
   let x = 0, to = 0, vel = 0, shown = -1, lane = list(); const wrap = d => mod(d + lane.length / 2, lane.length) - lane.length / 2, cur = () => lane[mod(Math.round(x), lane.length)]; x = to = lane.indexOf(got[0]);
@@ -131,7 +147,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const seatedTone = new THREE.Color(0xe9dcc8), title = i => nameOf(i) || A.seats()[0].name;      /* 沒有名字的那幾位：寫玩家自己的名字 */
   function people(){
     for(const r of [1, 2, 3]) P[r].material.color.copy(seatedTone).multiplyScalar((1 - .62 * grow) * (seated[r].away ? .42 : 1));      /* 換角色時坐著的人退到暗處，不然五個人一樣亮，看不出在挑誰 */
-    const z = mix(o.z0, o.z1, grow), b = mix(o.b0, o.b1, grow), room = o.port ? 1e4 : Math.min(R.px(V(6.1, 0, .1))[0], o.tuck || !talk ? 1e4 : padX() - 14) - o.W / 2, d1 = Math.min(z * (o.port ? .53 : .60), room - z * .30), near = cur(); men.forEach(m => { m.visible = false; });
+    const z = mix(o.z0, o.z1, grow), b0 = mix(o.b0, o.b1, grow), b = b0 + (Math.max(0, o.h - b0) + z * 1.04) * at(0, .75), room = o.port ? 1e4 : Math.min(R.px(V(6.1, 0, .1))[0], o.tuck || !talk ? 1e4 : padX() - 14) - o.W / 2, d1 = Math.min(z * (o.port ? .53 : .60), room - z * .30), near = cur(); men.forEach(m => { m.visible = false; });
     lane.forEach((i, j) => { const d = wrap(j - x), a = Math.abs(d), m = men[i], e = Math.min(1, a), k = 1 - .25 * e - .03 * Math.max(0, a - 1), px = Math.sign(d) * (a <= 1 ? d1 * a : d1 + z * .44 * (a - 1)); let al = i === near ? 1 : grow; if(a > .5) al *= lim(0, (room - Math.abs(px) - z * k * .34) / 40 + 1, 1) * lim(0, 3.6 - a, 1); if(al < .02 || !m.material.map) return; m.visible = true; m.material.opacity = al; m.material.color.setScalar(.94 - .50 * e); m.renderOrder = 30 - Math.round(a * 2); H.put(m, o.W / 2 + px, b - z * k / 2, z * k, 0); });
     if(near !== shown){ const was = shown; shown = near; nmB.textContent = title(near); for(const i of [was, near]) if(i >= 0) raise(i); if(grow && was >= 0) snd("hover"); }
   }
@@ -147,7 +163,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   const head = (g, i, off, up) => { g.save(); g.beginPath(); g.roundRect(15, 15, 270, 372, 24); g.clip(); const b = g.createRadialGradient(150, 150, 20, 150, 200, 260); b.addColorStop(0, "#46957a"); b.addColorStop(1, "#164a39"); g.fillStyle = b; g.fillRect(0, 0, 300, 402); if(img[i]){ const f = img[i].at || (img[i].at = headOf(img[i])), z = (up ? 218 : 262) / f.h; const m = img[i], l = 150 - f.x * z, y = (up ? 24 : 42) - f.t * z; g.drawImage(m, l, y, z, z); if(y + z < 392) g.drawImage(m, 0, m.naturalHeight - 3, m.naturalWidth, 2, l, y + z - 1, z, 394 - y - z); }      /* 頭大的圖縮小之後衣服不夠長：最下面那一排往下接到牌邊 */ if(off){ g.fillStyle = "rgba(12,12,10,.62)"; g.fillRect(0, 0, 300, 402); } g.restore(); };
   function marks(){ CAST.forEach((c, i) => { const off = !!owner(i), up = K.port && i < 12, k = off + (up ? 2 : 0) + (img[i] ? 4 : 0); if(rack[i] && rack[i].k !== k){ rack[i].k = k; rack[i].face(g => head(g, i, off, up)); rack[i].body.material = off ? R.skin.off : R.skin.on; } tl[i].setAttribute("aria-label", (nameOf(i) || "第 " + (i + 1) + " 位") + (off ? "，被選走了" : "")); tl[i].setAttribute("aria-checked", i === got[0]); tl[i].setAttribute("aria-disabled", off); tl[i].tabIndex = i === got[0] ? 0 : -1; }); }
   const padX = () => { const e = R.px(V(8.6, 0, .1))[0]; return Math.max(o.W / 2, Math.min(o.W - o.pw - (o.low ? 12 + o.sr : 30), e + 10)); };
-  function note(){ if(!o.tuck) o.ph = rows(o.f); const px = o.port ? (o.W - o.pw) / 2 : padX(), y = mix(o.py0, o.tuck ? o.h + 40 : o.py1, grow), on = talk && y < o.h; pads(px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${px.toFixed(1)}px,${y.toFixed(1)}px)`; ch.hidden = !on; }
+  function note(){ if(!o.tuck) o.ph = rows(o.f); const px = o.port ? (o.W - o.pw) / 2 : padX(), y = mix(mix(o.py0, o.tuck ? o.h + 40 : o.py1, grow), o.h + 40, at(0, .55)), on = talk && y < o.h; pads(px, y, o.pw, o.ph, on); ch.style.cssText = `width:${o.pw}px;height:${o.ph}px;transform:translate(${px.toFixed(1)}px,${y.toFixed(1)}px)`; ch.hidden = !on; }
 
   const box = (el, b, p) => R.fit(el, b, p === undefined ? 4 : p, 44), sq = (cx, cy, w, h) => [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
   const join = l => l.map(t => R.rect(t, R.corners)).reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[2]), Math.max(a[3], q[3])]);
@@ -204,18 +220,18 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   }
   /* 照 A 現在說的重擺。沒變的不動 */
   function sync(now){
-    if(K.dead || !o && !now) return; const L = A.seats(), was = boss; boss = A.boss(); let moved = was !== boss;
+    if(K.dead || !o && !now) return; const L = A.seats(), was = boss, kb = document.activeElement; boss = A.boss(); let moved = was !== boss;
     for(const r of [1, 2, 3]){
       const s = L[r], old = seated[r]; seated[r] = s; const i = s.kind === "open" ? -1 : CAST.indexOf(s.ch); if(i !== got[r] || old.kind !== s.kind) sit(r, i, !now && s.kind !== "open" && (old.kind === "open" || old.pid !== s.pid || i !== got[r]));
       people3.away(r, !!s.away); if(nam[r].say(label(r, s))) moved = true; const ai = hit["ai" + r], w = who[r], kick = w.firstChild; ai.hidden = s.kind !== "open" || !boss; ai.setAttribute("aria-label", ["", "右手邊", "對面", "左手邊"][r] + "空位，放一個 AI"); ai.setAttribute("aria-disabled", !!s.busy);
-      w.hidden = s.kind === "open" || !boss || !!s.keep; if(w.hidden || old.pid !== s.pid) w.classList.remove("on"); kick.textContent = "移除"; kick.setAttribute("aria-label", "移除 " + s.name); kick.setAttribute("aria-disabled", !!s.busy);
+      w.hidden = s.kind === "open" || !boss || !!s.keep; if(w.hidden || old.pid !== s.pid) w.classList.remove("on"); kick.textContent = "移除"; kick.setAttribute("aria-label", "移除 " + s.name); kick.setAttribute("aria-disabled", !!s.busy); if(kb === ai || kb === kick) follow(kb, kick, ai, D);
       if(!now && old.kind && (old.kind !== s.kind || old.pid !== s.pid)) tell(s.kind === "open" ? old.name + "離開了" : s.name + "坐下了");
     }
     /* 我自己：正在挑、還有沒送到的就先不管伺服器說什麼 */
     const me = CAST.indexOf(L[0].ch); if(!pk.on && !pend && me >= 0 && me !== got[0]){ got[0] = me; look(me); lane = list(); x = to = Math.max(0, lane.indexOf(me)); vel = 0; marks(); moved = true; }
     if(mine()) moved = true; if(law()) moved = true; if(hit.go.getAttribute("aria-label") !== A.word){ hit.go.setAttribute("aria-label", A.word); moved = true; } if(wait.say([A.wait() || "　", CREAM])) moved = true; hit.code.setAttribute("aria-label", "複製房號 " + A.code());
     const m = A.msg(), e = $(".r2-msg"); if(e.textContent !== m) e.textContent = m; e.hidden = !m;
-    if(starting && !A.busy()){ starting = false; const a = go[0].tip || 0; R.run("go", 300, k => { go.forEach(t => { t.tip = a * (1 - k); }); table(); }); }
+    if(starting && !A.busy()){ starting = false; undo(); const a = go[0].tip || 0; R.run("go", 300, k => { go.forEach(t => { t.tip = a * (1 - k); }); table(); }); }
     PPL.keepOnly("room", [1, 2, 3].filter(r => got[r] >= 0).map(r => CAST[got[r]]));      /* 換過的那幾位的模型丟掉，手機放不下 */
     hit.go.setAttribute("aria-disabled", starting); gather(now); if(ruleOn) paper();
     for(const s of L) letters(s.name); font();
@@ -279,7 +295,8 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   }
   K.listen(D, "pointerdown", e => { if(!e.target.closest(".r2-who")) for(const r of [1, 2, 3]) who[r].classList.remove("on"); });
   /* 開始：兩張牌往後推倒，牌局那一頁接手。沒開成就扶起來（sync 看 A.busy()） */
-  K.listen(hit.go, "click", () => { if(starting) return; starting = true; hit.go.setAttribute("aria-disabled", true); snd("slam"); const f = full; R.run("go", 260, k => { go.forEach(t => { t.tip = k * 1.46 * f; }); table(); }); A.start(); });
+  K.listen(hit.go, "click", () => { if(starting) return; starting = true; hit.go.setAttribute("aria-disabled", true); snd("slam"); const f = full; R.run("go", 260, k => { go.forEach(t => { t.tip = k * 1.46 * f; }); table(); }); clear(); A.start(); });
+  /* 別人按的，伺服器說開了才知道 */ K.gate("leave", () => { if(!tidied && seam.aside(R.cam)) return; return clear(); });
   for(const b of D.querySelectorAll(".r2-t")) K.listen(b, "click", () => { snd("tap"); A[b.dataset.t](); });
   /* 平板直拿：點到紀錄或打字框，把本子拉上來看多一點 */
   const slip = b => { if(!o.port || pk.on || chat === b || !ch.querySelector(".ch-list")) return; const a = chat; R.run("chat", 260, k => { chat = a + (b - a) * k; plan(o.W, o.h); draw(); if(k >= 1) hits(); }); };
@@ -308,6 +325,7 @@ body.r2on>.table{visibility:visible!important}
 body.r2on>:is(.seats,.calls,.bar,.wait,.act,.start,.res){visibility:hidden!important}
 .r2{--f:15px;position:fixed;inset:0;box-sizing:border-box;padding:var(--sat) var(--sar) var(--sab) var(--sal);z-index:50;overflow:hidden;outline:0;font-size:var(--f);line-height:1.5;color:var(--ink)}
 .r2 [hidden]{display:none!important}
+.r2.off{opacity:0;pointer-events:none;transition:opacity .13s linear}
 .r2 .hit{position:absolute;display:block;z-index:2;cursor:pointer;border-radius:10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .r2 .hit:focus-visible{outline:3px solid var(--brass);outline-offset:4px}
 .r2-top{position:absolute;z-index:6;left:calc(26px + var(--sal));right:calc(14px + var(--sar));top:calc(12px + var(--sat));display:flex;align-items:center;justify-content:space-between;min-height:44px;pointer-events:none}

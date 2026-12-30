@@ -7,6 +7,7 @@ import { ACTS, actor, facing } from "./actor.js";
 import { routes, track, trip, legs, tall, plant, sink, shade, OUT } from "./grab_walk.js";
 import { mulberry32 } from "./stage11.js";
 import { seam, lens } from "./seam.js";
+import { carry as join } from "./folk.js";
 export { THREE, U, SEATQ, glyph, glyphPath, reduced, mulberry32 };
 const quit = e => { if(!(e instanceof Gone)) throw e; };
 
@@ -130,8 +131,11 @@ export function stage(K, {g, names, ch, t0}){
     if(M.come && !M.trip && !M.going) enter(M); M.f = M.at - R.a; if(M.trip){ stroll(M, d); return; }
     if(!M.A) return; const w = R.blend === undefined ? where(M, K.port) : null; let o = w; if(!w){ const a = where(M, false), b = where(M, K.port); o = {}; if(a.yaw !== undefined) a.yaw = b.yaw + near(a.yaw - b.yaw); /* 走近的那一邊轉，不然直拿落座時左右兩位會自轉一圈 */ /* 直拿落座：從圍著桌子坐換成三家排在上面。直線過去會從桌子中間穿過來（坐在下面那位正好壓過銅盤）：還在下面的先跟著桌子轉到旁邊，再繞過桌角上去 */
       const near0 = Math.cos(M.f * Q), sd = Math.sin(M.f * Q), g = clamp(near0 / .4, 0, 1), bl = R.blend * (1 - g * g * (3 - 2 * g)), out = Math.sin(bl * Math.PI) * 1.9; for(const n in a) o[n] = mix(a[n], b[n], bl); o.x += sd * out; o.z -= Math.abs(sd) * out; }
+    if(M.from) o = M.from.go(o, M.from.e);
     { const g = M.g; g.visible = M.show && !(M.fade < .02); if(!M.show) return; g.scale.setScalar(o.k * (M.big || 1)); g.position.set(o.x, o.y + M.hop, o.z); g.rotation.y = o.yaw + M.yaw; if(!M.plain) ghost(M); M.A.tick(d); M.dim.value = M.lit; }
   };
+  /* 大家先擺成上一頁最後那一格的樣子，ms 裡換成這裡的（folk.js）。那張椅子現在坐的不是同一位就不接 */
+  R.greet = ms => { for(const f of seam.meet()){ const M = R.M[f.r], P = (K.bag.people || {})[f.r]; if(!M || !M.A || !P || P.ch !== f.ch) continue; R.met = true; const me = M.from = {go:join(f, M.A), e:0}; R.run(ms, e => { me.e = e; }, {ease:E.io}).then(() => { pose(M, 0); if(M.from === me) M.from = null; }); } };
   /* 走去新的座位（步伐在 grab_walk.js）。M.tile＝他手上拿著的那張牌，一路帶著走 */
   const FLOOR = -X0.TABLE_H + .03, turnY = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)], hw = V();
   const carry = (M, t) => { const w = M.trip; return E.io(clamp((t - 30) / (w.UP - 60), 0, 1)) * (1 - E.io(clamp((t - w.end + 170) / 380, 0, 1))); };      /* 牌拿在手上幾成：起身時從桌上拿起來，坐下時放回桌上 */
@@ -172,7 +176,7 @@ export function stage(K, {g, names, ch, t0}){
   R.tag = (p, w, boss) => { N[p].firstChild.innerHTML = w === undefined ? "" : glyph(WIND[w], 40); N[p].classList.toggle("w", w !== undefined); N[p].classList.toggle("boss", !!boss); };
   R.on = p => N.forEach((n, i) => n.classList.toggle("on", i === p)); R.names = on => box.classList.toggle("no", !on);
   /* 坐著的人真的佔多大（往座位正前方看的座標，取十四個方向最外面的點）。取景照這個算，換了別的人物檔也不會被切 */
-  R.hull = () => { if(R.shape) return R.shape; const l = [], D = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [1, 0, 1], [1, 0, -1], [0, 1, 1], [0, 1, -1]].flatMap(d => [d, d.map(x => -x)]), q = V(); for(const M of R.M) if(M && M.A){ const a = (M.at - R.a) * Q, c = Math.cos(-a), n = Math.sin(-a), top = D.map(() => [-1e9, null]); pose(M, 0); /* 桌子剛轉過、人還沒跟上，先擺好再量 */ M.g.updateMatrixWorld(true); M.A.root.traverse(o => { if(o.isSkinnedMesh) for(let i = 0; i < o.geometry.attributes.position.count; i += 43){ o.getVertexPosition(i, q); o.localToWorld(q); const p = [q.x * c + q.z * n, q.y, -q.x * n + q.z * c]; D.forEach((d, j) => { const k = p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; if(k > top[j][0]) top[j] = [k, p]; }); } }); l.push(...top.map(t => t[1])); } return R.shape = l.length ? l : [[-1, 2.9, 6.7], [1, 2.9, 6.7], [-1.6, 2, 7.2], [1.6, 2, 7.2], [0, .5, 8.4]]; };
+  R.hull = () => { if(R.shape) return R.shape; const l = [], D = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [1, 0, 1], [1, 0, -1], [0, 1, 1], [0, 1, -1]].flatMap(d => [d, d.map(x => -x)]), q = V(); for(const M of R.M) if(M && M.A){ const a = (M.at - R.a) * Q, c = Math.cos(-a), n = Math.sin(-a), top = D.map(() => [-1e9, null]), f = M.from; M.from = null; pose(M, 0); /* 桌子剛轉過、人還沒跟上，先擺好再量 */ M.from = f; M.g.updateMatrixWorld(true); M.A.root.traverse(o => { if(o.isSkinnedMesh) for(let i = 0; i < o.geometry.attributes.position.count; i += 43){ o.getVertexPosition(i, q); o.localToWorld(q); const p = [q.x * c + q.z * n, q.y, -q.x * n + q.z * c]; D.forEach((d, j) => { const k = p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; if(k > top[j][0]) top[j] = [k, p]; }); } }); l.push(...top.map(t => t[1])); } return R.shape = l.length ? l : [[-1, 2.9, 6.7], [1, 2.9, 6.7], [-1.6, 2, 7.2], [1.6, 2, 7.2], [0, .5, 8.4]]; };
   const spot = M => { if(M.A){ M.g.updateMatrixWorld(true); return M.g.localToWorld(v.set(0, K.port ? 1.45 : .1, K.port ? 1.6 : 1.25)); } /* 人還沒到：放在他那張椅子前面 */ const w = where(M, K.port && !R.sky); ghostAt.position.set(w.x, w.y, w.z); ghostAt.rotation.y = w.yaw; ghostAt.scale.setScalar(w.k); ghostAt.updateMatrixWorld(true); return ghostAt.localToWorld(v.set(0, .1, 1.25)); }, ghostAt = new THREE.Object3D();
   C.each.add(() => { const W = innerWidth, H = innerHeight, at = N.map((n, p) => {
     const M = R.M[p], w = n.offsetWidth, h = n.offsetHeight; let x, y;
@@ -212,7 +216,7 @@ export function stage(K, {g, names, ch, t0}){
 
   /* 新的道具第一次畫要編譯材質，會卡住幾百毫秒。先在幕後畫過兩格，亮起來才開始算時間。quick＝等待的畫面已經先備好了（grab_ready.js），人平常的樣子、淡掉的樣子各畫一格就夠 */
   R.ready = async quick => { const [a, b] = quick ? [2, 3] : [3, 5]; let n = 0; for(const g of R.warm) g.visible = true; S.deck.add(S.marker); S.marker.visible = true; /* 骰子和莊家牌要到一半才出場，也先畫過，不然擲出去那一下會頓 */ await new Promise(ok => { const t = K.tick(() => { if(++n === a) for(const M of R.M) M.plain = false; if(n > b){ t(); ok(); } }); }); K.live(); for(const g of R.warm) g.visible = false; S.marker.removeFromParent(); C.jobs.clear(); from = null; };
-  const begun = new Promise(ok => { R.reveal = () => { R.live = true; if(!R.skip) seam.lift(280); /* 還沒開演就按了跳過：一路蓋到結果出來 */ ok(); }; });
+  const begun = new Promise(ok => { R.reveal = () => { R.live = true; if(!R.skip) seam.lift(R.met ? 160 : 280 /* 人和桌子都對得上，兩張幾乎是同一張畫：淡得快，底下已經在動了 */); /* 還沒開演就按了跳過：一路蓋到結果出來 */ ok(); }; });
 
   /* ---- 念給螢幕閱讀器 ---- 一次一句，前一句留夠久才換下一句：四張牌一張接一張翻，直接換字的話只念得到最後一張 */
   const voice = K.add(`<div class="gr-live" role="status" aria-live="polite"></div>`), lines = []; let talking = false;
@@ -223,7 +227,8 @@ export function stage(K, {g, names, ch, t0}){
   R.sum = () => "" /* 結果念成一句，由演的人填 */; const skip = K.add(`<button type="button" class="gr-skip">跳過</button>`);
   R.leap = async () => { if(R.skip || R.over || R.fin) return; R.skip = true; skip.remove(); K.SND.unlock(); await begun; K.live(); /* 手快、機器慢：還沒準備好就按了。等它開演才跳得過去，不然鈕沒了、整段還是要看完 */ seam.hold(K.TB); R.names(false); if(R.giveup) R.giveup(); for(let i = 0; i < 12; i++) await null; await R.ff(() => R.fin); R.say(R.sum(), true); /* 中間那幾句不必補念，直接念結果 */ /* 按下去那一刻的畫面蓋著，淡成結果，鏡頭順著滑到座位上：不黑，也看得出來是同一張桌子 */ led = null; R.glide(640); await K.wait(40); seam.lift(320); if(!R.over){ R.names(true); sfx.puck({}); } };
   R.done = () => skip.remove(); skip.onclick = e => { e.stopPropagation(); R.leap().catch(quit); };
-  let left = 0; K.listen(document, "visibilitychange", () => { if(document.hidden) left = performance.now(); else if(left && performance.now() - left > 3000) R.leap().catch(quit); });
+  /* 搬進來的時候人就已經切出去了（等人等到一半去看別的 App，朋友按了開始）：從這一刻算起。只聽「切走」的話聽不到，回來會從頭演一遍，別人早就在打了 */
+  let left = document.hidden ? performance.now() : 0; K.listen(document, "visibilitychange", () => { if(document.hidden) left = performance.now(); else if(left && performance.now() - left > 3000) R.leap().catch(quit); });
   /* 莊家牌：跟牌局裡同一塊。先放大落在莊家面前（他的左手邊），一眼看得出是誰的；字朝著我。開局時才滑到牌局裡它平常待的桌角、轉向莊家，
      直接落在桌角的話離我比離莊家還近，手機上還會貼到畫面邊。r 是從我看的位子 */
   R.puck = async (r, x) => { x = x || {}; const m = S.marker, sm = S.rv > 1, p = V(-5.5, 0, 9.4).applyQuaternion(SEATQ[r]).applyAxisAngle(Y, R.a * Q); S.deck.add(m); m.visible = true; m.rotation.y = R.a * Q; const z = sm ? 1.7 : 2, a = x.from || V(0, 6, 0); await R.run(x.ms || 420, (e, k) => { m.position.lerpVectors(a, p, e); m.position.y = mix(a.y, 0, k * k) + Math.sin(k * Math.PI) * (x.arc === undefined ? 2.5 : x.arc); m.scale.setScalar(mix(x.s0 || z * 1.5, z, k)); }, {ease:E.io}); R.snd("puck", r); R.snd("slam", r, .8); };
@@ -232,8 +237,8 @@ export function stage(K, {g, names, ch, t0}){
      莊家牌現在放大落在莊家面前，開局時才滑到它平常待的桌角。洗牌、發牌是牌桌自己的事 */
   R.close = () => {
     R.over = true; C.jobs.clear(); C.each.clear(); R.solid(); S.deck.rotation.y = 0; R.give(); im.specularIntensity = gloss;
-    if(!reduced){ const con = S.con, rack = S.rack, hole = S.hole, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); if(k >= 1) hole.visible = false; }, {keep:true});
-      /* 桌布先開一個洞再讓它上來，不然骰子會從布裡冒出來。洞比盤子小一點，盤子一出來就整個蓋住 */ K.TB.anim(210, k => { hole.visible = true; hole.scale.setScalar(2.64 * k + .001); }, {ease:E.io, keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
+    if(!reduced){ const con = S.con, rack = S.rack, well = S.well, low = S.rows === 2 ? 2.6 : 1.4; con.position.y = -3.3; rack.position.y = -low; K.TB.anim(620, k => { con.position.y = -3.3 * (1 - k); well.visible = k < 1; }, {keep:true});
+      /* 桌子中間那個方的口先開，盤子再從裡面上來。盤子剛好把口塞滿。口要在上面那一句每一格重開：馬上就開局了，開局那一步（table.js 的 cut）會把桌上的口全部收掉，只開一次的話骰子是從布裡冒出來的 */ well.gap = 0; K.TB.anim(210, k => { well.gap = k; }, {ease:E.io, keep:true}); K.TB.anim(420, k => { rack.position.y = -low * (1 - k); }, {keep:true}); }
     const m = S.marker, p0 = m.position.clone().applyAxisAngle(Y, -R.a * Q), z0 = m.scale.x, b0 = m.rotation.y - R.a * Q; m.position.copy(p0); m.rotation.y = b0;
     if(reduced) return; const off = K.root.hear("deal restore", (_, type) => { off(); if(type === "deal") queueMicrotask(() => { const p1 = m.position.clone(), z1 = m.scale.x, b1 = m.rotation.y, d = b1 - b0 - Math.round((b1 - b0) / Math.PI / 2) * Math.PI * 2, go = t => { const k = E.io(t); m.position.lerpVectors(p0, p1, k); m.position.y += Math.sin(t * Math.PI) * 2.2 /* 牌牆正從它底下升上來：拿起來越過去，不要從牌裡穿過 */; m.scale.setScalar(mix(z0, z1, k)); m.rotation.y = b0 + d * k; }; go(0); K.TB.anim(520, go, {ease:E.lin, keep:true}); }); });
   };

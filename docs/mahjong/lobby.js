@@ -277,7 +277,7 @@ export function createLobby({NET, sb, act, sfx, seatName, startArgs, game = MAHJ
   NET.on("user", () => { paint(); if(open === "lobby" && NET.user && !(stat && stat.uid === NET.user.uid)) loadStat(); });
   /* 被房主移走、或那一桌沒有我了。這時 NET.room 已經是空的，停在房間頁的話每顆鈕都是死的。主線自己先開了大廳就聽它的 */
   NET.on("out", () => { if(open === "room") openLobby("你已經不在這一桌"); });
-  return {openLobby, openRoom, close(){ show(""); }, get open(){ return open; }, join, host, paint, desk};
+  return {openLobby, openRoom, close(){ show(""); }, get open(){ return open; }, get busy(){ return busy; }, join, host, paint, desk};
 }
 
 /* 麻將自己的字與規則。show／sums＝右欄兩段 [左邊, 右邊]；picks＝設定側窗的每一題 [標題, 代號, [[值, 字, 選著嗎]…], 值 → 改哪幾項] */
