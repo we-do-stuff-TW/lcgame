@@ -47,9 +47,9 @@ export function tiles(K, R){
     /* 中間密、外面疏，像一雙手剛推開 */
     const ro = Math.pow(rnd(), .62) * mix(3.1, 4.7, Math.min(1, t / 14000)), th = rnd() * Math.PI * 2, c = {x:Math.cos(th) * ro * 1.02, z:Math.sin(th) * ro * .86 - .35, a:rnd() * Math.PI * 2}; if(c.z > 2.55 || Math.abs(c.x) > 3.46 || Math.abs(c.x) > 1.5 && c.z < -2.6 || c.z < -4.4) continue; if(put.some(o => hit(o, c))) continue; put.push(c); i++;
   }
-  /* 對面那位的：躺在他那面牆要站的地方的，不拿走的話別人的牌會插在他的牆裡；不夠的從中間補。剩下的左右對分。
+  /* 對面那位的：躺在他那面牆要站的地方的，不拿走的話別人的牌會插在他的牆裡；不夠的從中間補，靠他那邊的先拿，他面前要寫名字。剩下的左右對分。
      每一堆照自己那面牆的方向排好再拿，疊的時候才不會東邊的牌飛到西邊去 */
-  const n3 = Math.floor(put.length / 3), mid = put.slice().sort((a, b) => (a.z < -2.70 ? a.z - 9 : Math.abs(a.x)) - (b.z < -2.70 ? b.z - 9 : Math.abs(b.x))), rest = mid.slice(put.length - n3 * 2).sort((a, b) => a.x - b.x), heap = {2:mid.slice(0, put.length - n3 * 2).sort((a, b) => a.x - b.x), 3:rest.slice(0, n3).sort((a, b) => b.z - a.z), 1:rest.slice(n3).sort((a, b) => a.z - b.z)};
+  const n3 = Math.floor(put.length / 3), first = t => t.z < -2.70 ? t.z - 9 : Math.abs(t.x) + t.z * .25, mid = put.slice().sort((a, b) => first(a) - first(b)), rest = mid.slice(put.length - n3 * 2).sort((a, b) => a.x - b.x), heap = {2:mid.slice(0, put.length - n3 * 2).sort((a, b) => a.x - b.x), 3:rest.slice(0, n3).sort((a, b) => b.z - a.z), 1:rest.slice(n3).sort((a, b) => a.z - b.z)};
   const T = []; for(let r = 0; r < 4; r++) for(let k = 0; k < 18; k++) for(let y = 0; y < 2; y++){
     const i = T.length, w = wall(r, k, y), h = r ? heap[r][(k * 2 + y) % heap[r].length] : null, up = rnd() < .34; T.push({i, r, k, y, wall:w, pile:h && {p:V(h.x, .42 * U + (k * 2 + y >= heap[r].length ? .84 * U : 0), h.z), q:qe(0, h.a, 0).multiply(qe(up ? -Q : Q, 0, 0))}, p:w.p.clone(), q:w.q.clone(), leg:null});
   }

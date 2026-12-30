@@ -161,7 +161,7 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const {f, port, low} = o, big = port ? f : low ? 14 : f * 1.12;
     /* 空位的字在椅背上；有人坐就移到他面前的桌布，緊貼著他那面牆下緣：字壓在衣服上會跟著衣服的顏色忽明忽暗。橫的左右兩位永遠寫在他們面前那條桌布上（散牌不會丟到那裡）：以前立在空中，後面換成亮一點的護牆板，字就跟板子的線條疊在一起 */
     for(const r of [1, 2, 3]){ const c = crew.spec(r).p, m = say[r], e = R.cam.position.z, over = seated[r].kind !== "open" && down[r], z = over ? -3.03 : -5.3; if(port || r === 2){ let x = c[0] * (e - z) / (e - (over ? c[2] : -9.1)); if(over && x){ const u = R.px(V(1, 0, z))[0] - R.px(V(0, 0, z))[0]; x = Math.sign(x) * Math.min(Math.abs(x), 3.0 - m.w * o.say / 2 / u); }      /* 兩邊的牆在那裡收進來，字尾不要壓上去 */
-      m.stand(V(x, over ? 0 : port ? .84 : .68, z), o.say, over ? o.say * .95 : 0); } else m.stand(V(Math.sign(c[0]) * (low ? 4.66 : 4.6), .02, low ? .4 : .6), o.say, (1 - m.n) * .68 * o.say); }
+      m.stand(V(x, over ? 0 : port ? .84 : .68, z), o.say, over ? o.say * .95 : 0); } else m.stand(V(Math.sign(c[0]) * (!low ? 4.6 : seated[r].kind === "open" ? 4.88 : 4.66) /* 空位的字比較長、旁邊沒有手，往外讓開散牌 */, .02, low ? .4 : .6), o.say, (1 - m.n) * .68 * o.say); }
     const l = slot(), p = 1.022 * U * o.now, z = 5.69, px = f, sx = x => R.px(bar.at(x * p).p)[0]; mine.at(sx(l.me - .46), z, px, -1); share.at(sx(l.code + (tight() ? 3.42 : 1.5)), z, px, tight() ? 1 : 0); nick.at(o.W / 2 - px * .7, z, px * 1.12, 1); done.at(o.W / 2 + px * .7, z, px * 1.12, -1);
     const a = bar.at((l.go[0] + l.go[1]) / 2 * p); wait.stand(a.p.clone().add(V(0, .02, .1)), big);
   }
