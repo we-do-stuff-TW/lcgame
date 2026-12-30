@@ -5,7 +5,7 @@ import { V, Q, SERIF, io } from "./room_set.js";
 import { MOUTH } from "./seam.js";
 
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x));
-const soft = k => k * k * (3 - 2 * k), SHUT = 110 /* 口關上 */, CATCH = 220 /* 還在半路上的牌這麼久之內到位 */, MO = 220 /* 中間的口打開 */;
+const soft = k => k * k * (3 - 2 * k), SHUT = 70 /* 口關上 */, UNDER = 20 /* 整個到了桌布底下之後多久口才關 */, CATCH = 220 /* 還在半路上的牌這麼久之內到位 */, MO = 190 /* 中間的口打開 */;
 /* 升降的口：靠桌心的邊、靠外面的邊（table.js 的 WALL_Z 前後 .69）。牌牆站在上面，兩面剛好也在這兩條線上 */
 const IN = 8.43 * U; export const LIP = 9.81 * U, HIGH = 1.68 * U /* 牌牆多高 */;
 /* 牌牆站在升降台上，一路降到口裡看不見的地方（table_pit.js 的 DEEP 再加一面牆高），不停在桌布底下一點點：停在那裡的話，收完那一刻牌面是一下子不見的。
@@ -75,7 +75,7 @@ export function tiles(K, R){
   /* 開局收桌子：桌布是實的，牌只有四道口能下去（牌桌開局時牌牆就是從那裡升上來的）。
      疊好的一面一面沉回自己的口。還散著的，整片往最近的口推過去：同一片裡每張走得一樣快、方向一樣，彼此不會撞進去；推到口邊，重心過了邊緣才一頭栽下去（over）。
      那個口上本來站著牌牆的，等它沉完才推到。沒有牌要從那裡下去的口不開，收乾淨的口先關。
-     中間那個大口（抓位的銅盤從那裡升上來，seam.js 的 MOUTH）接在後面開、開了就不關：蓋子從正中間往兩邊退，退到哪裡，那裡的牌一定已經下去了（lid）。
+     中間那個大口（抓位的銅盤從那裡升上來，seam.js 的 MOUTH）等四道長口都關好了才開、開了就不關（圓口的邊跟長口搭在一起，兩個一起開著，看起來是桌布破了一塊）：蓋子從正中間往兩邊退，退到哪裡，那裡的牌一定已經下去了（lid）。
      最後一張牌掉進去的時候它差不多開完，桌子不會空著發呆。每一格的位置只看收了幾毫秒，倒過來放就是沒開成、牌從口裡回來 */
   let left = null; const slots = R.S.slots, hole = R.S.hole, WAY = [V(0, 0, 1), V(1, 0, 0), V(0, 0, -1), V(-1, 0, 0)], LOW = [0, 90, 50, 130];
   /* 蓋子退到離正中間 x 遠要多久（毫秒） */
@@ -88,10 +88,11 @@ export function tiles(K, R){
     const ms = far ? 230 + far * 78 : 0, D = t => (far + .03) * push(lim(0, (t - s0) / ms, 1)); let s0 = 0; for(const r of [1, 2, 3]) while(gap[r] < 9 && s0 < 900 && D(at[r] + GONE) > gap[r]) s0 += 10;
     /* 每個口：最後一張什麼時候沉到夠深，蓋子可以關了 */
     const end = [0, 0, 0, 0]; let t1 = 0; const lid = (x, t) => { t1 = Math.max(t1, t - edge(x)); };
-    for(const a of L){ if(a.stand){ end[a.t.r] = Math.max(end[a.t.r], at[a.t.r] + GONE + 70); continue; } a.gone = s0 + ms * pushed((a.e + a.half) / (far + .03)); end[a.r] = Math.max(end[a.r], a.gone + 60); const x = a.t.pile.p.x, w = a.way.x; if(!w) lid(Math.abs(x) - a.wide, a.gone + 30); else for(let t = s0; t < a.gone + 40; t += 20) lid(Math.abs(x + w * D(Math.min(t, a.gone))) - a.wide, t); }
+    for(const a of L){ if(a.stand){ end[a.t.r] = Math.max(end[a.t.r], at[a.t.r] + GONE + UNDER); continue; } a.gone = s0 + ms * pushed((a.e + a.half) / (far + .03)); end[a.r] = Math.max(end[a.r], a.gone + UNDER); const x = a.t.pile.p.x, w = a.way.x; if(!w) lid(Math.abs(x) - a.wide, a.gone + 30); else for(let t = s0; t < a.gone + 40; t += 20) lid(Math.abs(x + w * D(Math.min(t, a.gone))) - a.wide, t); }
     for(let r = 0; r < 4; r++) if(L.some(a => a.stand && a.t.r === r)) lid(r & 1 ? IN : 0, at[r] + GONE + 30);
-    for(const a of more || []){ end[0] = Math.max(end[0], a.t + 60); lid(a.x - a.w, a.t + 30); }
-    const all = Math.max(t1 + MO, ...end.map(e => e && e + SHUT), ...L.map(a => a.stand ? 0 : a.gone + FALL)) + 30 /* 多留兩格：交出去的那張圖一定是開到底的 */; left = {L, at, D, t1, from:end.map((e, r) => L.some(a => a.stand && a.t.r === r) ? r * 20 : Math.max(0, s0 - 40)), end, all}; return all;
+    for(const a of more || []){ end[0] = Math.max(end[0], a.t + UNDER); lid(a.x - a.w, a.t + 30); }
+    t1 = Math.max(t1, ...end.map(e => e && e + SHUT));
+    const all = Math.max(t1 + MO, ...L.map(a => a.stand ? 0 : a.gone + FALL)) + 30 /* 多留兩格：交出去的那張圖一定是開到底的 */; left = {L, at, D, t1, from:end.map((e, r) => L.some(a => a.stand && a.t.r === r) ? r * 20 : Math.max(0, s0 - 40)), end, all}; return all;
   };
   const sink = t => {
     if(!left) return; const {L, at, D, t1, from, end, all} = left, d = D(t);

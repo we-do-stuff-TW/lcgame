@@ -2,11 +2,11 @@
    人是 actor.js，步伐借抓位那一套（grab_walk.js）：腳踩在哪先排好，身體從上面過去。從畫面外面走進來、走出畫面外面才收掉，看不到的那一段不演。
    人永遠是實心的：不淡進淡出（半透明的人看得到後面的書，像鬼影）。要嘛走進來，要嘛一直坐在那裡；同一張椅子換人是同一格換掉。
    模型還沒到、拿不到：平面照片先坐著（room_board.js 的紙板，跟甲案同一套），牌牆照樣疊，立體的到了再換 */
-import { THREE, U, PPL, reduced, sleep } from "./show_kit.js";
+import { THREE, PPL, reduced, sleep } from "./show_kit.js";
 import { actor, facing } from "./actor.js";
 import { CHAIR as TABLE, chair as table, wall } from "./people.js";
 import { entry, carry } from "./folk.js";
-import { seam, lens } from "./seam.js";
+import { seam } from "./seam.js";
 import { trip, legs, tall, plant, sink, OUT } from "./grab_walk.js";
 import { tex } from "./room_board.js";
 import { Q, io } from "./room_set.js";
@@ -125,14 +125,4 @@ export function folk(K, R, {eye, sat, snd, out}){
   return {set, view, hold, spec, hurry, again, join, tint:(r, v) => { lit[r] = v; if(on[r]) tint(on[r], v); if(flat[r].now) paint(r); },
     /* 鏡頭換了位置、手機轉方向：全部重新坐好 */
     seat(p){ const turned = port !== p; port = p; if(turned) for(const x of [...leaving]) drop(x); for(const r of [1, 2, 3]){ if(turned && chair[r]) chair[r].out = chair[r].back = 0; pull(r); const x = on[r]; if(x){ x.go = null; if(x.trip){ const t = x.trip; x.trip = null; show(x, true); if(!t.sat) sat(r); } place(x); } if(flat[r].now) paint(r); } if(guest && guest.a) place(guest); }};
-}
-
-/* 接回打到一半的那一桌（「繼續」）：下一頁就是牌桌，沒有抓位那一段鏡頭可以接，所以直接停在牌桌坐了人的取景，掀開才是同一張畫。
-   跟 people.js 的 frame 同一套算法，那一支包在裡面拿不出來：改那邊的要一起改這裡 */
-export function desk(S, port){
-  const short = S.boxH < 520, {sin, cos, tan} = Math, ty = tan(lens() * Math.PI / 360), t = TABLE[port ? "port" : "wide"], heads = [1, 2, 3].map(r => [t[r].p[1] + t.top[r] * t[r].k, t[r].p[2]]), rack = [0, (S.mz + .75 * S.hs) * U], top = port ? 46 : short ? 6 : 14; let y = 0, z = 0, e = S.el;
-  const aim = (d, cv, el) => { e = el; y = cv * cos(e) + d * sin(e); z = d * cos(e) - cv * sin(e); }, px = p => { const a = p[0] - y, b = p[1] - z; return (1 + (a * cos(e) - b * sin(e)) / (a * sin(e) + b * cos(e)) / ty) / 2 * S.boxH; };
-  aim(S.home.d, S.home.cv, S.el); const tb = px(rack), d0 = S.home.d * (port ? 1 : 1.124), el = S.el - (port ? 0 : short ? .22 : .175); let d = d0, cv = S.home.cv + (port ? 0 : .62); aim(d, cv, el);
-  for(let i = 0; i < 40; i++){ d = Math.max(d0, d * (1 + ((px(rack) - Math.min(...heads.map(px))) / (tb - top) - 1) * .7)); aim(d, cv, el); cv += (tb - px(rack)) * 2 * d * ty / S.boxH * .8; aim(d, cv, el); }
-  return {eye:new THREE.Vector3(0, y, z), el, fov:lens()};
 }
