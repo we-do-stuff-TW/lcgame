@@ -14,7 +14,7 @@
    ============================================================ */
 import * as THREE from "three";
 import * as X from "./stage11.js";
-import { tileGeo, atlas, tileMat, settle, COLS } from "./tile_look.js";
+import { tileGeo, atlas, tileMat, COLS } from "./tile_look.js";
 import { GLYPH } from "./glyphs.js";
 import { kindOf, isFlower } from "./engine.js";
 import { swapIds } from "./veil.js";
@@ -188,7 +188,7 @@ function build(canvas){
   const im = new THREE.InstancedMesh(geo, tileMat(tex), 144); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const face = new Float32Array(288); for(let i = 0; i < 144; i++){ const k = kindOf(i); face[i * 2] = k % COLS; face[i * 2 + 1] = k / COLS | 0; }
   geo.setAttribute("aFace", new THREE.InstancedBufferAttribute(face, 2)); S.fxA = new THREE.InstancedBufferAttribute(new Float32Array(288), 2); S.fxA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aFx", S.fxA);
-  deck.add(settle(im)); S.im = im; S.tiles = Array.from({length:144}, (_, i) => new Tile(i));
+  deck.add(im); S.im = im; S.tiles = Array.from({length:144}, (_, i) => new Tile(i));
 
   buildConsole(deck); buildSlots(deck); buildRing(deck); SET.buildRack(S, deck);
   S.marker = puck(); deck.add(S.marker);
@@ -353,7 +353,7 @@ function insertDrawn(r){
    連線時別人的牌本來就不知道是哪一張，先隨便擺；翻開來那一刻才把真的那張換到那個位置（veil.js uncover） */
 let onSwap = null; export const setOnSwap = f => { onSwap = f; };      /* 有人記著哪張牌在哪（手上拿著的）：編號換了要跟著換 */
 export function swap(a, b){
-  if(a === b) return; swapIds(D, a, b); S.im.userData.trade(a, b); if(onSwap) onSwap(a, b); const x = T(a), y = T(b);
+  if(a === b) return; swapIds(D, a, b); if(onSwap) onSwap(a, b); const x = T(a), y = T(b);
   for(const k of ["p", "q", "s", "leg", "next", "goal", "v", "a", "e", "de", "hop", "lift", "want", "lv", "glow", "wglow", "dim", "wdim"]){ const v = x[k]; x[k] = y[k]; y[k] = v; }
   S.moved.add(x); S.moved.add(y); wake();
 }
