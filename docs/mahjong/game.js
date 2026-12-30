@@ -305,7 +305,12 @@ async function opening(g){
   finally{ if(me === run){ grabbing = null; paintSeats(); } }
 }
 function deal(){ seam.land(); const s = E.startHand(M); G = s.G; ting = false; save(); scores = M.scores.slice(); paint(); guard(hand(s.ev, run)); }
-function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); seam.lift(240); /* 接回打到一半的桌子：鏡頭不滑，馬上可能就輪到你 */ paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); guard(hand(null, run)); }
+function resume(s){ run++; mine = null; ON = false; grabbing = null; cast = Array.isArray(s.cast) && s.cast.length === 4 ? s.cast.slice() : bench || castTable(keep.get("mj.ch"), Math.random); bench = null; try{ sessionStorage.setItem("mj.solo", "1"); }catch(e){ /* 無痕模式 */ } M = s.M; G = s.G; scores = M.scores.slice(); if(G.phase === "over") scores = scores.map((x, i) => x - G.result.delta[i]); TB.restore(Object.assign({}, G, V.openSeats && {open:V.openSeats(G)})); paint(); paintLeft(); turnTo(G.phase === "discard" ? G.turn : -1); relaid(); unveil(); guard(hand(null, run)); }
+/* 接回打到一半的桌子：鏡頭不滑，馬上可能就輪到你。桌邊三位要重新請，還沒到齊就掀開，圖淡到一半臉才一張一張冒出來：等他們坐下，最多九百毫秒 */
+async function unveil(){
+  if(!seam.on) return; const me = run, t = performance.now(), left = () => 900 - (performance.now() - t); await SHOW.ready(900);
+  while(me === run && left() > 0 && SHOW.bag && SHOW.bag.sit && SHOW.bag.sit.missing()) await beat(); await beat(); if(me === run) seam.lift(240);
+}
 /* 整桌重擺好了、現況也換成新的了：這時候才跟演出說，早一步它看到的是舊的牌局 */
 let laid = false;
 function relaid(){ ting = false; if(G.phase !== "over" && G.p[0].hand.length % 3 === 1) ting = waitsAfter(null).length > 0; if(laid){ laid = false; SHOW.emit("restore", G); } }
@@ -481,7 +486,7 @@ const entered = d => walkIn(() => { if((NET.room || d.room).phase === "lobby") t
 const login = next => { location.href = "../login.html?next=" + encodeURIComponent(location.pathname + (next || "")); };
 
 const ONLINE = createOnline({NET, TB, hidden:() => document.hidden, rate:() => +Q.get("rate") || Math.max(RATE.mid, RATE[pref.speed]), ui:{
-  set(m, g){ seam.lift(240); dealing = false; M = m; G = g; if(g.phase !== "over") scores = m.scores.slice(); paint(); paintLeft(); turnTo(g.phase === "discard" ? g.turn : -1); if(laid) relaid(); else hearing(); },
+  set(m, g){ dealing = false; M = m; G = g; if(g.phase !== "over") scores = m.scores.slice(); paint(); paintLeft(); turnTo(g.phase === "discard" ? g.turn : -1); if(laid) relaid(); else hearing(); unveil(); },
   opening:g => opening(g),
   before(e, m, g){
     if(e.e === "wall"){ seam.land(); dealing = true; ting = false; M = m; G = g; scores = m.scores.slice(); if(g.phase === "over") scores = scores.map((x, i) => x - g.result.delta[i]); turnTo(-1); paint(); }

@@ -28,7 +28,7 @@ export default async K => {
       return last = NET.around().map((s, r) => s.kind === "open" ? {kind:"open", ch:"", name:"", busy:D.busy("s" + (me + r) % 4)}
         : {kind:s.kind === "ai" ? "ai" : "human", ch:s.ch, pid:s.pid || "", name:s.kind === "ai" && PPL.nameOf(s.ch) || s.name, away:s.kind === "human" && !D.live(s), keep:s.kind === "human" && s.pid === R.host_pid, busy:D.busy("s" + (me + r) % 4)});
     },
-    boss:() => !!NET.room && D.boss, busy:() => D.busy("start"), msg:() => NET.lost ? "連不上，重連中" : D.err, talk:() => NET.chatOn(),
+    boss:() => !!NET.room && D.boss, /* 按了開始還沒有結果。伺服器說開打了也算還沒：接手的人等桌子收好才換頁，那中間不是「沒開成」，把收掉的牌擺回來就白收了 */ busy:() => D.busy("start") || !!NET.room && NET.room.phase !== "lobby", msg:() => NET.lost ? "連不上，重連中" : D.err, talk:() => NET.chatOn(),
     wait(){ const R = NET.room; if(!R || R.phase !== "lobby") return "牌局進行中"; const h = R.seats.find(s => s.pid === R.host_pid); return h ? "等 " + h.name + " 開始" : "等房主開始"; },
     rule(){ const c = D.cfg; return {brief:MAHJONG.show(c).map(([, v]) => v), edit:D.boss, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
     async pick(ch){ if(D.err) D.say(""); const code = NET.code, d = await NET.api("pick", {ch}); if(code !== NET.code) return "x"; const no = d ? d.error || "" : "沒有送出去，再選一次"; if(no) D.say(no); return no; },
