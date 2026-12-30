@@ -42,7 +42,7 @@
 | `docs/mahjong/calm_ao.js` | 畫質「高」才有的牆角陰影：去掉牌側面的雜點 | `calm(Pass, nth)` |
 | `docs/mahjong/drag.js` | 手指推牌：牌黏著手指走，放手才決定打出去還是收回來。點一下、什麼時候能打，還是 `game.js` 管 | `createDrag(TB)` |
 | `docs/mahjong/seam.js` | 換頁的接縫：上一頁最後一格蓋著、鏡頭從它停的地方滑過去（`seam`）；大廳那塊底（`hush`） | `seam.hold`／`lift`／`take`；`hush.down`／`up` |
-| `docs/mahjong/folk.js` | 換頁時同一個人從上一頁坐著的樣子接到這一頁：位置、大小、手勢（不接的話淡過去那半秒臉是兩層） | `entry(r, ch, g, a)`；交給 `seam.people` |
+| `docs/mahjong/folk.js` | 換頁時同一個人從上一頁坐著的樣子接到這一頁：位置、大小、手勢（不接的話淡過去那半秒臉是兩層）；上一頁那張圖整張淡掉（`seam.up`）才開始動 | `entry(r, ch, g, a)` 交給 `seam.people`；接的那頁叫 `carry`，牌桌叫 `sitDown` |
 | `docs/mahjong/grab_ready.js` | 抓位要用的東西，在等待的畫面閒著時先備好；沒用到就整盒丟掉 | `ready.start`／`take`／`drop` |
 | `docs/mahjong/table_pit.js` | 桌上的升降口（銅盤、中央盤、四道牌牆）：收邊、桌板厚度、內壁 | 桌子蓋好時裝上，`table.js` 叫 |
 | `docs/mahjong/show.js`、`show_kit.js`、`show_*.js` | 牌桌上的演出，一題一個檔。加東西、聽事件、蓋掉某一塊都經過工具箱 K，離開那一頁由它整個拆掉 | `SHOWS`；`K.hear`／`K.over`／`K.gate` |
@@ -54,6 +54,8 @@
 | `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g, {low, nap})` |
 | `docs/mahjong/lobby.js`、`room_*.js`（`room_look.js` 除外） | 大廳與房間的判斷、送出（`desk`）；桌邊那一版的房間與單機開場怎麼畫 | `createLobby`；`room_scene.js` |
 | `docs/mahjong/room_pick.js`、`wait_a*.js`、`wait_b*.js`、`wait_c*.js` | 等待畫面三案（a 砌牌等人、b 走進書房、c 坐下來等），在等他挑。沒挑就是 `room_scene.js` 那一版 | `room_pick.js` 的 `WAIT`；每案都是 `scene(K, A)`，網址 `?wait=a` 臨時換 |
+| `docs/mahjong/wait_fit.js` | 等待畫面三案共用：桌上的字離金線、牌、人至少 4 點，不小於 12 點；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
+| `docs/mahjong/room_late.js`、`room_desk.js` | 四種等待畫面共用：按開始一秒半還沒換頁就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk()`、`arc()` |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
 ## 架構不變量(⚠️ 動手前先看)
