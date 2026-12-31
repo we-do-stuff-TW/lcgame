@@ -28,10 +28,17 @@ export function watch(K, live){
      ease：in 越來越快、拍下去；fly 丟出去、落地時還在往前；其他＝到了慢慢停 */
   const plan = (o, ms) => {
     const A = xyz(o.p), B = xyz(o.tp), d = B.map((x, i) => (x - A[i]) / ms), hit = o.ease === "in" ? d.map(x => x * 2) : o.ease === "fly" ? [d[0] * .35, 0, d[2] * .35] : null;
-    o.path = W.spline([0, ms], [A, B], o.v, null, hit); o.up = o.arc ? W.spline([0, ms * .42, ms], [[0], [o.arc], [0]], [0], [0], [o.ease === "io" ? 0 : -o.arc * 3.4 / ms]) : null;
+    o.path = W.spline([0, ms], [A, B], o.v, null, hit); const rise = h => h ? W.spline([0, ms * .42, ms], [[0], [h], [0]], [0], [0], [o.ease === "io" ? 0 : -h * 3.4 / ms]) : null; o.up = rise(o.arc);
     /* 拍到一半被打斷：往下的速度是真的，剩下的高度不夠它煞車，會鑽進桌布再浮上來。比頭尾兩端都低就把往下的起步速度壓到剛好不過頭
        （頭尾加速度 0、尾速 0 的五次曲線，上限是 2.5 × 高度差 ÷ 時間）。沒有鑽下去的路一個數字都不動 */
     const y = Math.min(A[1], B[1]) - .02; for(let i = 1; i < 12; i++){ o.path.at(ms * i / 12, tx); ty[0] = 0; if(o.up) o.up.at(ms * i / 12, ty); if(tx[1] + ty[0] < y){ o.path = W.spline([0, ms], [A, B], [o.v[0], Math.max(o.v[1], -2.5 * Math.max(0, A[1] - B[1]) / ms), o.v[2]], null, hit); break; } }
+    /* 邊走邊翻面：上面只看牌心多高，牌轉到一半角會往下伸。補花翻到一半就輪到下一個動作，牌從低處放開，角陷進桌布 .29（電腦卡一下才遇得到，2026-12-31）。
+       比頭尾兩端都陷得深就把這段路拱起來，剛好讓角離開桌布；不會陷的路一個數字都不動 */
+    const deep = (y, r, s) => y - s * [HX, HY, HZ].reduce((m, h, i) => m + Math.abs(b.set(+(i === 0), +(i === 1), +(i === 2)).applyQuaternion(r).y) * h, 0), least = Math.min(0, deep(A[1], o.q, o.s), deep(B[1], o.tq, o.ts));
+    for(let n = 0, h = o.arc; n < 3; n++){
+      let dip = 0; for(let i = 1; i < 16; i++){ const k = i / 16; o.path.at(ms * k, tx); ty[0] = 0; if(o.up) o.up.at(ms * k, ty); dip = Math.max(dip, least - deep(tx[1] + ty[0], q2.slerpQuaternions(o.q, o.tq, io(Math.min(1, k * 1.2))), o.s + (o.ts - o.s) * io(k))); }
+      if(dip < .08) break; o.up = rise(h += dip * 1.3);
+    }
     o.arc = 0; o.pt = now - o.vt < 60 ? o.vt : now; /* 位置是上一格的，時間也從上一格算起，不然換手的那一格牌會原地停一下 */ o.pms = ms; o.tt.copy(o.tp); o.q0.copy(o.q); o.s0 = o.s;
   };
   const step = o => {

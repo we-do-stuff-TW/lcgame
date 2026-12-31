@@ -141,6 +141,12 @@ const carry = async () => {
     const play = async (done: string, max: number) => { for (const t0 = Date.now(); Date.now() - t0 < max && !(await p.eval(done));) { await p.eval(GO); await sleep(80); if (await p.eval("MJ.G.phase==='over'&&!document.getElementById('res').hidden")) { await p.eval("document.querySelector('#res .big').click()"); await p.until("MJ.G.phase!=='over'&&MJ.mine", "下一局", 60000); } } return p.eval<Any>("__c"); };
     let c = await play("__c.call>=3", 120000); ok(c.call >= 3 && !c.n, `別家碰吃槓 ${c.call} 次，牌沒有沉進桌布${c.n ? `（沉了 ${c.n} 張次，最低 ${c.low.toFixed(2)}）` : ""}`);
     await p.eval("__c.arm=3"); c = await play("__c.cut.filter(x=>x.ok!==undefined).length>=3", 60000); ok(c.cut.length >= 3 && c.cut.every((x: Any) => x.ok), `手還沒把牌拿走就被打斷 ${c.cut.length} 次，牌都回到牌桌了（沒回去的 ${c.cut.filter((x: Any) => !x.ok).length}）`);
+    /* 補花時牌在低處翻面，翻到一半下一個動作就來了：平常要電腦卡一下才遇得到（2026-12-31 整套跑兩次紅兩次、單獨跑十二次都不紅）。照錄到的那一刻擺：離桌面 1.04、還背面朝上、往下掉的速度，然後打斷 */
+    await p.until("MJ.mine&&!MJ.TB.busy()&&[1,2,3].some(r=>MJ.TB.debug().D.river[r].length)", "輪到我", 60000); let n = 0, low = 0;
+    for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      await p.eval(`(()=>{const B=MJ.SHOW.kit("sit").body,D=MJ.TB.debug().D,S=MJ.TB.debug().S,r=[2,1,3].find(r=>D.river[r].length),g=B.rigs[r],id=D.river[r][0],G=S.tiles[id].goal;__c.n=0;__c.low=0;g.T.take(id,"Right",{ms:50});const o=B.ov.get(id);o.p.copy(G.p);o.p.x-=6;o.p.y=1.04;o.q.copy(G.q).multiply(G.q.clone().set(${x},0,${z},0));o.v=[.03,-.0095,0];g.cut();MJ.TB.wake&&MJ.TB.wake()})()`);
+      await sleep(700); const s = await p.eval<Any>("__c"); n += s.n; low = Math.min(low, s.low);
+    } ok(!n, `補花翻到一半被打斷（四個方向），牌角沒有陷進桌布${n ? `（陷了 ${n} 張次，最低 ${low.toFixed(2)}）` : ""}`);
     const e = errs(p.logs); ok(!e.length, "沒有紅字" + (e.length ? "：" + e.join(" | ").slice(0, 500) : ""));
   } catch (e) { ok(false, String(e) + p.logs.slice(-5).join(" | ").slice(0, 700)); }
   await p.close();

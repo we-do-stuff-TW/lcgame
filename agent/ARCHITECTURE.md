@@ -50,12 +50,12 @@
 | `docs/mahjong/fingers.js` | 每一根手指單獨控制（比中指、握拳、攤平）；手的模型沒有分五根的人是 `null` | `A.fingers.to(手, 手勢, 幾成, 毫秒)` |
 | `docs/mahjong/show_emote.js`、`emote_*.js` | 做動作：自己冒出來演、桌邊三位演、道具與聲音、畫面上那顆鈕 | `K.bag.emote.act(r, 名字)`；`emote_acts.js` 的 `EMOTES` |
 | `docs/mahjong/lian_*.js` | 連莊的旗子：三款布、站哪裡、連四以後掛什麼 | `show_lian.js` 的 `WAY`；`lian_more.js` 的 `MORE` |
-| `docs/mahjong/room_look.js` | 書房裡桌椅以外的東西：地板、護牆板、書櫃和書、壁爐、窗。對 `stage11.js` 做好的房間動手，不改它 | `dressRoom(room)` |
+| `docs/mahjong/room_look.js` | 書房裡桌椅以外的東西：地板、護牆板、書櫃和書、壁爐、窗。對 `stage11.js` 做好的房間動手，不改它。四面牆各自一組，鏡頭在牆外就整組不畫 | `dressRoom(room)`；`flank` |
 | `docs/mahjong/rug.js` | 牌桌底下的地毯。換掉 11 那張長方的：麻將四面都是正面，房間會轉 | `squareRug(g, {low, nap})` |
 | `docs/mahjong/lobby.js` | 大廳與房間的判斷、送出（`desk`） | `createLobby` |
 | `docs/mahjong/room_scene.js`、`room_tiles.js`、`room_folk.js` | 等待畫面（連線的房間、單機的開場）「砌牌等人」：整頁與鏡頭；桌上那一百四十四張牌、按開始怎麼收；桌邊的人走進走出 | `scene(K, A)`，A 是什麼見檔頭；`tiles` 的 `pack`／`leave`；`folk` |
 | `docs/mahjong/room_set.js`、`room_board.js`、`room_hud.js`、`room_glyph.js` | 等待畫面的底子：收起牌局、鏡頭、印字、單張的牌；平面的人；聊天的本子；毛筆字的輪廓 | `real(K)`；`board`；`hud`／`pad`；`START` |
-| `docs/mahjong/room_fit.js` | 等待畫面桌上的字離金線、牌、人至少 4 點，不小於 12 點；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
+| `docs/mahjong/room_fit.js` | 等待畫面桌上的字離金線、牌、人至少 4 點，不小於 12 點；直拿那三個名字不准離開自己那個人，放不下先縮不先挪；燈罩被畫面切到就不畫燈、留光 | `fitter`；量的是投影到畫面上的多邊形 |
 | `docs/mahjong/room_late.js`、`room_desk.js` | 等待畫面：按開始、送出去一秒半伺服器還沒回就說「連線中」；接回打到一半的那一桌，鏡頭先走到牌局的位置 | `overdue(K, A, D)`；`desk(S, port)` |
 | `supabase/functions/mahjong/index.ts` | 麻將伺服器：開房、入座、選角色、發牌、收每一手、電腦代打、聊天 | `create`／`pick`／`start`／`act`／`tick` |
 
@@ -67,6 +67,8 @@
 - 本專案「沒有」使用者帳號系統,不要假設有 login。
 - 模組 X 「不會」直接讀資料庫,一律經過 Y。
 -->
+- GitHub Pages 叫瀏覽器把每個檔各留十分鐘，重新整理只重拿網頁本身。麻將和排七的網址都帶「那個檔的內容算出來的八個字」（`scripts/stamp.py` 寫進兩頁的 importmap），
+  所以改了 `docs/` 底下的 `.js`、`.css` 或合併之後**一定要重蓋**，不然剛好混到新舊檔的人整頁死掉、按重新整理也救不回來。`mahjong_test` 會查。首頁沒有 importmap，先不在名單裡。
 - 伺服器（`supabase/functions/game/index.ts`）**不會**在 `game_commit` 之外寫牌局：房間與手牌一律
   `game_load` 一句讀進來 → 只在記憶體裡套規則 → `game_commit` 一個交易寫回（`supabase/migrations/0007_one_step.sql`）。
   唯一的例外是 `create` 開新房那一句 insert。不要加 `from("hands")`、不要拿 `from("rooms")` 做 update——

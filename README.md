@@ -86,6 +86,7 @@ deno run -A          scripts/toast_probe.ts     # 不是測試：重演 rooms �
 # 台灣麻將
 node                 scripts/mahjong_test.mjs   # 規則與台數
 node                 scripts/mahjong_veil_test.mjs 200  # 四個座位各看 N 局：看不到的都沒漏、補出來的桌面跟引擎一樣
+python3              scripts/stamp.py                  # 改了 docs/ 底下任何 .js、.css、或合併之後都要跑：網址帶版本，上線那一刻新舊檔不會混（mahjong_test 會查）
 python3              scripts/mahjong_sync.py --check    # 伺服器那份規則、金鑰、supabase-js 版本跟網頁一致
 python3              scripts/mahjong_pull.py --check    # 書房、大廳與房間的樣式跟 11 一致
 deno run -A          scripts/mahjong_server_test.ts     # 真的伺服器程式＋真的 Postgres（ONLY=3,5 只跑那幾段，可以九段同時開）
