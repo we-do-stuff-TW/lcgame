@@ -42,10 +42,10 @@ export const UP = 310, SIT = 500, DOWN = .60 /* 坐下那一段的這個時候�
 export function trip(M, p, to, r, o){
   /* 時間照路長給：隔壁兩秒出頭，對面兩秒半多一點。趕不及的就從走路漸漸變成小跑步（run 0–1.25），不是同一個走法快轉 */
   const T = track(p, r), leg = o.leg, ms = Math.round((T.len < 20 ? 1100 + T.len * 80 : 1640 + T.len * 32) * (o.pace || 1)), run = clamp((T.len / ms * 1000 - 6) / 4, 0, 1.25), jog = run > .5, L0 = leg * mix(.98, 1.42, run), n = Math.max(3, Math.round(T.len / L0)), L = T.len / n, U = n + 2, air = mix(-.05, .19, Math.min(1, run)), dir = Math.sign(r.d), first = dir > 0 ? 1 : -1 /* 往哪邊走就先出那邊的腳：1 左、-1 右 */;
-  const s0 = p * Q + Math.PI, s1 = to * Q + Math.PI, h0 = T.head(0), h1 = T.head(T.len), unwind = (a, b) => a - b - Math.round((a - b) / Math.PI / 2) * Math.PI * 2, d0 = unwind(h0, s0), d1 = unwind(s1, h1);
+  const s0 = p * Q + Math.PI, s1 = to * Q + Math.PI, TURN = o.turn || 3.5 /* 最後幾步轉成面對桌子 */, h0 = T.head(0), h1 = T.head(T.len), unwind = (a, b) => a - b - Math.round((a - b) / Math.PI / 2) * Math.PI * 2, d0 = unwind(h0, s0), d1 = unwind(s1, h1);
   const g = u => u <= 0 ? 0 : u >= U ? T.len : u < 2 ? L * u * u / 4 : u > U - 2 ? T.len - L * (U - u) * (U - u) / 4 : L * (u - 1), pace = u => u < 2 ? clamp(u / 2, 0, 1) : u > U - 2 ? clamp((U - u) / 2, 0, 1) : 1;
   const steps = t => { const x = (t - UP) / ms; return x <= 0 ? x * U : x >= 1 ? U + (x - 1) * U : U * x; };
-  const yaw = u => T.head(g(u)) - (1 - sm(u / 2.4)) * d0 + sm((u - (U - 3.5)) / 3.5) * d1;
+  const yaw = u => T.head(g(u)) - (1 - sm(u / 2.4)) * d0 + sm((u - (U - TURN)) / TURN) * d1;
   const land = k => k <= 0 ? 0 : k > n ? T.len : (k - .5) * L, side = k => (k & 1 ? 1 : -1) * first, wide = .24 * o.k;
   /* 第 k 步踩的那個點。釘住的時候只看這裡，跟身體現在在哪沒有關係 */
   const spot = k => { const s = land(k), y = yaw(k <= 0 ? 0 : k > n ? U : k), h = k <= 0 ? s0 : k > n ? s1 : T.head(s), [x, z] = T.at(s), b = side(k); return {x:x + Math.cos(h) * wide * b, z:z - Math.sin(h) * wide * b, yaw:y + b * .10, s}; };
@@ -61,7 +61,7 @@ export function trip(M, p, to, r, o){
       const off = keys([[70, 0], [UP - 30, 1]], t), sat = keys([[end - 90, 0], [end - 90 + SIT * DOWN, 1]], t), stand = off * (1 - sat);
       /* 重心：撐著哪隻腳就往哪邊倒一點；走路是踩到底的時候最高，跑步是騰空的時候最高 */
       const h = T.head(s), sway = w * wave * .075 * q * o.k, bob = (1 - wave) * mix(-.05, .12, Math.min(1, run)), dip = -.16 * bell((t - UP + 60) / 260) /* 下椅子落地那一下膝蓋吃重 */, hop = .20 * bell((t - 60) / 270) + .30 * bell((t - (end - 60)) / (SIT * .62));
-      const early = T.head(g(clamp(uc + 1.7, 0, U))) - (1 - sm((u + 1.7) / 2.4)) * d0 + sm((u + 1.9 - (U - 3.5)) / 3.5) * d1, swing = side(Math.round(uc)) * Math.cos(Math.PI * (uc - Math.round(uc))) * q;      /* 頭比身體早轉：早一步多 */
+      const early = T.head(g(clamp(uc + 1.7, 0, U))) - (1 - sm((u + 1.7) / 2.4)) * d0 + sm((u + 1.9 - (U - TURN)) / TURN) * d1, swing = side(Math.round(uc)) * Math.cos(Math.PI * (uc - Math.round(uc))) * q;      /* 頭比身體早轉：早一步多 */
       const lean = keys([[0, 7], [170, 27], [UP + 60, mix(9, 15, run)], [UP + 520, mix(5, 13, run)], [end - 520, mix(4, 9, run)], [end - 230, -3], [end - 60, 9], [end - 90 + SIT * .42, 25], [end - 90 + SIT * .72, 12], [all, 7]], t);
       /* 收腳那一下撐住桌沿，坐穩才放手 */
       const hold = Math.max(1 - sm((t - (UP - 120)) / 150), sm((t - (end - 210)) / 170) * (1 - sm((t - (all - 130)) / 130))), arm = side(1), free = {x:.86, y:mix(.52, .95, run), z:mix(.22, .55, run)}, sw = mix(.62, .55, run);

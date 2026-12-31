@@ -73,3 +73,14 @@ globalThis.__wait.press = ms => new Promise(done => {
   const S = K.S, L = [], v = new THREE.Vector3(), at = t => { const P = []; S.scene.updateMatrixWorld(true); S.scene.traverse(o => { if(!o.isMesh || !seen(o) || o.name !== "字:開始" || o.material.opacity < .05) return; for(const q of box8(o.geometry)) P.push(px(v.copy(q).applyMatrix4(o.matrixWorld), S)); }); if(!P.length) return; const x = P.map(p => p[0]), y = P.map(p => p[1]), m = l => [Math.min(...l), Math.max(...l)], [x0, x1] = m(x), [y0, y1] = m(y); L.push([t, (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0]); };
   at(0); document.querySelector(GO).click(); const t0 = performance.now(), run = () => { const t = performance.now() - t0; at(t); t < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
 });
+/* 走進來、走掉：每畫一格記一次椅子離原位多遠、每個人在哪。人和椅子都從場景裡找，不問 room_folk.js「你現在拉了幾成」。
+   一格＝{t 第幾毫秒, c:[右,對面,左 的椅子離原位幾個單位；沒畫出來的是 null], f:[{id, x, z 屁股在哪, y 屁股多高, on 上半身有幾成在畫面裡, h:[左手, 右手 各在哪]}]}。
+   go＝記了三格之後要做的事（改 st、按開始），第一筆永遠是還沒開始動的樣子 */
+const UPPER = ["Head", "UpperChest", "Chest", "Hips", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm"];
+globalThis.__wait.walk = (ms, go) => new Promise(done => {
+  const S = K.S, L = [], v = new THREE.Vector3(), Y = -K.TB.debug().X.TABLE_H; let n = 0, t0 = 0, t1 = 0;
+  const chairs = [1, 2, 3].map(r => S.scene.children.find(o => o.isGroup && o !== S.deck && o !== S.room.g && Math.abs(o.position.y - Y) < .01 && Math.abs(o.rotation.y - r * Math.PI / 2 - Math.PI) < .01));
+  const run = () => { const t = performance.now(); if(n++ === 3){ t0 = t; go(); } S.scene.updateMatrixWorld(true); const f = [];
+    for(const g of S.scene.children){ if(!g.isGroup || !g.visible) continue; let m = null; g.traverse(o => { if(o.isSkinnedMesh) m = m || o; }); if(!m) continue; const B = {}; for(const b of m.skeleton.bones) B[b.name] = b; const at = b => v.setFromMatrixPosition(b.matrixWorld), P = UPPER.filter(k => B[k]); let on = 0; for(const k of P){ const q = px(at(B[k]), S); if(q[0] > 0 && q[0] < S.boxW && q[1] > 0 && q[1] < S.boxH) on++; } at(B.Hips); f.push({id:g.id, x:v.x, y:v.y - Y, z:v.z, yaw:g.rotation.y, on:on / P.length, h:["LeftHand", "RightHand"].map(k => at(B[k]).toArray())}); }
+    L.push({t:t0 ? t - t0 : -1, c:chairs.map(c => c && seen(c) ? Math.hypot(c.position.x, c.position.z) - 7.55 : null), f}); !t0 || t - t0 < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
+});
