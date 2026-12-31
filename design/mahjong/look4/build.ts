@@ -70,10 +70,10 @@ const faces = [await font("Noto Serif TC", "wght@700", words + ascii), await fon
 const size: Record<string, number> = {}, put = async (f: string, s: string) => { await Deno.writeTextFile(`${OUT}/${f}`, s); size[f] = new TextEncoder().encode(s).length; };
 for (const k of ["old", "new"] as const) {
   let h = pages[k];
-  for (const m of [...h.matchAll(/<link rel="stylesheet" href="([\w.]+\.css)">/g)]) h = once(h, m[0], `<style>\n${await read(`${dirs[k]}/${m[1]}`)}</style>`, "index.html");
+  for (const m of [...h.matchAll(/<link rel="stylesheet" href="([\w.]+\.css)(?:\?v=\w+)?">/g)]) h = once(h, m[0], `<style>\n${await read(`${dirs[k]}/${m[1]}`)}</style>`, "index.html");
   h = h.replace(/<link rel="preconnect"[^>]*>\n?/g, "").replace(/<link rel="stylesheet" media="print"[^>]*>\n?/g, "").replace(/<!--[\s\S]*?-->\n?/g, "");
   h = once(h, /<script defer src="[^"]*supabase[^"]*"><\/script>\n?/, "", "index.html"); h = once(h, '<meta charset="utf-8">', `<meta charset="utf-8">\n${GATE}\n<style>\n${faces}\n</style>`, "index.html");
-  h = once(h, '<script type="module" src="game.js"></script>', `<script type="module">\n${js[k].replaceAll("</script", "<\\/script")}</script>`, "index.html");
+  h = once(h, /<script type="module" src="game\.js(?:\?v=\w+)?"[^>]*><\/script>/ /* 上線的那一頁網址帶版本（scripts/stamp.py） */, `<script type="module">\n${js[k].replaceAll("</script", "<\\/script")}</script>`, "index.html");
   const url = [...new Set([...h.matchAll(/(?:https?|wss?):\/\/[\w.-]+[^\s"'`)<\\]*/g)].map((m) => m[0]))].filter((u) => !/^https:\/\/cdn\.jsdelivr\.net\/npm\/three@\d+\.\d+\.\d+\//.test(u) && !/^http:\/\/www\.w3\.org\//.test(u)); if (url.length) throw new Error(`${k}.html 裡還有外部網址：` + url.slice(0, 6).join("  "));
   await put(k + ".html", h);
 }

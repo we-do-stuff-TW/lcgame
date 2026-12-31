@@ -48,7 +48,7 @@ body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){p
 /* 桌邊沒有人、十六張鋪到最左邊：左邊擠不下，橫躺到手牌下面那一條 */
 .ta.thin .ta-l{display:flex;align-items:center;gap:8px}.ta.thin .ta-b{min-width:0;margin:0}
 .ta[data-m=land]{left:calc(8px + var(--sal))}
-.ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52);padding:0 8px}
+.ta[data-m=land] .ta-b{height:24px;min-width:calc(var(--h)*1.52);max-width:calc(var(--h)*1.52 + 26px);padding:0 8px;gap:6px}
 .ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
 .ta-w .h2{display:none}.ta-w.two .h2{display:block}
 /* 手機橫拿：左家就坐在這塊旁邊，原本的大小會蓋掉他半張臉、蓋住他的名牌。要不要縮、牌再小多少（--tw）由下面的 nest 量了才決定 */
@@ -138,29 +138,30 @@ export default K => {
     const slot = (T.handTop(1).x - T.handTop(0).x) / 4, edge = T.handFoot().x - slot / 2, thin = (edge - 30) / 1.52 < 58, h = thin ? Math.max(36, Math.min(60, innerHeight - T.handFoot().y - 16)) : Math.max(58, Math.min(104, (edge - 30) / 1.52)), w = h * 1.52, x = thin ? 14 : Math.max(14, (T.rackLeft().x - w) * .26);
     box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = thin ? "calc(8px + var(--sab))" : "calc(14px + var(--sab))"; box.classList.add("up"); box.classList.toggle("thin", thin); fit();
   }
-  /* 手機橫拿：左家的人、他的名牌、這一塊擠在同一個角落。名牌多寬看他叫什麼、輸多少，瀏海讓掉多少也各家不同，所以量他們現在真的在哪再排，不看螢幕多寬（以前寫死 760 以下才縮小，844 的手機就蓋住他的名字）。
-     先試原本的大小、再試縮小的，都站在計台牌上面；兩種都會碰到名牌就整塊抬到名牌上面去（名牌不動，跟著它跳來跳去更亂）。還是太高就把牌再縮一點，再不行才排兩欄。
+  /* 手機橫拿：左家的人、他的名牌、這一塊擠在同一個角落（電腦和平板平常不擠，照原本的地方擺；聽很多種、或他名字長，真的碰到名牌了才走這裡）。名牌多寬看他叫什麼、輸多少，瀏海讓掉多少也各家不同，所以量他們現在真的在哪再排，不看螢幕多寬（以前寫死 760 以下才縮小，844 的手機就蓋住他的名字）。
+     先試原本的大小、再試縮小的，都站在計台牌上面；名牌擋在上頭就塞在它底下，塞不下才整塊抬到名牌上面去（名牌不動，跟著它跳來跳去更亂）。還是太高就把牌再縮一點，再不行才排兩欄。
      左上角的聊天也不蓋：先整塊待在它下面，擠不下就只讓開那顆鈕、蓋住旁邊那兩行字，排兩欄（會蓋住左家的臉）還是擠不下才蓋鈕。點開來看的明細是自己要看的、再點一下就收：抬上去會看不完的話，照原本的地方放 */
   const his = document.querySelectorAll("#seats .seat")[3];
   function nest(){
-    const T = K.TB, B = box.getBoundingClientRect(), base = B.top - 8, list = pan.querySelector(".ta-w"), q = his.getBoundingClientRect(), tag = q.width && !box.classList.contains("off") ? {x:q.left - 4 - (his.classList.contains("on") ? 0 : 13) /* 輪到他的時候前面多一顆點，先算進去，不然這一塊會跟著他的回合上上下下 */, y:q.top - 5} : null, [h0, h1] = head(K, 3, K.bag.people && K.bag.people[3]), key = talk(), hand = T.handFoot().x - (T.handTop(1).x - T.handTop(0).x) / 8 - 4;
+    const T = K.TB, B = box.getBoundingClientRect(), base = B.top - 8, list = pan.querySelector(".ta-w"), q = his.getBoundingClientRect(), tag = q.width && !box.classList.contains("off") ? {x:q.left - 4 - (his.classList.contains("on") ? 0 : 13) /* 輪到他的時候前面多一顆點，先算進去，不然這一塊會跟著他的回合上上下下 */, y:q.top - 5, end:q.bottom + 5} : null, [h0, h1] = head(K, 3, K.bag.people && K.bag.people[3]), key = talk(), hand = T.handFoot().x - (T.handTop(1).x - T.handTop(0).x) / 8 - 4;
     const set = (tight, two, tw) => { box.classList.toggle("tight", tight); if(list) list.classList.toggle("two", two); tw ? box.style.setProperty("--tw", tw.toFixed(1) + "px") : box.style.removeProperty("--tw"); return [pan.offsetWidth, pan.offsetHeight]; };
     const put = (top, y) => { pan.style.bottom = (B.bottom - y).toFixed(1) + "px"; pan.style.maxHeight = Math.max(80, y - top).toFixed(1) + "px"; };
     pan.style.maxHeight = "none"; const free = key ? key.y1 + 4 : 52, tries = [[free, false], [52, false], [free, true], [52, true]], rows = two => Math.ceil(list.querySelectorAll(".t").length / (two ? 2 : 1)); let low = base;
     for(const [top, two] of tries) for(const [tight, up] of two ? [[true, true]] : [[false, false], [true, false], [false, true], [true, true]]){
-      if(two && !list || up && !tag) continue; let [w, h] = set(tight, two); const right = B.left + w, y = up ? Math.min(base, tag.y) : right > hand ? Math.min(base, T.handTop(1).y - 8) : base; low = y;
-      if(!up && tag && right > tag.x && y > tag.y || !tight && right > h0 + (h1 - h0) * .15 || !two && top < free && right > key.x0 - 4) continue;
-      if(h > y - top && tight && list){ const tw = 21 - (h - y + top) / rows(two) / 1.34 - .1; if(tw < 15.5) continue; h = set(tight, two, tw)[1]; }
-      if(h <= y - top) return put(top, y);
+      if(two && !list || up && !tag) continue; let [w, h] = set(tight, two); const right = B.left + w, y = up ? Math.min(base, tag.y) : right > hand ? Math.min(base, T.handTop(1).y - 8) : base; low = y; const roof = !up && tag && right > tag.x && y > tag.y ? Math.max(top, tag.end) : top;
+      if(!tight && right > h0 + (h1 - h0) * .15 || !two && top < free && right > key.x0 - 4) continue;
+      if(h > y - roof && tight && list){ const tw = 21 - (h - y + roof) / rows(two) / 1.34 - .1; if(tw < 15.5) continue; h = set(tight, two, tw)[1]; }
+      if(h <= y - roof) return put(roof, y);
     }
     if(!list) low = base; put(52, low);
   }
   function fit(){
-    if(pan.hidden) return; const m = box.dataset.m, T = K.TB; if(m === "land") return nest(); pan.style.bottom = "";
+    if(pan.hidden) return; const m = box.dataset.m, T = K.TB; if(m === "land") return nest(); pan.style.bottom = ""; if(m === "mac"){ const l = pan.querySelector(".ta-w"); box.classList.remove("tight"); box.style.removeProperty("--tw"); if(l) l.classList.toggle("two", l.querySelectorAll(".t").length > 7); }
     /* 桌邊沒有人的時候鏡頭比較近，十六張會鋪到畫面最左邊：這塊會壓到第一張手牌就抬到手牌的上緣以上 */
     if(m !== "ph" && K.D){ const q = pan.getBoundingClientRect(), y = T.handTop(1).y - 8, slot = (T.handTop(1).x - T.handTop(0).x) / 4; if(q.right > T.handFoot().x - slot / 2 - 4 && q.bottom > y) pan.style.bottom = (box.getBoundingClientRect().bottom - y).toFixed(1) + "px"; }
     pan.style.maxHeight = m === "ph" ? Math.max(28, room - 6) + "px" : Math.max(80, box.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pan).bottom) || 0) - 52) + "px";      /* 再長也不准蓋到最上面那一列、不准蓋到手牌：放不下就自己捲 */
-    if(m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8); }
+    if(m !== "mac") return; box.classList.toggle("flip", box.offsetLeft - (pan.offsetWidth - box.offsetWidth) >= 8);
+    const B = box.getBoundingClientRect(), q = his.getBoundingClientRect(), x = B.left + pan.offsetLeft, y = B.top + pan.offsetTop; if(q.width && x + pan.offsetWidth > q.left - 17 && x < q.right + 4 && y < q.bottom + 5 && y + pan.offsetHeight > q.top - 5){ box.classList.remove("flip"); nest(); } }
   card.onclick = () => { open = !open; K.SND.sfx.tap({}); paint(); };
   const poke = track(K, x => {
     S = x; box.classList.toggle("off", !x); if(!x){ edge(); n = null; open = false; K.MJ.redraw("waits"); return; } if(n === null) K.MJ.redraw("waits");
@@ -172,7 +173,7 @@ export default K => {
   const own = () => { base.classList.toggle("on", me.classList.contains("on")); for(const q of ["b", "i"]){ const v = me.querySelector(q).textContent, o = base.querySelector(q); if(o.textContent !== v) o.textContent = v; } };
   const ob = new MutationObserver(own); ob.observe(me, {attributes:true, childList:true, subtree:true, characterData:true}); K.on(() => ob.disconnect()); own();
   /* 左家的名牌自己會動、會變寬（人晚到、斷線換電腦代打、輪到他）：跟著重排 */
-  let due = 0; const ob2 = new MutationObserver(() => { if(!due && !pan.hidden && box.dataset.m === "land") due = requestAnimationFrame(() => { due = 0; fit(); }); }); ob2.observe(his, {attributes:true, attributeFilter:["style", "class"], childList:true, subtree:true, characterData:true}); K.on(() => { ob2.disconnect(); cancelAnimationFrame(due); });
+  let due = 0; const ob2 = new MutationObserver(() => { if(!due && !pan.hidden && box.dataset.m !== "ph") due = requestAnimationFrame(() => { due = 0; fit(); }); }); ob2.observe(his, {attributes:true, attributeFilter:["style", "class"], childList:true, subtree:true, characterData:true}); K.on(() => { ob2.disconnect(); cancelAnimationFrame(due); });
   const fit2 = () => {
     const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin", "tight"); box.style.removeProperty("--tw"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); const flag = K.bag.right && K.bag.right.px || 0; box.style.setProperty("--flag", flag + "px"); box.classList.toggle("flag", !!flag); box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
     if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; fit(); return; }
