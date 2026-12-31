@@ -21,7 +21,7 @@
 // 改弄壞一條看它會不會變紅：TAMPER=hush（不蓋那塊底）、TAMPER=seam（不蓋最後那一格）、TAMPER=lead（鏡頭不從上一頁的地方出發）、
 //   TAMPER=gate（客人不等桌子收好）、TAMPER=wide（在對面也留下來收桌子）、TAMPER=spin（在對面也從那裡滑過來）、TAMPER=again（房主也再收一次）、TAMPER=hop（等完不看人還在不在這一頁）、TAMPER=cap（一直等下去）
 //   TAMPER=ready（不先備）、TAMPER=lights（編的時候燈的數目跟牌桌不一樣，坐到牌桌前用不到）、TAMPER=drop（離開房間不丟）
-//   TAMPER=folk（人不從上一頁的樣子開始）、TAMPER=hand（手沒有接過來）、TAMPER=met（接回來的桌子不等人到齊）、TAMPER=early（伺服器說開了就當成沒開成）、TAMPER=seats（說開了就照抓完位的座位擺）、TAMPER=tidy（桌上不收就換頁）、TAMPER=pit（口裡面一片黑）、TAMPER=depth（口的遠近是平的）、TAMPER=skim（盤子進出的時候一塊一塊藏）、TAMPER=well（中央盤上來的時候口沒開）、TAMPER=undo（沒開成，桌子不擺回來）、TAMPER=flat（減少動態的時候收了多少沒有記）、TAMPER=lid（口只開到六成就換頁）
+//   TAMPER=folk（人不從上一頁的樣子開始）、TAMPER=hand（手沒有接過來）、TAMPER=met（接回來的桌子不等人到齊）、TAMPER=early（伺服器說開了就當成沒開成）、TAMPER=seats（說開了就照抓完位的座位擺）、TAMPER=tidy（桌上不收就換頁）、TAMPER=pit（口裡面一片黑）、TAMPER=depth（口的遠近是平的）、TAMPER=skim（盤子進出的時候一塊一塊藏）、TAMPER=well（中央盤上來的時候口沒開）、TAMPER=undo（沒開成，桌子不擺回來）、TAMPER=flat（減少動態的時候收了多少沒有記）、TAMPER=lid（口只開到六成就換頁）、TAMPER=jump（抄圖之前鏡頭跳開，圖跟前一格接不上）
 //   TAMPER=walk（從牌桌回房間不鋪底）、TAMPER=soak（底還沒鋪滿就換）
 //   TAMPER=copy（抄不到就不蓋）、TAMPER=away（只聽「切走」那一下）、TAMPER=turn（轉方向不管那張圖）、TAMPER=stale（轉方向還留著上一頁的人和鏡頭）、TAMPER=bar（頂列只是透明）、TAMPER=here（按過繼續還收重新開始）、TAMPER=land（上一趟還在滑的鏡頭不作廢）
 //   TAMPER=still（身體和頭交給彈簧，圖還沒淡掉就轉走）、TAMPER=wait（圖還在就開始換）、TAMPER=soft（一下子換過去）、TAMPER=greet（牌桌不接）、TAMPER=crown（照桌子擺正的時候量）、TAMPER=blur（一掀開就收）、TAMPER=same（同一串的下一下就算數）、TAMPER=stay（按了回大廳還是去登入）、TAMPER=late（回大廳之後，路上那一趟還是把人帶走）
@@ -36,6 +36,7 @@ let bad = 0; const ok = (c: unknown, m: string) => { console.log((c ? "  ✓ " :
 const TAMPER = Deno.env.get("TAMPER") ?? "", SWAP: Record<string, [string, string, string]> = {
   hush: ["seam.js", "get on(){ const e = cover(); return", "get on(){ const e = cover(); if(e) e.hidden = true; return"],
   seam: ["game.js", "try{ seam.hold(TB, !back); }catch(e){ console.error(e); }", ""],
+  jump: ["seam.js", "const p = tb.still(), far", "S.camera.position.x += 2.5; S.camera.updateMatrixWorld(true); const p = tb.still(), far"],
   ready: ["grab_ready.js", "if(this.dead || !this.gen) return false;", "return false;"],
   lights: ["grab_ready.js", "if(o.isLight) L.push(o);", "if(o.isLight && L.length < 2) L.push(o);"],
   drop: ["grab_ready.js", 'K.on(() => { if(MJ.SHOW.page !== "table") ready.drop(); });', ""],
@@ -95,13 +96,22 @@ const tiles=()=>{const S=MJ.TB.debug().S,v=S.camera.position.clone();let n=0;S.s
 /* 銅盤那一組（兩圈金邊、絨布、盤面）各塊有沒有在畫 */ const disc=S=>{let q=null;S.deck.traverse(o=>{if(o.geometry&&o.geometry.type==='RingGeometry'&&o.geometry.parameters.thetaSegments===160)q=o});if(!q)return null;const g=q.parent.parent;return [g.position.y,[q.visible&&q.parent.visible,...g.children.filter(c=>c.isMesh&&/Lathe|Circle/.test(c.geometry.type)).map(c=>c.visible)]]};const o=s=>{const n=typeof s==='string'?document.querySelector(s):s;if(!n)return 0;const c=getComputedStyle(n);return c.display==='none'||c.visibility==='hidden'?0:+c.opacity};const B=()=>document.body.classList;
 const snap=n=>{const S=window.MJ&&MJ.TB.debug().S,c=S&&S.camera.position;const N=window.MJ&&MJ.NET&&MJ.NET.room,q=S&&S.camera.matrixWorld.elements;if(window.__net&&S)Object.assign(__net,{play:!!N&&N.phase!=='lobby',at:MJ.at,turn:S.deck.rotation.y,az:Math.atan2(q[8],q[10]),tiles:B().contains('r2on')?tiles():0});return {...(window.__net||{}),t:n||performance.now(),hush:o('#hush'),lobby:o('#lobby'),plain:o('#room'),room:B().contains('r2on'),grab:B().contains('grab'),table:o('#table'),stage:o('#stage'),old:o('#start'),pic:Math.max(0,...[...document.querySelectorAll('.seam')].map(o)),cam:c?[c.x,c.y,c.z]:null,d:S&&S.shot?S.shot.d:0,who:S?heads(S):[],con:S&&S.con.visible?[S.con.position.y,S.well.visible]:[0],disc:S&&S.hole.visible&&B().contains('grab')?disc(S):null}};
 /* 抄圖的那一刻也記一筆（算還沒蓋上）：抄圖在兩格中間，電腦忙的時候那一格很長，人和鏡頭還在走。只跟前一格比的話，掀開明明對得上也會說差 1.8%（2026-12-31 整套跑紅過一次；跟圖比是 0.02%） */
-import('/mahjong/seam.js').then(m=>{const s=m.seam,h=s.hold;s.hold=function(...a){const was=s.on,r=h.apply(s,a);if(!was&&s.on)L.push({...snap(),pic:0});return r}});
+import('/mahjong/seam.js').then(m=>{const s=m.seam,h=s.hold;s.hold=function(...a){const was=s.on,r=h.apply(s,a);if(!was&&s.on)L.push({...snap(),pic:0,cut:1});return r}});
 const f=n=>{L.push(snap(n));requestAnimationFrame(f)};f()})()`;
 const film = (p: Page) => p.eval<Any[]>("__f.splice(0)");
 /** 沒有蓋著的時候，鏡頭最快走多快（每毫秒幾單位）。四十毫秒一段來算：機器忙的時候一格長一格短，只看相鄰兩格會把那個當成跳 */
 const fast = (F: Any[]) => { let m = 0, at = 0, i = 0; for (let j = 1; j < F.length; j++) { const b = F[j]; if (!b.cam || b.pic > .97 || b.hush > .97) { i = j + 1; continue; } while (i < j && b.t - F[i + 1]?.t >= 40) i++; const a = F[i]; if (i >= j || b.t - a.t < 40) continue; const v = Math.hypot(...a.cam.map((x: number, k: number) => x - b.cam[k])) / (b.t - a.t); if (v > m) { m = v; at = b.t - F[0].t; } } if (Deno.env.get("DUMP") && m >= .05) console.log(F.filter((f) => Math.abs(f.t - F[0].t - at) < 140).map((f) => `    ${(f.t - F[0].t) | 0} 圖 ${f.pic.toFixed(2)} 底 ${f.hush.toFixed(2)} 鏡頭 ${f.cam?.map((x: number) => x.toFixed(1))}`).join("\n")); return [m, at]; };
 /** 蓋上之前的鏡頭，跟剛要掀開那一格的鏡頭差多遠。掀開的時候已經站在別的地方，淡掉就會看到兩張對不起來的桌子 */
 const apart = (F: Any[]) => { const i = F.findIndex((f) => f.pic > .97), j = F.findIndex((f, k) => k > i && f.pic < .97); return i < 1 || j < 0 ? 99 : Math.hypot(...F[i - 1].cam.map((x: number, k: number) => x - F[j].cam[k])); };
+/** 蓋上去的那張圖，跟它前面最後一格活的畫面接不接得上：人、手（畫面的一半＝1）、鏡頭（單位）各多走了多少。
+ *  兩格之間本來就會走的不算：照前面四十毫秒走多快，乘上隔了多久扣掉（電腦忙的時候一格很長，走的也多）。
+ *  上面那幾條都拿這張圖比掀開之後，圖自己跳掉的話沒有人看得到（TAMPER=jump） */
+const joint = (F: Any[]) => {
+  const c = F.findIndex((f) => f.cut), P = F[c - 1]; let i = c - 2; while (i > 0 && P.t - F[i].t < 40) i--; if (i < 0) return [99, 99, 99]; const Q = F[i], X = F[c], k = (X.t - F[c - 2].t) / (P.t - Q.t);      /* 每一格記的是上一格畫出來的樣子，所以從前一格的時間算起 */
+  const far = (A: Any, Z: Any) => A.who.length && A.who.length === Z.who.length ? [Math.max(...shift(A, Z)), Math.max(...palms(A, Z)), Math.hypot(...A.cam.map((x: number, n: number) => x - Z.cam[n]))] : [99, 99, 99], a = far(P, X), b = far(Q, P);
+  if (Deno.env.get("DUMP")) console.log(`    圖跟前一格：隔 ${(X.t - F[c - 2].t) | 0} 毫秒，差 ${a.map((v) => v.toFixed(4))}；前面 ${(P.t - Q.t) | 0} 毫秒走 ${b.map((v) => v.toFixed(4))}`);
+  return a.map((v, n) => Math.max(0, v - (b[n] > 9 ? 0 : b[n] * k)));
+};
 /** 上一頁的每個人，到下一頁最像他的那一個差多少：位置（畫面的一半＝1）、大小。每個人的頭骨不一樣大，換了人大小就對不上 */
 /* 同一個人的手前後差多少：認頭最近的那一位 */ const palms = (A: Any, Z: Any): number[] => A.who.map((a: number[]) => { const z = [...Z.who].sort((x, y) => Math.hypot(x[0] - a[0], x[1] - a[1]) - Math.hypot(y[0] - a[0], y[1] - a[1]))[0]; return z ? Math.max(Math.hypot(z[3] - a[3], z[4] - a[4]), Math.hypot(z[5] - a[5], z[6] - a[6])) : 9; });
 const shift = (A: Any, Z: Any): number[] => A.who.map((a: number[]) => Math.min(9, ...Z.who.map((z: number[]) => Math.max(Math.abs(a[0] - z[0]), Math.abs(a[1] - z[1]), Math.abs(a[2] / z[2] - 1)))));
@@ -141,6 +151,7 @@ if (part("solo")) for (const [n, o] of [["電腦", { w: 1280, h: 800 }], ["手�
     ok(F.some((f) => f.pic > .97) && F.every((f) => f.table > .97 && f.stage > .97), "按「開始」：從頭到尾桌子都亮著，沒有黑的");
     { const c = F.findIndex((f) => f.pic > .97), l = F.findIndex((f, k) => k > c && f.pic < .97), A = F[c - 1], Z = F[l], w = shift(A, Z);
       ok(F[0].tiles > 3 && A.tiles === 0, `按「開始」：桌上收乾淨才換頁（${F[0].tiles} 張 → ${A.tiles} 張）`); ok(w.length === 3 && Z.who.length === 3 && Math.max(...w) < .02, `按「開始」：掀開前後三個人在同一個地方、一樣大（最多差 ${(Math.max(...w) * 100).toFixed(1)}%）`); { const q = palms(A, Z); ok(q.length === 3 && Math.max(...q) < .01, `按「開始」：掀開前後手也在同一個地方（最多差 ${(Math.max(...q) * 100).toFixed(1)}%）`); }
+      { const [m, h, e] = joint(F); ok(m < .02 && h < .02 && e < .3, `按「開始」：蓋上去的那張圖跟前一格接得上（人多走 ${(m * 100).toFixed(1)}%、手 ${(h * 100).toFixed(1)}%、鏡頭 ${e.toFixed(2)} 單位）`); }
       const q = poise(F); ok(q.n > 2 && q.turn < 3, `按「開始」：圖淡完之前三個人的頭和身體沒有轉走（最多差 ${q.turn.toFixed(1)} 度，淡的時候量到 ${q.n} 格）`);
       const up = F.slice(l).find((f) => f.disc && f.disc[0] > -.5); ok(up && up.t - Z.t < 500, `按「開始」：掀開之後盤子馬上上來（${up ? (up.t - Z.t) | 0 : "沒有上來"} 毫秒）`);
       const D = F.filter((f) => f.disc); ok(D.length > 5 && D.every((f) => f.disc[1].length === 4 && f.disc[1].every((v: boolean) => v)), `盤子進出桌上的口：盤面、兩圈金邊、絨布一起畫（${D.length} 格）`); } { const [v, at] = fast(F); ok(v < .12, `按「開始」：鏡頭沒有跳（最快每毫秒 ${v.toFixed(3)} 單位，在第 ${at | 0} 毫秒）`); } { const d = apart(F); ok(d < 1.5, `按「開始」：掀開那一刻鏡頭還停在等待畫面的地方（差 ${d.toFixed(2)} 單位）`); }

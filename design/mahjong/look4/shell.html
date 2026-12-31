@@ -30,7 +30,8 @@ button{cursor:pointer;border:0;background:none;padding:0;border-radius:6px;touch
 #sta button{min-height:44px;padding:0 8px;text-align:left;font-size:15px;color:var(--mut);white-space:nowrap}
 #opt [aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #sta [aria-pressed=true]{background:var(--tint);color:var(--ink);font-weight:600}
-#sta .re{display:flex;align-items:center;gap:7px;margin-top:8px}#sta .re svg{width:17px;height:17px}
+/* 不會動的看點沒有得重播：藏起來，位子留著。以前是拿掉，整排跟著挪，同一個地方再點一次就按到別顆 */
+#sta .re{display:flex;align-items:center;gap:7px;margin-top:8px}#sta .re[hidden]{visibility:hidden}#sta .re svg{width:17px;height:17px}
 /* 選過的那一案：右邊一個紅點 */
 #opt .got::after{content:"";margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--red);flex:none}#opt .got[aria-pressed=true]::after{background:#e8786c}
 /* 還在載：那顆底下一條線在走 */
@@ -61,7 +62,9 @@ button{transition:background .12s}
 }
  /* 只有一題：上排是哪一版和「選這個」，下排整排給「看哪裡」 */
 @media (max-width:520px){.one #top{display:none}.one #opt{grid-area:1/1/2/3;justify-content:flex-start}.one #say{grid-area:1/3}.one #sta{grid-area:2/1/3/4;justify-content:space-between}}
-@media (max-width:374px){#ok{min-width:0;padding:0 6px}#opt button{padding:0 6px}.one #sta button{padding:0 3px}}
+/* 只有一題的時候那一排中間空著：沒存到、沒載到寫在「選這個」前面，不蓋到遊戲 */
+@media (max-width:520px),(max-height:520px){.one #say{align-items:center}.one #bad{position:static;order:-1;max-width:124px;padding:0 6px 0 0;background:none;text-align:right;line-height:1.3}}
+@media (max-width:374px){#ok{min-width:44px;padding:0 6px}#opt button{padding:0 6px}.one #sta button{padding:0 3px}}
 /* 手機橫拿：一排。瀏海那一邊讓開 */
 @media (max-height:520px) and (min-width:521px){
  .one #top{display:none}
@@ -180,7 +183,7 @@ const RE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 
 function paint(){
   const t = T(), a = mine(), foc = document.activeElement, fd = foc && foc.dataset && (foc.dataset.v !== undefined ? `[data-v="${foc.dataset.v}"]` : foc.dataset.s !== undefined ? `[data-s="${foc.dataset.s}"]` : ""), brief = matchMedia("(max-width:520px),(max-height:520px)").matches;
   $("num").textContent = TOPICS.length > 1 ? `${i + 1}／${TOPICS.length}` : ""; $("nav").hidden = TOPICS.length < 2; $("ctl").classList.toggle("one", TOPICS.length < 2); $("name").textContent = brief && t.n.length > 3 ? t.n.slice(0, 2) : t.n;
-  const o = t.o.map(([k, n, w]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}" aria-label="${esc(w ? n + " " + w : n)}${a.v === k ? "，選了" : ""}" class="${a.v === k ? "got" : ""}${k === v && at.f ? " wait" : ""}">${w ? `<b>${n}</b><span>${esc(w)}</span>` : esc(n)}</button>`).join(""), q = t.s.map(([k, n, w]) => `<button type="button" data-s="${k}" aria-pressed="${k === s}" aria-label="${esc(n)}">${esc(brief && w || n)}</button>`).join("") + (kind() === "move" ? `<button type="button" class="re" data-re aria-label="重播">${RE}<span>重播</span></button>` : "");
+  const o = t.o.map(([k, n, w]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}" aria-label="${esc(w ? n + " " + w : n)}${a.v === k ? "，選了" : ""}" class="${a.v === k ? "got" : ""}${k === v && at.f ? " wait" : ""}">${w ? `<b>${n}</b><span>${esc(w)}</span>` : esc(n)}</button>`).join(""), q = t.s.map(([k, n, w]) => `<button type="button" data-s="${k}" aria-pressed="${k === s}" aria-label="${esc(n)}">${esc(brief && w || n)}</button>`).join("") + `<button type="button" class="re" data-re aria-label="重播"${kind() === "move" ? "" : " hidden"}>${RE}<span>重播</span></button>`;
   for(const [e, h] of [[$("opt"), o], [$("sta"), q]]) if(e.__h !== h){ e.innerHTML = e.__h = h; } if(fd && !document.activeElement.dataset.v && !document.activeElement.dataset.s){ const b = document.querySelector("#ctl " + fd); if(b) b.focus({preventScroll:true}); }
   const k = $("ok"), on = a.v === v; k.textContent = on ? "已選" : "選這個"; k.setAttribute("aria-pressed", on); $("pen").classList.toggle("has", !!a.note); if(document.activeElement !== $("note")){ $("note").value = a.note || ""; tall(); }
 }
