@@ -491,7 +491,7 @@ function toLobby(msg, code){ clear(); at = "lobby"; ON = false; G = null; try{ s
 let stay = false, bound = "";      /* bound＝打開網頁時正要坐回去的那一桌 */
 const letGo = r => { if(!r) return ""; const code = r.code; if(r.phase === "play"){ NET.part(); return code; } NET.leave(); return ""; };
 function giveUp(){ stay = true; toLobby("", letGo(NET.room) || bound); $("lobby").focus({preventScroll:true}); }
-$("hushOut").onclick = giveUp; $("hushOut").hidden = false;
+if($("hushOut")){ $("hushOut").onclick = giveUp; $("hushOut").hidden = false; }      /* 瀏覽器手上還是上一版的網頁（沒有這顆鈕）配到新的程式：少一顆鈕照打，不准整支停在這裡 */
 function toRoom(){ clear(); at = "room"; ON = true; G = null; L.openRoom(); TB.doze(true); CHAT.paint(); SHOW.enter("room"); dawn(); }
 /* 打完一場回房間。底鋪上來那一下又有人開了：留在牌桌，照新的那一場走 */
 const backIn = () => walkIn(() => NET.room && NET.room.phase === "lobby" ? toRoom() : hush.up(300));
@@ -571,6 +571,7 @@ function stageUp(){
   /* 引擎自己也有一件事叫 ask（誰能吃碰這一張）：那是別家的底細，連線時伺服器不給，一個人打也不准傳出去 */
   TB.setOnEvent((when, ev) => { if(ev.e === "ask") return; if(when === "restore"){ laid = true; return; } if(when === "deal" || when === "dealt") return SHOW.emit(when, G); SHOW.emit(when === "done" ? ev.e + ":done" : ev.e, ev); });
 }
+window.started = true;      /* 整支接好了：之後的錯不再算「載不出來」（index.html） */
 (async () => {
   SND.setOn(!!pref.sound); TB.setSfx(SND.sfx); $("seats").hidden = true;
   CHAT = createChat({NET, where:() => !ON ? "" : at === "room" || at === "table" ? at : "", myTurn:() => !!mine});

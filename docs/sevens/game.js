@@ -247,6 +247,7 @@ function fromUrl(){
   const u = new URL(location.href), room = (u.searchParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   return {room:/^[A-Z0-9]{4}$/.test(room) ? room : "", open:u.searchParams.has("open"), wipe(){ for(const k of ["room", "open", "code", "state", "error", "error_code", "error_description"]) u.searchParams.delete(k); history.replaceState(null, "", u.pathname + u.search); }};
 }
+window.started = true;      /* 整支接好了：之後的錯不再算「載不出來」（index.html） */
 (async () => {
   setOn(!!pref.sound); CHAT = createChat({NET, where:() => ON && (at === "room" || at === "table") ? at : "", myTurn:() => !!choose});
   /* 有地方要回去（朋友的連結、剛才那一桌）就先不秀大廳，免得閃一下。剛從 Google 轉回來（?code=）鑰匙正在換，也算登入著 */
