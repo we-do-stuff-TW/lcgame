@@ -3,11 +3,11 @@
 
    三件事是整間房共用的規矩：
    一、背景永遠比桌子暗。mood() 在每一種材質最後乘一道暗：離桌子越遠、越靠近天花板越沉。燈照到太近的地方（爐框、火前面的地板）先壓，不准燒白。
-   二、細節用形狀做，不用貼圖。線板、倒角、書櫃的格子是真的有厚度，燈從哪邊來都對；同一種材質的全部併成一塊，畫一次就好，比原本一片一片畫還省。
+   二、細節用形狀做，不用貼圖。線板、倒角、書櫃的格子是真的有厚度，燈從哪邊來都對；一面牆上同一種材質的併成一塊，畫一次就好，比原本一片一片畫還省（為什麼一面牆一塊：flank）。
    三、房間會跟著座位轉，四面牆都會當背景：書櫃、壁爐、掛畫、窗，每一面都要有東西看，也都不准搶。
 
    ⚠️ 房間裡這幾樣別的檔會照長相去找，換了要留著：地板（grab_disc.js：第一塊躺平的 PlaneGeometry，往外會再接同一塊，所以木板的貼圖一定要整數倍）、
-   前牆的踢腳板（同一支：從上面看的時候收掉，前牆的窗和護牆板都掛在它底下，一起收）、四面牆（grab_base.js：照大小找，往上再接兩段）、立燈（room_scene.js、grab_disc.js）。 */
+   前牆的踢腳板（同一支：從上面看的時候收掉，前牆的窗和護牆板都掛在它底下，一起收）、四面牆（grab_base.js：照大小找那四片 PlaneGeometry，往上再接兩段）、立燈（room_scene.js、grab_disc.js）。 */
 import * as THREE from "three";
 import { mulberry32, noiseField, sampler, TABLE_H } from "./stage11.js";
 const F = -TABLE_H, RX = 14, ZB = -13, ZF = 14, TOP = 8.7, Q = Math.PI / 2;      /* 地板多高、三面牆在哪、天花板多高：照 buildRoom */
@@ -149,10 +149,16 @@ function heap(su, sv, seed){
   H.lathe = (prof, seg, x, y, z, k) => { for(let i = 0; i < prof.length - 1; i++){ const [r0, y0] = prof[i], [r1, y1] = prof[i + 1], dy = y1 - y0, dr = r1 - r0, m = Math.hypot(dy, dr) || 1; for(let j = 0; j < seg; j++){ const a = j / seg * Q * 4, b = (j + 1) / seg * Q * 4, s = P.length / 3, q = typeof k === "function" ? k(i) : k || 1; for(const [t, r, h, u, w] of [[a, r0, y0, j, i], [b, r0, y0, j + 1, i], [b, r1, y1, j + 1, i + 1], [a, r1, y1, j, i + 1]]){ v.set(x + Math.cos(t) * r, y + h, z + Math.sin(t) * r).applyMatrix4(M); P.push(v.x, v.y, v.z); n3.set(Math.cos(t) * dy / m, -dr / m, Math.sin(t) * dy / m).applyMatrix3(nm).normalize(); N.push(n3.x, n3.y, n3.z); T.push(u / seg * 2, w * .2); K.push(col[0] * q, col[1] * q, col[2] * q); } I.push(s, s + 2, s + 1, s, s + 3, s + 2); } } return H; };
   H.raw = (p, n, t, k, idx) => { const s = P.length / 3; p.forEach((q, i) => { v.set(...q).applyMatrix4(M); P.push(v.x, v.y, v.z); n3.set(...n[i]).applyMatrix3(nm).normalize(); N.push(n3.x, n3.y, n3.z); T.push(...t[i]); K.push(...k[i]); }); for(const i of idx) I.push(s + i); return H; };
   H.geo = (q, k) => { const a = q.attributes, n = a.position.count, s = P.length / 3; for(let i = 0; i < n; i++){ v.fromBufferAttribute(a.position, i).applyMatrix4(M); P.push(v.x, v.y, v.z); n3.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); N.push(n3.x, n3.y, n3.z); T.push(a.uv.getX(i), a.uv.getY(i)); K.push(col[0] * (k || 1), col[1] * (k || 1), col[2] * (k || 1)); } for(let i = 0; i < q.index.count; i++) I.push(s + q.index.getX(i)); return H; };
-  H.mesh = (mat, cast) => { const g = new THREE.BufferGeometry(); for(const [k, a, n] of [["position", P, 3], ["normal", N, 3], ["uv", T, 2], ["color", K, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; m.matrixAutoUpdate = false; return m; };
+  /* 到目前為止丟進來的併成一個，接著丟的算下一個（一面牆一個）。亂數接著走，木紋不會因為分開做就換一套 */
+  H.mesh = (mat, cast) => { const g = new THREE.BufferGeometry(); for(const [k, a, n] of [["position", P, 3], ["normal", N, 3], ["uv", T, 2], ["color", K, 3]]){ g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); a.length = 0; } g.setIndex(I.splice(0)); const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; m.matrixAutoUpdate = false; return m; };
   return H;
 }
 const place = (x, y, z, ry) => new THREE.Matrix4().makeRotationY(ry || 0).setPosition(x, y, z);
+/* 靠著一面牆的東西一組。⚠️ 鏡頭會退到牆外面往裡看：直拿抓位、大家走去換位子的時候在左牆和前牆外面，電腦抓位落座時房間轉過去，左牆、後牆都退得出去。
+   牆是單面的，從背後看不到；護牆板的線、書櫃、茶几是立體的，背後也看得到，地板上就冒出一堆細線和半張桌子。鏡頭在牆外就整組不畫。
+   inside(鏡頭在房間裡的位置)＝還在牆裡面。用 LOD 是因為它在畫之前會拿到鏡頭，每一道（陰影、描邊那幾道）都問同一次。
+   ⚠️ 燈不准放進來：少一盞燈，顯示卡就要把整間房的程式重編一次，畫面會停一下 */
+const flank = inside => { const o = new THREE.LOD(), eye = new THREE.Vector3(); o.update = cam => { const on = inside(o.worldToLocal(eye.setFromMatrixPosition(cam.matrixWorld))); for(const m of o.children) m.visible = on; }; o.hang = m => { m.updateMatrix(); o.add(m); return m; }; return o; };
 
 /* ================= 書 ================= */
 /* 書背微微鼓出來，兩邊才會暗下去、書跟書之間才有縫；上面看得到書口的紙。1×1×1，書背朝 +z */
@@ -287,29 +293,27 @@ export function dressRoom(room, o){
   /* 牆：原本那四片留著（往上接的時候要用），換成沒有花的深木頭；看得到的護牆板另外做，貼在前面 */
   const bare = mood(new THREE.MeshStandardMaterial({map:woodT, vertexColors:true, roughness:.7, metalness:0})); for(const w of walls){ w.material = bare; w.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(12).fill(.35), 3)); }
   const K = heap(1 / 5, 1 / 2.5, 51), C = heap(1 / 5, 1 / 2.5, 52), W2 = heap(1 / 5, 1 / 2.5, 53), S = heap(.35, .35, 54), B = {rnd:mulberry32(303), mats:[], cols:[], cells:[]}, knobs = [];
-  bookcase(C, B, knobs, place(0, F, ZB + .02, 0), 20.4, 8.6, 1.25, 5, 5); bookcase(C, B, knobs, place(-RX + .02, F, -6.5, Q), 6.2, 8.6, 1.2, 2, 5);
-  wainscot(K, place(0, F, ZB, 0), 28, [[-10.2, 10.2]]); wainscot(K, place(-RX, F, .5, Q), 27, [[3.9, 10.1]]); wainscot(K, place(RX, F, .5, -Q), 27, [[-5.5, .1]]);
+  const back = flank(p => p.z > ZB), left = flank(p => p.x > -RX), right = flank(p => p.x < RX); add(back); add(left); add(right);
+  /* 書、銅把手：一排一種形狀，每面牆各一批（從上一批排到哪裡接著排） */
+  let books = 0, pulls = 0; const bookT = tex(spines(), aniso, {raw:1}), bookM = mood(new THREE.MeshStandardMaterial({map:bookT, vertexColors:true, roughness:.62, metalness:0}), bookSkin), brass = new THREE.MeshStandardMaterial({color:0x8f7238, metalness:.8, roughness:.38}), ball = new THREE.SphereGeometry(.045, 10, 8);
+  const shelf = o => { const b0 = books, n = B.mats.length - b0, geo = bookGeo(); books += n; geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(new Float32Array(B.cells.slice(b0 * 2)), 2)); const im = new THREE.InstancedMesh(geo, bookM, n); for(let i = 0; i < n; i++){ im.setMatrixAt(i, B.mats[b0 + i]); im.setColorAt(i, B.cols[b0 + i]); } im.castShadow = im.receiveShadow = true; o.hang(im);
+    const L = knobs.slice(pulls), k = new THREE.InstancedMesh(ball, brass, L.length), m = new THREE.Matrix4(); pulls = knobs.length; L.forEach(([x, y, z, M], i) => k.setMatrixAt(i, m.makeTranslation(x, y, z + .035).premultiply(M))); o.hang(k); };
+  bookcase(C, B, knobs, place(0, F, ZB + .02, 0), 20.4, 8.6, 1.25, 5, 5); back.hang(C.mesh(wood, true)); shelf(back); bookcase(C, B, knobs, place(-RX + .02, F, -6.5, Q), 6.2, 8.6, 1.2, 2, 5); shelf(left);
+  wainscot(K, place(0, F, ZB, 0), 28, [[-10.2, 10.2]]); back.hang(K.mesh(wood)); wainscot(K, place(-RX, F, .5, Q), 27, [[3.9, 10.1]]); left.hang(K.mesh(wood)); wainscot(K, place(RX, F, .5, -Q), 27, [[-5.5, .1]]);
   { const M = place(RX, F, -2.2, -Q); K.at(M); K.panel(-2.8, 2.8, 4.6, 10.62, .46, .55, .07); /* 木頭從爐台上面才開始：一路做到地的話，跟石頭的側面在同一個平面上，兩塊料搶著畫 */ for(const s of [-1, 1]) K.face([[s * 2.8, 4.4, 0], [s * 2.8, 11, 0], [s * 2.8, 11, .46], [s * 2.8, 4.4, .46]], [s, 0, 0], [[.8, 0], [2, 0], [2, .2], [.8, .2]], .8); K.box(5.8, .30, .16, 0, 10.75, .54, {b:.05, skip:"bu"}); }
-  const Z2 = heap(.5, .5, 56); teaside(C, S, Z2, place(-RX + .02, F, 2.2, Q));
-  hearth(S, K, fp.matrix.compose(fp.position, fp.quaternion, fp.scale).clone());
-  /* 前牆：一扇窗、兩片垂到地的厚窗簾。全部掛在踢腳板底下（檔頭那一條）。
-     ⚠️ 直拿手機等人的時候，鏡頭退到這面牆外面往裡看（牆是單面的，從背後看不到）。窗框、窗簾桿是立體的，背後也看得到，會橫在自己那個人胸口：
-     鏡頭在牆外就整組不畫。用 LOD 是因為它在畫之前會拿到鏡頭，每一道（陰影、描邊那幾道）都問同一次 */
+  const Z2 = heap(.5, .5, 56); teaside(C, S, Z2, place(-RX + .02, F, 2.2, Q)); left.hang(C.mesh(wood, true)); left.hang(S.mesh(clay)); left.hang(Z2.mesh(glaze)); if(pic) left.hang(pic);
+  hearth(S, K, fp.matrix.compose(fp.position, fp.quaternion, fp.scale).clone()); right.hang(K.mesh(wood)); right.hang(S.mesh(clay));
+  /* 前牆：一扇窗、兩片垂到地的厚窗簾。全部掛在踢腳板底下（檔頭那一條）。鏡頭在牆外的時候不收的話，窗框、窗簾桿會橫在自己那個人胸口 */
   { const M = place(0, F, ZF, Math.PI), hw = 2.7, y0 = 1.25, y1 = 8.3; wainscot(W2, M, 28, [[-hw - .25, hw + .25]]); W2.at(M); W2.panel(-hw - .25, hw + .25, .42, y0 - .05, .05, .28, .05); W2.flat(-hw - .25, hw + .25, y1 + .2, 11, .05, false); W2.box(hw * 2 + .5, .44, .10, 0, .22, .05, {b:.02, skip:"bd"});
     for(const s of [-1, 1]) W2.box(.26, y1 - y0 + .3, .20, s * (hw + .12), (y0 + y1) / 2 + .05, .10, {b:.03, skip:"b"}); W2.box(hw * 2 + .9, .30, .24, 0, y1 + .15, .12, {b:.04, skip:"b"}).box(hw * 2 + .9, .10, .22, 0, y0 - .02, .11, {b:.03, skip:"b"});      /* 窗台不能比窗簾厚，會從布裡戳出來 */
     W2.box(.13, y1 - y0, .13, 0, (y0 + y1) / 2, .095, {b:.02, skip:"b"}); for(const x of [-hw / 2, hw / 2]) W2.box(.05, y1 - y0, .08, x, (y0 + y1) / 2, .06, {b:.012, skip:"b"}); for(let i = 1; i < 5; i++) W2.box(hw * 2, .05, .08, 0, y0 + (y1 - y0) * i / 5, .06, {b:.012, skip:"b"});
-    const n = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, y1 - y0), new THREE.MeshBasicMaterial({map:tex(night(), aniso)})); const inv = kick.matrix.compose(kick.position, kick.quaternion, kick.scale).clone().invert(), front = new THREE.LOD(), eye = new THREE.Vector3(), hang = m => { m.updateMatrix(); front.add(m); }; front.applyMatrix4(inv); kick.add(front); front.update = cam => { const on = front.worldToLocal(eye.setFromMatrixPosition(cam.matrixWorld)).z < ZF; for(const m of front.children) m.visible = on; }; n.applyMatrix4(new THREE.Matrix4().makeTranslation(0, (y0 + y1) / 2, .03).premultiply(M)); hang(n);
+    const n = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, y1 - y0), new THREE.MeshBasicMaterial({map:tex(night(), aniso)})); const inv = kick.matrix.compose(kick.position, kick.quaternion, kick.scale).clone().invert(), front = flank(p => p.z < ZF), hang = front.hang; front.applyMatrix4(inv); kick.add(front); n.applyMatrix4(new THREE.Matrix4().makeTranslation(0, (y0 + y1) / 2, .03).premultiply(M)); hang(n);
     const Z = heap(1, 1, 55).at(M), rnd = Z.rnd; for(const s of [-1, 1]){ const cols = 44, rows = 6, w = 1.75, p = [], nn = [], t = [], k = [], idx = [], top = 8.75, ph = rnd() * 6, X = i => s * (hw + .75 - w / 2 + i / cols * w), wave = (i, r) => { const u = i / cols * Q * 4 * 5.5 + ph; return Math.sin(u + Math.sin(u * .37) * .9) * (.085 + .035 * r / rows); }; for(let r = 0; r <= rows; r++) for(let i = 0; i <= cols; i++){ const y = top - r / rows * (top - .06), z = .36 + wave(i, r), dz = (wave(i + .5, r) - wave(i - .5, r)) / (w / cols); p.push([X(i), y, z]); nn.push([-dz * s, 0, 1]); t.push([i / cols * 1.4, y * .5]); const q = .42 + .58 * Math.min(1, Math.max(0, (wave(i, r) + .12) / .22)); k.push([.105 * q, .115 * q, .088 * q]); if(r < rows && i < cols){ const a = r * (cols + 1) + i, b = a + cols + 1; s > 0 ? idx.push(a, b, a + 1, a + 1, b, b + 1) : idx.push(a, a + 1, b, a + 1, b + 1, b); } } Z.raw(p, nn, t, k, idx); }
     W2.at(new THREE.Matrix4().makeRotationZ(Q).setPosition(0, 8.80, .36).premultiply(M)).lathe([[0, -3.8], [.13, -3.75], [.13, -3.62], [.055, -3.55], [.055, 3.55], [.13, 3.62], [.13, 3.75], [0, 3.8]], 12, 0, 0, 0); hang(W2.mesh(wood)); hang(Z.mesh(clay)); kick.material = wood; kick.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(72).fill(.7), 3)); }
-  add(C.mesh(wood, true)); add(K.mesh(wood)); add(S.mesh(clay)); add(Z2.mesh(glaze));
-  /* 書 */
-  { const n = B.mats.length, geo = bookGeo(); geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(new Float32Array(B.cells), 2)); const im = new THREE.InstancedMesh(geo, mood(new THREE.MeshStandardMaterial({map:tex(spines(), aniso, {raw:1}), vertexColors:true, roughness:.62, metalness:0}), bookSkin), n); B.mats.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, B.cols[i]); }); im.castShadow = im.receiveShadow = true; add(im); }
   /* 火：原本那三片水滴、兩根圓柱拿掉，只留那盞光 */
-  const light = fp.children.find(c => c.isPointLight); for(const c of fp.children.slice()) if(c !== light) gone(c); const nz = noiseField(64, 8, 3, 23), nd = new Uint8Array(64 * 64 * 4); nz.forEach((v, i) => { nd[i * 4] = Math.max(0, Math.min(255, (.5 + (v - .5) * 1.5) * 255)); }); const nt = new THREE.DataTexture(nd, 64, 64); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.magFilter = nt.minFilter = THREE.LinearFilter; nt.needsUpdate = true; const fire = flames(nt); fp.add(fire.m);
+  const light = fp.children.find(c => c.isPointLight); for(const c of fp.children.slice()) if(c !== light) gone(c); const nz = noiseField(64, 8, 3, 23), nd = new Uint8Array(64 * 64 * 4); nz.forEach((v, i) => { nd[i * 4] = Math.max(0, Math.min(255, (.5 + (v - .5) * 1.5) * 255)); }); const nt = new THREE.DataTexture(nd, 64, 64); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.magFilter = nt.minFilter = THREE.LinearFilter; nt.needsUpdate = true; const fire = flames(nt); fire.m.applyMatrix4(fp.matrix); right.hang(fire.m);
   /* 火光的跳：慢慢起伏帶一點小抖。以前是三個固定的拍子疊起來，看久了像燈泡接觸不良 */
   room.tick = t => { const s = t / 1000; fire.u.t.value = s; light.intensity = 104 * (1 + .07 * Math.sin(s * 2.3) + .05 * Math.sin(s * 5.1 + 1.3 * Math.sin(s * .9)) + .03 * Math.sin(s * 11.7 + 2. * Math.sin(s * 1.7))); };
-  /* 銅把手、窗簾桿 */
-  { const brass = new THREE.MeshStandardMaterial({color:0x8f7238, metalness:.8, roughness:.38}), k = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 10, 8), brass, knobs.length), m = new THREE.Matrix4(); knobs.forEach(([x, y, z, M], i) => k.setMatrixAt(i, m.makeTranslation(x, y, z + .035).premultiply(M))); add(k); }
   for(const x of L) if(x.isGroup && x.children.some(c => c.isPointLight && c.distance === 9)) for(const m of x.children) if(is(m, "ConeGeometry")){ m.geometry = new THREE.CylinderGeometry(.20, .37, .46, 28, 1, true); m.material.emissiveIntensity = .75; }      /* 壁燈原本的罩子是一個尖頂的圓錐 */
   for(const x of L) if(x.isPointLight && x.distance === 5) x.position.set(RX - 1.5, F + 5.9, -2.2);      /* 兩支蠟燭共用一盞，擺中間 */
   if(pic) pic.children[1].material = new THREE.MeshStandardMaterial({map:tex(canvas(), aniso), roughness:.6});

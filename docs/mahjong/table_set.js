@@ -101,6 +101,19 @@ function relief(h, n, k){
 }
 /* 高低同時管深淺：尖的亮、根的暗。amt＝差多少 */
 const tipped = (m, amt) => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n diffuseColor.rgb *= ${(1 - amt / 2).toFixed(3)} + ${amt.toFixed(3)} * texture2D(normalMap, vNormalMapUv).a;`); }; m.customProgramCacheKey = () => "tip" + amt; return m; };
+/* 上了漆的木頭（桌子、椅子、牌尺）。
+   補光（table.js 的 fill）是從我背後照過去、把大家的臉和牌提亮用的，沒有影子，房間裡也沒有這盞燈。平常鏡頭跟它同一邊，木頭上看不到它的倒影；
+   換角色的鏡頭繞到對面回頭看我，剛好逆著它：扶手和桌沿的平面角度正對，漆面把整盞燈映出來，深木頭變成一片灰白，而且左右差很多（量到左 177、右 101，牌桌上是 56）。
+   所以：逆著補光看的時候，木頭不映它的倒影，照亮的那一份照舊。看過去的方向跟燈越相反收得越多，鏡頭繞過去的時候是慢慢淡掉的；同一邊的時候一點都沒動。
+   three 升版、對不上那一段，就不收，照原本的畫 */
+const lacquer = m => {
+  rim(m); const was = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => { was.call(m, s, r); const f = s.fragmentShader.replace("#include <lights_fragment_begin>", () => THREE.ShaderChunk.lights_fragment_begin), at = "getDirectionalLightInfo( directionalLight, directLight );", i = f.indexOf(at) + at.length, end = f.indexOf("#pragma unroll_loop_end", i), j = f.lastIndexOf("}", end); if(i < at.length || end < 0 || j < i){ console.warn("木頭逆著補光：對不上"); return; }
+    s.fragmentShader = f.slice(0, i) + `
+      vec3 spec0 = reflectedLight.directSpecular, coat0 = clearcoatSpecularDirect; float facing = smoothstep( .35, .65, - dot( inverseTransformDirection( geometryViewDir, viewMatrix ).xz, inverseTransformDirection( directLight.direction, viewMatrix ).xz ) );` + f.slice(i, j) + `
+      reflectedLight.directSpecular = mix( reflectedLight.directSpecular, spec0, facing ); clearcoatSpecularDirect = mix( clearcoatSpecularDirect, coat0, facing );
+    ` + f.slice(j); };
+  m.customProgramCacheKey = () => "lacquer" + key; return m; };
 /* 絨毛：短毛一撮一撮倒向同一邊 */
 const NAP = 4;
 function nap(){
@@ -147,7 +160,7 @@ export function buildTable(S, deck, o){
   const felt = new THREE.Mesh(fg, S.feltMat); felt.rotation.x = -Q; felt.receiveShadow = true; deck.add(felt); S.felt = felt;
   /* 木頭。漆是薄薄一層半亮的：太亮的話燈的倒影會蓋過木紋 */
   const wd = walnut(); wd.map.anisotropy = wd.nor.anisotropy = an;
-  S.woodMat = rim(new THREE.MeshPhysicalMaterial({map:wd.map, vertexColors:true, roughness:.46, metalness:0, normalMap:wd.nor, normalScale:new THREE.Vector2(.42, .42), envMapIntensity:1.1, clearcoat:.42, clearcoatRoughness:.24}));
+  S.woodMat = lacquer(new THREE.MeshPhysicalMaterial({map:wd.map, vertexColors:true, roughness:.46, metalness:0, normalMap:wd.nor, normalScale:new THREE.Vector2(.42, .42), envMapIntensity:1.1, clearcoat:.42, clearcoatRoughness:.24}));
   S.brass = new THREE.MeshStandardMaterial({color:0xC9A552, metalness:.92, roughness:.26, side:THREE.DoubleSide});
   /* 小五金用舊一點的銅：腳套、抽屜鈕、牌尺那一線。跟桌上那圈一樣亮的話，到處都是金的 */
   S.bronze = new THREE.MeshStandardMaterial({color:0x94733c, metalness:.88, roughness:.42});
@@ -206,7 +219,7 @@ export function buildChairs(S, scene, dist){
     pour(wood, slab(1.92, .10, .44, .13, .045, K), at(sx * .99, LEG + 1.315, -.06, 0, Q), 1, sx * 4 + 6, sx * .9 + 1);
   }
   const wv = weave(); wv.repeat.set(1 / WV, 1 / WV); wv.anisotropy = Math.min(8, S.maxAniso);
-  const wm = rim(S.woodMat.clone()); wm.color.setRGB(.62, .58, .55); wm.clearcoat = .28; wm.clearcoatRoughness = .36; wm.roughness = .52;
+  const wm = lacquer(S.woodMat.clone()); wm.color.setRGB(.62, .58, .55); wm.clearcoat = .28; wm.clearcoatRoughness = .36; wm.roughness = .52;
   const cm = rim(tipped(new THREE.MeshPhysicalMaterial({color:0x1d4034, vertexColors:true, roughness:.92, metalness:0, specularIntensity:.3, sheen:.55, sheenRoughness:.5, sheenColor:new THREE.Color(0x6a917c), normalMap:wv, normalScale:new THREE.Vector2(.55, .55)}), .7));
   const parts = [[cast(wood), wm], [cast(cloth), cm], [cast(met), S.bronze]];
   return [0, 1, 2, 3].map(i => {
@@ -221,7 +234,7 @@ export function buildChairs(S, scene, dist){
 export function buildRack(S, deck){
   const g = new THREE.Group(); deck.add(g); S.rack = g; S.rackBars = []; S.rackGeo = {};
   /* 平躺在燈正下方：桌沿那種漆會映出一整片燈，木紋變成灰的一條一條。漆收掉 */
-  const m0 = rim(S.woodMat.clone()); m0.roughness = .62; m0.clearcoat = .12; m0.clearcoatRoughness = .5; m0.normalScale.set(.25, .25); m0.envMapIntensity = .8;
+  const m0 = lacquer(S.woodMat.clone()); m0.roughness = .62; m0.clearcoat = .12; m0.clearcoatRoughness = .5; m0.normalScale.set(.25, .25); m0.envMapIntensity = .8;
   const wire = new THREE.BoxGeometry(1, .022, .022);
   for(let i = 0; i < 2; i++){ const b = new THREE.Group(), m = new THREE.Mesh(wire, m0); m.castShadow = m.receiveShadow = true; b.add(m); const l = new THREE.Mesh(wire, S.bronze); b.add(l); g.add(b); S.rackBars.push({b, m, l}); }
 }

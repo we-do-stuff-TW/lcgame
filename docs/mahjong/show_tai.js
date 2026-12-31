@@ -6,6 +6,7 @@ import { reduced } from "./show_kit.js";
 import { kindOf } from "./engine.js";
 import { mini, foot } from "./act_lay.js";
 import { now } from "./tai_now.js";
+import { head, talk } from "./lian_stand.js";
 
 const CSS = `
 body:has(.ta:not(.off)) .seats .seat:first-child{visibility:hidden!important}
@@ -49,8 +50,9 @@ body:not(.typing):not(:has(.res:not([hidden]))) .ta:not(.off) :is(.ta-c,.ta-p){p
 .ta[data-m=land]{left:calc(8px + var(--sal))}
 .ta[data-m=land] .ta-b{height:24px;min-width:0;width:calc(var(--h)*1.52);padding:0 8px}
 .ta.up .ta-p{position:absolute;left:0;bottom:calc(100% + 8px);padding:9px 14px 10px;overflow-y:auto;scrollbar-width:none}.ta-w.two{grid-template-columns:repeat(8,auto)}.ta-w.two>div>:first-child{margin-left:6px}
-/* 小手機橫拿：左家就坐在這塊旁邊，聽兩張的時候原本的大小會蓋掉他半張臉 */
-@media (max-height:520px) and (max-width:760px){.ta.up .ta-p{padding:6px 10px 7px}.ta.up .ta-w{gap:4px 8px}.ta.up .ta-w .t{--w:21px!important}.ta.up .ta-w span:not(.t){font-size:12px;line-height:14px}.ta.up .ta-w b{font-size:19px}.ta.up .ta-w b.r{font-size:14px}}
+.ta-w .h2{display:none}.ta-w.two .h2{display:block}
+/* 手機橫拿：左家就坐在這塊旁邊，原本的大小會蓋掉他半張臉、蓋住他的名牌。要不要縮、牌再小多少（--tw）由下面的 nest 量了才決定 */
+.ta.tight .ta-p{padding:6px 8px 7px}.ta.tight .ta-w{gap:4px 5px}.ta.tight .ta-w .t{--w:var(--tw,21px)!important}.ta.tight .ta-w span:not(.t){font-size:12px;line-height:14px}.ta.tight .ta-w b{font-size:19px}.ta.tight .ta-w b.r{font-size:14px}.ta.tight .ta-p ul{min-width:96px}.ta.tight .ta-p li{font-size:14px;line-height:22px;gap:14px}.ta.tight .ta-p li b{font-size:15px;line-height:22px}.ta.tight .ta-p .m{margin-top:4px;padding-top:4px}
 .ta.up.flip .ta-p{left:auto;right:0;transform-origin:100% 100%}
 /* 右邊讓給誰：--chat＝連線時右下角的聊天鈕（chat.css），--flag＝我自己連莊的旗子 */
 .ta[data-m=ph]{left:12px;right:max(12px,var(--chat,0px),var(--flag,0px));gap:12px;align-items:center}
@@ -121,8 +123,8 @@ export default K => {
   }
   const row = x => `<li><span>${x.n}</span><b>${x.p || ""}${x.v}</b></li>`;
   function paint(){
-    if(!S) return; const W = S.W && S.W.length ? S.W : null; const up = box.dataset.m !== "ph", two = up && W && W.length > (box.dataset.m === "land" ? 4 : 7), head = `<span class="h">聽</span><span class="h">剩</span><span class="h">放槍</span><span class="h">自摸</span>`;      /* 聽很多張：排成兩欄，不然會頂到最上面那一列 */
-    let w = W ? `<div class="ta-w${two ? " two" : ""}">${two ? head + head : head}${W.map(t => `<div class="${t.left ? "" : "no"}">${tile(t.k, 31)}<s>剩</s><b class="r">${t.left}</b><s>放槍</s><b>${t.ron.tai}</b><s>自摸</s><b>${t.zimo.tai}</b></div>`).join("")}</div>` : "";
+    if(!S) return; const W = S.W && S.W.length ? S.W : null; const up = box.dataset.m !== "ph", two = box.dataset.m === "mac" && W && W.length > 7, cap = c => ["聽", "剩", "放槍", "自摸"].map(x => `<span class="${c}">${x}</span>`).join("");      /* 聽很多張：排成兩欄，不然會頂到最上面那一列。橫拿的幾欄由 nest 排 */
+    let w = W ? `<div class="ta-w${two ? " two" : ""}">${cap("h")}${up ? cap("h h2") : ""}${W.map(t => `<div class="${t.left ? "" : "no"}">${tile(t.k, 31)}<s>剩</s><b class="r">${t.left}</b><s>放槍</s><b>${t.ron.tai}</b><s>自摸</s><b>${t.zimo.tai}</b></div>`).join("")}</div>` : "";
     if(open && W && (up || room < 124)) w = "";      /* 電腦和橫拿這塊只能往上長：聽牌表和明細疊在一起會頂到左家身上、蓋住返回；矮手機會蓋到手牌。點開時只換成明細 */
     const d = open ? `<ul>${S.N.list.map(row).join("")}</ul>${S.N.more.length ? `<ul class="m">${S.N.more.map(x => row({n:x.n, v:x.v, p:"+"})).join("")}</ul>` : ""}` : "", html = w + d;
     if(html === seen) return; const was = seen; seen = html; pan.innerHTML = html; pan.hidden = !html; box.classList.toggle("open", !!html); if(html && was) pan.style.animation = "none"; else pan.style.animation = "";
@@ -136,8 +138,25 @@ export default K => {
     const slot = (T.handTop(1).x - T.handTop(0).x) / 4, edge = T.handFoot().x - slot / 2, thin = (edge - 30) / 1.52 < 58, h = thin ? Math.max(36, Math.min(60, innerHeight - T.handFoot().y - 16)) : Math.max(58, Math.min(104, (edge - 30) / 1.52)), w = h * 1.52, x = thin ? 14 : Math.max(14, (T.rackLeft().x - w) * .26);
     box.style.setProperty("--h", h + "px"); box.style.left = x + "px"; box.style.bottom = thin ? "calc(8px + var(--sab))" : "calc(14px + var(--sab))"; box.classList.add("up"); box.classList.toggle("thin", thin); fit();
   }
+  /* 手機橫拿：左家的人、他的名牌、這一塊擠在同一個角落。名牌多寬看他叫什麼、輸多少，瀏海讓掉多少也各家不同，所以量他們現在真的在哪再排，不看螢幕多寬（以前寫死 760 以下才縮小，844 的手機就蓋住他的名字）。
+     先試原本的大小、再試縮小的，都站在計台牌上面；兩種都會碰到名牌就整塊抬到名牌上面去（名牌不動，跟著它跳來跳去更亂）。還是太高就把牌再縮一點，再不行才排兩欄。
+     左上角的聊天也不蓋：先整塊待在它下面，擠不下就只讓開那顆鈕、蓋住旁邊那兩行字，排兩欄（會蓋住左家的臉）還是擠不下才蓋鈕。點開來看的明細是自己要看的、再點一下就收：抬上去會看不完的話，照原本的地方放 */
+  const his = document.querySelectorAll("#seats .seat")[3];
+  function nest(){
+    const T = K.TB, B = box.getBoundingClientRect(), base = B.top - 8, list = pan.querySelector(".ta-w"), q = his.getBoundingClientRect(), tag = q.width && !box.classList.contains("off") ? {x:q.left - 4 - (his.classList.contains("on") ? 0 : 13) /* 輪到他的時候前面多一顆點，先算進去，不然這一塊會跟著他的回合上上下下 */, y:q.top - 5} : null, [h0, h1] = head(K, 3, K.bag.people && K.bag.people[3]), key = talk(), hand = T.handFoot().x - (T.handTop(1).x - T.handTop(0).x) / 8 - 4;
+    const set = (tight, two, tw) => { box.classList.toggle("tight", tight); if(list) list.classList.toggle("two", two); tw ? box.style.setProperty("--tw", tw.toFixed(1) + "px") : box.style.removeProperty("--tw"); return [pan.offsetWidth, pan.offsetHeight]; };
+    const put = (top, y) => { pan.style.bottom = (B.bottom - y).toFixed(1) + "px"; pan.style.maxHeight = Math.max(80, y - top).toFixed(1) + "px"; };
+    pan.style.maxHeight = "none"; const free = key ? key.y1 + 4 : 52, tries = [[free, false], [52, false], [free, true], [52, true]], rows = two => Math.ceil(list.querySelectorAll(".t").length / (two ? 2 : 1)); let low = base;
+    for(const [top, two] of tries) for(const [tight, up] of two ? [[true, true]] : [[false, false], [true, false], [false, true], [true, true]]){
+      if(two && !list || up && !tag) continue; let [w, h] = set(tight, two); const right = B.left + w, y = up ? Math.min(base, tag.y) : right > hand ? Math.min(base, T.handTop(1).y - 8) : base; low = y;
+      if(!up && tag && right > tag.x && y > tag.y || !tight && right > h0 + (h1 - h0) * .15 || !two && top < free && right > key.x0 - 4) continue;
+      if(h > y - top && tight && list){ const tw = 21 - (h - y + top) / rows(two) / 1.34 - .1; if(tw < 15.5) continue; h = set(tight, two, tw)[1]; }
+      if(h <= y - top) return put(top, y);
+    }
+    if(!list) low = base; put(52, low);
+  }
   function fit(){
-    if(pan.hidden) return; const m = box.dataset.m, T = K.TB; pan.style.bottom = "";
+    if(pan.hidden) return; const m = box.dataset.m, T = K.TB; if(m === "land") return nest(); pan.style.bottom = "";
     /* 桌邊沒有人的時候鏡頭比較近，十六張會鋪到畫面最左邊：這塊會壓到第一張手牌就抬到手牌的上緣以上 */
     if(m !== "ph" && K.D){ const q = pan.getBoundingClientRect(), y = T.handTop(1).y - 8, slot = (T.handTop(1).x - T.handTop(0).x) / 4; if(q.right > T.handFoot().x - slot / 2 - 4 && q.bottom > y) pan.style.bottom = (box.getBoundingClientRect().bottom - y).toFixed(1) + "px"; }
     pan.style.maxHeight = m === "ph" ? Math.max(28, room - 6) + "px" : Math.max(80, box.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(pan).bottom) || 0) - 52) + "px";      /* 再長也不准蓋到最上面那一列、不准蓋到手牌：放不下就自己捲 */
@@ -152,9 +171,11 @@ export default K => {
   const ro = new ResizeObserver(edge); ro.observe(left); K.on(() => { ro.disconnect(); document.body.style.removeProperty("--ta-r"); });
   const own = () => { base.classList.toggle("on", me.classList.contains("on")); for(const q of ["b", "i"]){ const v = me.querySelector(q).textContent, o = base.querySelector(q); if(o.textContent !== v) o.textContent = v; } };
   const ob = new MutationObserver(own); ob.observe(me, {attributes:true, childList:true, subtree:true, characterData:true}); K.on(() => ob.disconnect()); own();
+  /* 左家的名牌自己會動、會變寬（人晚到、斷線換電腦代打、輪到他）：跟著重排 */
+  let due = 0; const ob2 = new MutationObserver(() => { if(!due && !pan.hidden && box.dataset.m === "land") due = requestAnimationFrame(() => { due = 0; fit(); }); }); ob2.observe(his, {attributes:true, attributeFilter:["style", "class"], childList:true, subtree:true, characterData:true}); K.on(() => { ob2.disconnect(); cancelAnimationFrame(due); });
   const fit2 = () => {
-    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); const flag = K.bag.right && K.bag.right.px || 0; box.style.setProperty("--flag", flag + "px"); box.classList.toggle("flag", !!flag); box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
-    if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; return; }
+    const m = mode(K), T = K.TB; box.dataset.m = m; box.style.left = box.style.right = ""; box.classList.remove("up", "flip", "slim", "thin", "tight"); box.style.removeProperty("--tw"); if(m === "ph"){ /* 站在手牌下面剩的那一塊裡：不夠 66 高就跟著矮，不准疊到第二排手牌 */ room = innerHeight - foot(K) - 4; const h = Math.max(28, Math.min(66, room - 4)); box.classList.toggle("slim", h < 48); const flag = K.bag.right && K.bag.right.px || 0; box.style.setProperty("--flag", flag + "px"); box.classList.toggle("flag", !!flag); box.style.setProperty("--h", h.toFixed(1) + "px"); box.style.bottom = `calc(${Math.max(3, Math.min(10, room - h)).toFixed(1)}px + var(--sab))`; return; }
+    if(m === "land"){ box.classList.add("up"); const w = T.rackLeft().x - 16; box.style.setProperty("--h", Math.max(48, Math.min(62, w / 1.52)) + "px"); box.style.bottom = "calc(6px + var(--sab))"; fit(); return; }
     dock();
   };
   /* 取景還在走（人剛坐下來、轉手機）：走完再量一次 */
