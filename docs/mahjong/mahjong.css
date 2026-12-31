@@ -186,6 +186,13 @@ body:has(.res:not([hidden])) :is(.seats,.bar){opacity:0;pointer-events:none}
 .fail p{margin:0;max-width:30em;font-size:16px;color:var(--ink-2);text-wrap:balance}
 .fail h2{margin:0;font:700 26px/1.3 var(--serif)}
 
+/* 電腦上牌桌左上角那塊聊天（chat.css 的 .talk）：鈕站在返回鈕正下方，話往右邊長。原本話在左、鈕在右，還沒人講話時鈕就孤零零浮在離標題兩百多點的地方。
+   寫在這裡不寫在 chat.css：那份排七也載，排七的聊天在右下角，對調會把鈕推到桌子中間。chat.css 排在這份後面，所以多掛一個 body 才蓋得過它 */
+@media (min-width:761px) and (min-height:521px) and (min-aspect-ratio:51/50){body .talk{left:calc(12px + var(--sal));width:260px;flex-direction:row-reverse}}
+/* 只剩一百點上下寬的時候（小手機）名字不放：名字跟話各剩兩三個字，等於都沒講。是誰講的點開看得到。
+   也只寫在麻將這份：排七橫拿的小手機那一條有一百出頭，名字照放 */
+.talk .lines{container-type:inline-size}@container (max-width:130px){.talk .ch-l b{display:none}}
+
 @media (max-width:359px){#nowStreak{display:none}}
 @media (max-width:760px){
   .bar{padding:calc(6px + var(--sat)) 6px 0 4px;gap:0}

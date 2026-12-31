@@ -2,6 +2,7 @@
 // 兩種驗法：① 自己排的牌，台數要算對；② 電腦對打幾百局，每一步都查「牌有沒有多有沒有少、分數加起來是不是零」。
 // 抓不到的：畫面演得對不對（那要開瀏覽器）、台數表是不是你們家那一套（那是約定，不是對錯）。
 import { Worker, isMainThread, workerData, parentPort } from "node:worker_threads";
+import { execFileSync } from "node:child_process";
 import * as E from "../docs/mahjong/engine.js";
 import * as V from "../docs/mahjong/veil.js";
 import { CAST, castTable, freeCast, isCast, grabDone, grabFrom, grabSeats } from "../docs/mahjong/cast.js";
@@ -88,6 +89,9 @@ if(!isMainThread){
   ok("三面", W("123m 456m 789m 55p 34567s") === "二條五條八條", W("123m 456m 789m 55p 34567s"));
   ok("自己拿滿四張的不算聽", W("1111m 234m 456p 789p 222s") === "四萬", W("1111m 234m 456p 789p 222s"));
   ok("八對聽", W("11m 33m 55p 77p 99p 22s 44s 東東").length === 16, W("11m 33m 55p 77p 99p 22s 44s 東東"));
+  console.log("版本號");
+  /* 改了程式沒重蓋版本就推上去，剛好混到新舊檔的人整頁死掉、按重新整理也救不回來。合併別人的改動之後最容易忘，所以放在每次都跑的這一支 */
+  { let why = ""; try{ execFileSync("python3", [new URL("stamp.py", import.meta.url).pathname, "--check"], {encoding:"utf8", stdio:"pipe"}); }catch(e){ why = (e.stderr || e.message).trim(); } ok("麻將、排七的網頁指到的版本跟檔案一致（不一致：python3 scripts/stamp.py）", !why, why); }
   console.log("角色");
   ok("名單：十八個代號、不重複、裡面只有代號", CAST.length === 18 && new Set(CAST).size === 18 && CAST.every(c => /^p\d\d$/.test(c)));
   { const r = E.rng(7), met = new Set(); let bad = 0; for(let i = 0; i < 400; i++){ const want = i % 3 ? CAST[i % 18] : i % 2 ? null : "nobody", T = castTable(want, r); T.forEach(c => met.add(c)); if(new Set(T).size !== 4 || !T.every(isCast) || isCast(want) && T[0] !== want) bad++; }

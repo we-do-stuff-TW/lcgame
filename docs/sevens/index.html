@@ -10,7 +10,8 @@
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
+  "../mahjong/chat.js":"../mahjong/chat.js?v=cd7d7fd8","../mahjong/lobby.js":"../mahjong/lobby.js?v=fac2a060","../mahjong/net.js":"../mahjong/net.js?v=a435f6f4","../mahjong/stage11.js":"../mahjong/stage11.js?v=24851d46","./card11.js":"./card11.js?v=74443c38","./engine.js":"./engine.js?v=5c09a3af","./game.js":"./game.js?v=a99b17db","./online.js":"./online.js?v=ff24af19","./sfx.js":"./sfx.js?v=c378c364","./table.js":"./table.js?v=e45e5fd1","./veil.js":"./veil.js?v=28c2b93c"
 }}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,11 +20,11 @@
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,600;6..96,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap">
 <!-- 大廳、房間、聊天的樣式跟麻將用同一份；排七不一樣的地方在 room.css -->
-<link rel="stylesheet" href="../mahjong/room11.css">
-<link rel="stylesheet" href="sevens.css">
-<link rel="stylesheet" href="../mahjong/lobby.css">
-<link rel="stylesheet" href="../mahjong/chat.css">
-<link rel="stylesheet" href="room.css">
+<link rel="stylesheet" href="../mahjong/room11.css?v=52106e84">
+<link rel="stylesheet" href="sevens.css?v=15395d5e">
+<link rel="stylesheet" href="../mahjong/lobby.css?v=5be28a2a">
+<link rel="stylesheet" href="../mahjong/chat.css?v=ab5d212f">
+<link rel="stylesheet" href="room.css?v=4e380da1">
 <!-- 版本跟 docs/11-up-and-down/index.html 一致。載不到也能一個人打（game.js 看 window.supabase 在不在） -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js"></script>
 </head>
@@ -58,7 +59,9 @@ function fail(t, why){
   if(document.querySelector(".fail")) return; var f = document.createElement("div"), h = document.createElement("h2"), p = document.createElement("p"), b = document.createElement("button");
   f.className = "fail"; f.setAttribute("role", "alert"); h.textContent = t; p.textContent = why; b.className = "big"; b.textContent = "重新整理"; b.onclick = function(){ location.reload(); }; f.append(h, p, b); document.body.append(f);
 }
+/* 少一個檔，下面那支 script 自己會叫（onerror）；檔都在、可是對不起來（少一個 export、哪一行寫壞）它不叫，只有 window 聽得到。game.js 整支接好之後（window.started）就不管了 */
+addEventListener("error", function(e){ if(!window.started && e.filename && e.filename.indexOf(location.origin) === 0) fail('牌桌載不出來', '網路通了之後重新整理一次。'); });
 </script>
-<script type="module" src="game.js" onerror="fail('牌桌載不出來', '網路通了之後重新整理一次。')"></script>
+<script type="module" src="game.js?v=a99b17db" onerror="fail('牌桌載不出來', '網路通了之後重新整理一次。')"></script>
 </body>
 </html>
