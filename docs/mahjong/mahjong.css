@@ -169,6 +169,7 @@ body:has(.res:not([hidden])) :is(.seats,.bar){opacity:0;pointer-events:none}
 .rules h3{margin:22px 0 6px;font:700 16px/1.5 var(--serif);color:var(--brass);letter-spacing:.03em}
 .rules h3:first-child{margin-top:4px}
 .rules p{margin:0 0 7px;font-size:15px;line-height:1.67;color:var(--ink-2);text-wrap:pretty}
+.rules .by{margin:22px 0 0;font-size:13px}.rules .by a{color:inherit;text-underline-offset:3px}
 .rules table,.log{width:100%;border-collapse:collapse;font-size:15px}
 .rules td{padding:6px 0;border-bottom:1px solid var(--hair-2);color:var(--ink-2)}
 .rules td:first-child{color:var(--ink);width:7.4em}

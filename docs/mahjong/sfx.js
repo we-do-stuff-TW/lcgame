@@ -1,7 +1,9 @@
 /* ============================================================
-   聲音 — 全部當場合成，不載檔（同 11）
+   聲音 — 跟牌有關的是真牌錄音（snd/，Francis 12-27 挑的「甲」），其餘當場合成
    ------------------------------------------------------------
-   麻將牌是密實的樹脂塊，相碰是「幾個共振峰很快滅掉」：四個模態＋一小撮高頻雜訊。
+   錄音載到之前、或載不到的時候，用下面合成的頂著，不會沒聲音。
+   出處：snd/README.md。discard、slam、grab、stack、fall 大多剪自 RTB45 的 "Mahjong.wav"（CC BY 4.0，規則頁最下面有署名，不能拿掉）。
+   合成的那份：麻將牌是密實的樹脂塊，相碰是「幾個共振峰很快滅掉」：四個模態＋一小撮高頻雜訊。
    每一下的音高、長短都抖一點——同一個聲音連放三次耳朵就認得出是罐頭。
    pan 左右、far 遠近（遠的悶一點、殘響多一點）由牌桌那邊照座位給。
    ============================================================ */
@@ -9,7 +11,7 @@ let ac = null, out = null, wet = null, noise = null, on = true;
 const R = (a, b) => a + Math.random() * (b - a);
 export function setOn(v){ on = v; if(out) out.gain.setTargetAtTime(v ? 2.3 : 0, ac.currentTime, .02); }
 /* 瀏覽器規定要有一次點擊才准出聲 */
-export function unlock(){ if(!ac) init(new (window.AudioContext || window.webkitAudioContext)()); if(ac.state === "suspended") ac.resume(); }
+export function unlock(){ if(!ac) init(new (window.AudioContext || window.webkitAudioContext)()); if(ac.state === "suspended") ac.resume(); load(); }
 export function init(ctx){
   ac = ctx; out = ac.createGain(); out.gain.value = on ? 2.3 : 0;
   const lim = ac.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 6; lim.attack.value = .002; lim.release.value = .12; out.connect(lim); lim.connect(ac.destination);
@@ -36,6 +38,23 @@ function tile(dst, t, g, pitch, ring){
 const thump = (dst, t, g, f) => { tone(dst, t, f || 168, .085, .62 * g, (f || 168) * .55); hiss(dst, t, .022, 620, .8, .5 * g); };
 const pluck = (dst, t, f, g, d) => { tone(dst, t, f, d, .34 * g, 0, "triangle"); tone(dst, t, f * 2.003, d * .55, .13 * g); tone(dst, t, f * 3.01, d * .3, .07 * g); hiss(dst, t, .006, 3200, 1, .3 * g); };
 const go = fn => o => { if(!ac || !on || ac.state !== "running" && !ac.startRendering) return; fn(o || {}, ac.currentTime + .004); };
+/* ---- 真牌錄音 ---- 每個動作幾個輪流，不連兩次一樣；左右照座位，遠的悶一點。整組都到了才換過去 */
+const FILES = {discard:6, slam:1, grab:4, stack:4, fall:4, shuffle:1}, clips = {}, last = {}; let busy = false, tries = 0;
+async function load(){
+  if(busy || tries > 2 || Object.keys(FILES).every(k => clips[k])) return; busy = true; tries++; const c = ac;
+  await Promise.all(Object.keys(FILES).filter(k => !clips[k]).map(async k => { try{
+    clips[k] = await Promise.all(Array.from({length:FILES[k]}, async (_, i) => { const a = await fetch(new URL(`./snd/${k}-${i + 1}.mp3`, import.meta.url)); if(!a.ok) throw new Error(a.status); const b = await c.decodeAudioData(await a.arrayBuffer());
+      /* mp3 前面都有一小段空的，每家瀏覽器剪得不一樣：從真的有聲音的地方開始放，不然牌落地了聲音才到 */
+      const d = b.getChannelData(0); let m = 0, at = 0; for(const v of d) m = Math.max(m, Math.abs(v)); while(at < d.length && Math.abs(d[at]) < m * .06) at++; return {b, at:Math.max(0, at / b.sampleRate - .002)}; }));
+  }catch(e){ /* 這一組照舊用合成的；下次碰畫面再試，最多三次 */ } })); busy = false;
+}
+/* syn＝載到之前頂著的那個；len＝只放前面這幾秒，尾巴收掉 */
+const real = (k, g, syn, len) => o => {
+  const l = clips[k]; if(!l) return syn(o); if(!ac || !on || ac.state !== "running") return; o = o || {}; let i = Math.random() * l.length | 0; if(l.length > 1 && i === last[k]) i = (i + 1) % l.length; last[k] = i;
+  const s = ac.createBufferSource(), a = ac.createGain(), f = ac.createBiquadFilter(), t = ac.currentTime, far = o.far || 0, v = g / 2.3 /* out 那一關會再乘 2.3 */ * (o.gain === undefined ? 1 : o.gain) * (1 - far * .4);
+  s.buffer = l[i].b; s.playbackRate.value = l.length > 1 ? R(.98, 1.02) : R(.94, 1.06); f.type = "lowpass"; f.frequency.value = 16000 - far * 9000; a.gain.value = v; if(len){ a.gain.setValueAtTime(v, t + len * .6); a.gain.linearRampToValueAtTime(0, t + len); }
+  s.connect(a); a.connect(f); let n = f; if(ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = o.pan || 0; n.connect(p); n = p; } n.connect(out); s.start(t, l[i].at); if(len) s.stop(t + len);
+};
 export const sfx = {
   /* 打出來：先拍到布上、牌身響一下，邊角再彈一小下 */
   discard:go((o, t) => { const b = bus(o, .62); thump(b, t, .9); tile(b, t + .001, .95, .92, 1.25); tile(b, t + R(.038, .055), .26, 1.12); }),
@@ -86,6 +105,8 @@ export const sfx = {
   /* 一張一張往外撥 */
   cash:go((o, t) => { const b = bus(o, .22); for(let i = 0; i < 11; i++){ const x = t + i * .15; air(b, x, .05, 2200, 4600, .6); hiss(b, x + .05, .02, 5200, .8, .5); hiss(b, x + .085, .014, 3600, 1, .3); } })
 };
+/* 音量照他挑的時候聽的那一份 */
+for(const [n, k, g, len] of [["discard", "discard", 1.5], ["slam", "slam", 1.35], ["grab", "grab", .36], ["stand", "stack", .28], ["place", "stack", .6], ["clack", "stack", .8], ["fall", "fall", .36], ["tumble", "fall", .25], ["sort", "fall", .3], ["shuffle", "shuffle", .55, 1.7]]) sfx[n] = real(k, g, sfx[n], len);
 /* 一口氣：從小到大再收，f1 掃到 f2 */
 function air(dst, t, dur, f1, f2, g){ const s = ac.createBufferSource(); s.buffer = noise; const f = ac.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.1; f.frequency.setValueAtTime(f1, t); f.frequency.exponentialRampToValueAtTime(f2, t + dur); const e = ac.createGain(); e.gain.setValueAtTime(.0004, t); e.gain.exponentialRampToValueAtTime(g, t + dur * .7); e.gain.exponentialRampToValueAtTime(.0004, t + dur); s.connect(f); f.connect(e); e.connect(dst); s.start(t, Math.random() * .5, dur + .02); }
 /* 出一聲：音高 f1 滑到 f2，嘴形是 a、b 兩個共振峰；wob＝抖（哭） */

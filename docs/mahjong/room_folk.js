@@ -44,11 +44,12 @@ export function folk(K, o){
   const route = (x, away) => { const {r, port} = x, me = port ? 2 : r, c = seatOf(x), far = [7.0, me === 2 ? 4.6 : 1.3 /* 左右兩家的椅子貼著畫面邊：靠桌子走，拉椅子的時候人才在畫面裡 */, 0], wide = {1:0, 2:port && r === 3 ? 3 : 1, 3:0}[me], d = ((me - wide + 4) % 4) === 1 ? 1 : -1; x.dx = port ? c.p[0] : 0; return away ? [me, wide, {d:-d, lane:far.slice().reverse()}] : [wide, me, {d, lane:far}]; };
   const begin = (x, away) => { const [p, to, r] = route(x, away), l = legs(x), k = seatOf(x).k, c = o.chairs(x.r); x.away = away; x.claim = 0; x.pull = !away && c && c.visible ? {} : null;
     /* 左右兩家的椅子就在畫面邊邊，看得到的只有最後兩三步；照整條路的速度走，不到半秒就坐在那裡，等於憑空冒出來。看得到的那一段至少走 STEP 毫秒 */
-    const go = pace => { const w = x.trip = trip(x, p, to, r, {leg:(l.a + l.b) * k, k, pace, turn:x.pull ? 2.4 : 0}), out = t => { const q = w.at(t); return o.out(q.x + x.dx, 1.6, q.z); }; let t = away ? w.UP : w.end; if(away) while(t < w.end && !out(t)) t += 40; else while(t > w.UP && !out(t)) t -= 40; return t; };
+    let plan; const go = pace => { plan = () => trip(x, p, to, r, {leg:(l.a + l.b) * k, k, pace, turn:x.pull ? 2.4 : 0}); const w = x.trip = plan(), out = t => { const q = w.at(t); return o.out(q.x + x.dx, 1.6, q.z); }; let t = away ? w.UP : w.end; if(away) while(t < w.end && !out(t)) t += 40; else while(t > w.UP && !out(t)) t -= 40; return t; };
     let from = go(.86); const vis = away ? from - x.trip.UP : x.trip.end - from; if(vis < STEP) from = go(.86 * Math.min(1.9, STEP / Math.max(1, vis)));
     x.foot = x.foot || feet.pop() || shade(K); x.was = Object.assign({}, x.a.cur); x.a.wall = null; x.t = away ? 0 : from;      /* 進來的：還在畫面外面的那一段不用演 */
-    x.exit = away ? from : 0; if(away) return; if(queue(x)) x.g.visible = false;
-    if(x.pull){ const w = x.trip; let t = w.end; while(t > from && beside(x, w.at(t)) < BY) t -= 10; x.pull.at = Math.max(from, t - BRAKE / 2); } };
+    x.exit = away ? from : 0; if(!away && queue(x)) x.g.visible = false;
+    if(x.pull){ const w = x.trip; let t = w.end; while(t > from && beside(x, w.at(t)) < BY) t -= 10; x.pull.at = Math.max(from, t - BRAKE / 2); }
+    /* 上面為了找路，把整趟都問過一遍，trip 就以為每一步都踩過了，腳步聲一聲都不響。真的要走的換一份新的；從半路開始的，前面沒演的那幾步先吞掉，不然一出現就多踩一聲 */ x.trip = plan(); x.trip.at(legsAt(x, x.t)); };
   /* 同一個位子的前一位還沒走出畫面：等他走了再進來，不然兩個人在同一張椅子前面疊在一起。回傳大約還要多久 */
   const queue = x => { let m = 0; if(!x.away && !x.quit) for(const y of gone) if(y !== x && y.r === x.r && y.trip) m = Math.max(m, 1, y.away ? y.exit - y.t : long(y) - y.t + 1500); return m; };
   /* 他離椅子的中線多遠（順著桌邊量） */

@@ -433,7 +433,7 @@ function openRules(){
 <h3>放槍、截胡、過水</h3><p>兩家都能胡同一張，順位近的先胡。放掉可以胡的牌，要等自己再摸過牌，才能胡別人打的同一張。</p>
 <h3>流局、連莊</h3><p>剩十六張不摸，還沒有人胡就是流局。莊家胡或流局，莊家連莊。</p>
 <h3>算錢</h3><p>底加上台數乘以每台的錢。自摸三家付，放槍一家付。跟莊家有關的那一份，加莊家和連莊的台。</p>
-<h3>台數</h3><table><thead class="sr"><tr><th scope="col">名目</th><th scope="col">條件</th><th scope="col">台數</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</tbody></table>`;
+<h3>台數</h3><table><thead class="sr"><tr><th scope="col">名目</th><th scope="col">條件</th><th scope="col">台數</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</tbody></table><p class="by">牌聲錄音：<a href="https://freesound.org/s/156668/" target="_blank" rel="noopener">Mahjong.wav</a>，RTB45，<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hant" target="_blank" rel="noopener">CC BY 4.0</a>，經剪輯</p>`;
   open("規則", b);
 }
 $("bScore").onclick = openScore; $("bPref").onclick = openPref; $("bRules").onclick = openRules;
