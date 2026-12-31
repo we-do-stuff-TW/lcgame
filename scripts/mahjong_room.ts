@@ -3,7 +3,7 @@
 // room：開房、放電腦、朋友進來、聊天、改規則、換角色（被選走、換掉電腦、兩邊同時搶）、移除、房主走、斷線、空位也能開始、打字的時候輪到我吃碰
 // back：頭像拿不到、舊的伺服器沒有角色（都要露出原本那一頁、照樣開得了）、打到一半的存檔、打字打到一半開局
 // start：按「開始」那一下。伺服器一直不回（八秒）：離開房間和「連線中」要在，沒開成桌子和字要回來；一秒才回：「連線中」不准閃一下；剛坐下就按：背後在做的十八張臉要停手，沒開成再一張一張接著做；收到一半切去別的分頁：抄下來的那一格要是收好的桌子；桌子怎麼收（到齊、最後一位還在砌牌就按、只有兩個人、只有我自己）：每一格記下一百四十四張牌、口、縫；打到一半按「繼續」（手機、電腦）：掀開前後鏡頭和三個人要在同一個地方
-// fit：九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；變大的路上按得到它；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
+// fit：九種螢幕 × 坐了一、三、四個人：桌上的字離金線、牌、人至少 2 點、不小於 12 點；直拿的名字在他自己的手下面；燈罩沒有被切一半；「開始」還沒到齊要看得出來、到齊有變大、按下去從原地接著走；變大的路上按得到它；平板直拿也收得完；沒開成的半路又要收也收得好。場景是假的（_mjwait.js），不用連線
 // go：fit 裡面只跑「開始」那一半，快很多
 // SWAP=/mahjong/show_room.js=/絕對路徑/改過的.js  換一支檔案進去，看會不會紅
 // H、B＝甲乙兩個人的畫面（mac ph land se），平常是 mac、ph。
@@ -282,10 +282,12 @@ async function fit() {
           for (const x of o.words.filter((x: { k: string }) => x.k === "分享連結")) { const X = x.p.map((q: number[]) => q[0]), Y = x.p.map((q: number[]) => q[1]), r = await p.eval<{ miss: string[]; h: number } | null>(`(()=>{const e=document.querySelector('.r2 [data-k=share]');if(!e||e.hidden)return null;const b=e.getBoundingClientRect(),m=new Set();for(const u of [.03,.25,.5,.75,.97])for(const v of [.05,.5,.95]){const t=document.elementFromPoint(${Math.min(...X)}+u*${Math.max(...X) - Math.min(...X)},${Math.min(...Y)}+v*${Math.max(...Y) - Math.min(...Y)});if(t!==e)m.add(t&&(t.dataset.k||t.className)||"外面")}return {miss:[...m],h:Math.min(b.bottom,innerHeight)-Math.max(0,b.top)}})()`); if (r && (r.miss.length || r.h < 28)) taps.push(`${t} ${r.miss.length ? "按到 " + r.miss.join("、") : "只有 " + r.h.toFixed(0) + " 高"}`); }
           /* 橫的：對面那位坐在桌子的中線上，他的名字也要在（長名字可以讓開散牌） */
           if (who === "平常" && z[1] > z[2]) for (const x of o.words.filter((x: { k: string }) => x.k === "對面")) { const d = (x.p[0][0] + x.p[1][0]) / 2 - o.mid; if (Math.abs(d) > x.em * .6) off.push(`${t} ${d.toFixed(0)} 點`); }
+          /* 直的：三家排在對面，名字要在他自己那雙手的正下方，飄開一個字就像是印在兩個人中間。手＝那一格裡、名字上面四十點以內的皮膚 */
+          if (who === "平常" && z[1] < z[2]) for (const [i, k] of ["左", "對面", "右"].entries()) { const x = o.words.find((x: { k: string }) => x.k === k), y = Math.min(...x.p.map((q: number[]) => q[1])), h: number[] = []; for (let j = 0; j < o.folk.length; j += 2) if (Math.floor(o.folk[j] / z[1] * 3) === i && o.folk[j + 1] > y - 40 && o.folk[j + 1] < y + 10) h.push(o.folk[j]); if (!h.length) { if (n === 4) off.push(`${t} ${k} 量不到手`); continue; } const d = (x.p[0][0] + x.p[1][0]) / 2 - (Math.min(...h) + Math.max(...h)) / 2; if (Math.abs(d) > x.em) off.push(`${t} ${k} ${d.toFixed(0)} 點`); }
           if (n === 4) { const l = o.words.filter((x: { k: string }) => x.k === "左").length; if (l !== 1) split.push(`${t} ${l} 行`); }
         }
       }
-      ok(!taps.length, `「分享連結」整行字按下去都是它 ${some(taps)}`); ok(!off.length, `對面那位的名字在他正前方 ${some(off)}`);
+      ok(!taps.length, `「分享連結」整行字按下去都是它 ${some(taps)}`); ok(!off.length, `名字在他自己正前方：橫的看對面那位，直的三位都看 ${some(off)}`);
       await size(SIDE[0]); await room(1); for (const z of SIDE) { await size(z); lamp(z[0], await look()); }
       ok(seen === 57 && !hits.length, `桌上的字沒有碰到金線、牌、人（${seen} 張）${some(hits)}`); ok(!small.length, `桌上的字都在 12 點以上 ${some(small)}`); ok(!split.length, `「AI」跟名字寫在同一行 ${some(split)}`); ok(!lamps.length, `燈罩沒有被畫面切到 ${some(lamps)}`);
     }
