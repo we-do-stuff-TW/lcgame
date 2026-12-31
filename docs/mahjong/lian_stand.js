@@ -11,7 +11,7 @@ const pxX = (K, x, y, z) => (V(x, y, z).project(K.S.camera).x + 1) / 2 * K.S.box
 export const topAt = (K, x, z, py) => { let a = -2, b = 9; for(let i = 0; i < 24; i++){ const m = (a + b) / 2; if(pxY(K, x, m, z) > py) a = m; else b = m; } return a; };
 /* 他坐好的時候頭（含頭髮）在畫面上佔哪一塊：[左, 右, 上]。量的是坐下來那一刻記的點（people.js 的 skull），不管他現在在做什麼。
    還沒到的（素材拿不到也是）先當他在椅子上那麼寬、那麼高 */
-const head = (K, r, m) => {
+export const head = (K, r, m) => {
   if(!m || !m.skull){ const w = K.port ? .95 : 1.3, [x, , z] = CHAIR[K.port ? "port" : "wide"][r].p, y = K.port || r === 2 ? 1 : 2.6; return [pxX(K, x - w, y, z), pxX(K, x + w, y, z), pxY(K, x, y, z)]; }
   const o = [1e9, -1e9, 1e9], v = V(); for(let i = 0; i < m.skull.length; i += 3){ v.fromArray(m.skull, i).project(K.S.camera); const x = (v.x + 1) / 2 * K.S.boxW; o[0] = Math.min(o[0], x); o[1] = Math.max(o[1], x); o[2] = Math.min(o[2], (1 - v.y) / 2 * K.S.boxH); } return o;
 };
