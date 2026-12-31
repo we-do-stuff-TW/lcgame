@@ -43,11 +43,11 @@ function people(n, at_once){
 export default async K => {
   const {MJ} = K, old = $("start"); K.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; going = false;
   await Promise.all([PPL.names(), PPL.face(room[0].ch)]); K.live();
-  const cfg = () => { const [base, unit] = MJ.pref.stake.split("/").map(Number); return {rounds:MJ.pref.rounds, base, unit}; };
+  const cfg = () => { const [base, unit] = MJ.pref.stake.split("/").map(Number); return {rounds:MJ.pref.rounds, base, unit, tips:!!MJ.pref.tips}; };
   const A = {
     code:() => CODE, word:"開始", ready:false, boss:() => true, busy:() => going, msg:() => "", wait:() => "", talk:() => false,
     seats:() => room.map((s, r) => s ? {kind:s.kind, ch:s.ch, pid:r + s.ch, name:r ? PPL.nameOf(s.ch) || MJ.bots[r] : MJ.bots[0], keep:!r} : {kind:"open", ch:"", name:""}),
-    rule(){ const c = cfg(); return {brief:MAHJONG.show(c).map(([, v]) => v), edit:true, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
+    rule(){ const c = cfg(); return {brief:MAHJONG.show(c).map(([k, v], i) => i === 2 ? k + v : v) /* 線上那一版第三項是「推薦牌開」，連名字一起寫；新的只有兩項 */, edit:true, show:MAHJONG.show(c), sums:MAHJONG.sums(c), picks:MAHJONG.picks(c)}; },
     change(p){ if(p.rounds) MJ.setPref("rounds", p.rounds); if(p.base) MJ.setPref("stake", p.base + "/" + p.unit); R.sync(); },
     async pick(ch){ const i = room.findIndex((s, r) => r && s && s.ch === ch); if(i > 0) room[i].ch = room[0].ch; room[0].ch = ch; return ""; },
     ai(r){ K.later(80, () => { if(room[r]) return; sit(r); room[r].kind = "ai"; R.sync(); mark(); }); }, kick(r){ room[r] = null; R.sync(); mark(); },
@@ -96,7 +96,7 @@ const calmed = () => { const s = MJ.SHOW.bag.sit; return !!s && s.missing() === 
 const here = () => MJ.TB.debug().S.scene.children.filter(g => { let k = false; if(g.visible) g.traverse(o => { k = k || o.isSkinnedMesh; }); return k; }).length >= 3;
 const until = async (f, ms) => { const t = performance.now(); while(!f() && performance.now() - t < ms) await nap(30); };
 /* 坐到牌桌前。擺好、人到齊、牌都不動了才算 */
-const table = (my, st) => new Promise(ok => { MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 線上那一版還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
+const table = (my, st) => new Promise(ok => { going = false /* 按過「開始」的那一場到這裡就結束了。留著的話，切到另一版時會把「現在是哪一題」忘掉（rest） */; MJ.bench = FOUR; MJ.toPlay(() => { MJ.resume(seat(st)); MJ.SHOW.emit("seats", [0, 1, 2, 3].map(MJ.seat)); /* 線上那一版還有這個毛病：抓位抓到一半換過來，桌邊的人照抓到的位子坐 */ ok(); }); }).then(() => until(() => !live(my) || calmed() && !MJ.TB.busy() && here(), 8000));
 let letgo = null;      /* 示範的那根假手指還按著：真的手指一碰就要先放開，桌上只收一根，不放的話他第一次拖沒有反應 */
 /* 先示範推一次：手指按住一張、往上帶、放手。走的是遊戲自己收手指的那條路 */
 async function shove(my){
@@ -141,7 +141,8 @@ async function go(m){
     PPL.keepOnly("lab", FOUR); if($("dlg").open) $("dlg").close();
     /* 牌桌覺得慢就自己降畫質，降了不會回來，後面看的案就比前面的醜：換的時候升回一開始那級 */
     if(!tier) tier = X.FX.tier; else if(X.FX.tier !== tier && !X.FX.forced) MJ.TB.autoFx();
-    if(was && was.q === "table" && m.q !== "table"){ if(!m.cold) await cover(); fly++; alone(false); document.body.classList.remove("lab-bare"); MJ.TB.reframe(0); at = null; } if(m.q !== "table" && !same(m)) now = null;
+    /* 介面藏著沒，只問身上那個 class，不問上一題是什麼：牌桌還沒擺好就按走、或中間切去另一版，「上一題」都記不到，鈕就整排不見（2026-12-31） */
+    if(m.q !== "table" && document.body.classList.contains("lab-bare")){ if(!m.cold) await cover(); if(!live(my)) return; fly++; alone(false); document.body.classList.remove("lab-bare"); MJ.TB.reframe(0); at = null; } if(m.q !== "table" && !same(m)) now = null;
     const next = await Q[m.q](m, my); if(!live(my)) return; now = {q:m.q, v:m.v, s:m.s};
     /* 真的畫出來了才算好 */
     for(let i = 0; i < 3; i++) await beat(); if(!live(my)) return; uncover(); tell({at:m.n}); if(m.q === "wait") mark(); LAB.at = m.n; fin = my; if(next) next();

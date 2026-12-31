@@ -98,24 +98,26 @@ button{transition:background .12s}
 "use strict";
 const TOPICS = /*TOPICS*/[];
 const $ = id => document.getElementById(id), stage = $("stage"), cov = $("cov"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"), KEY = "mj.look5";
-const ls = {get(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }, set(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){ /* 這個視窗不給存：雲端那份照存 */ } }};
+let held = true, alone = false;      /* held＝這台存成了；alone＝確定沒有雲端 */
+const ls = {get(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }, set(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); held = true; }catch(e){ held = false; /* 這個視窗不給存：雲端那份照存 */ } }};
 
 /* ================= 答案 ================= 一題一筆：picks/look5_題 {v 哪一案, note, at}。先存這台，連得上再存雲端；沒有資料庫就只存這台 */
 let ans = ls.get(), db = null, loaded = false, i = 0, v = "0", s = "", gone = false;      /* gone＝在等待的畫面裡按了開始，已經去打牌了 */
 const T = () => TOPICS[i], kind = () => (T().s.find(x => x[0] === s) || T().s[0])[3] /* 現在看的是哪一種畫面：wait 等人、table 牌桌、move 會動的 */, id = t => "look5_" + (t || T()).k, mine = t => ans[id(t)] || {v:"", note:"", at:0};
 const oops = (w, x) => { console.error(w, x); if(db && loaded) db.doc("diag/look5_" + w.replace(/[^\w]+/g, "_")).set({w, x:String(x).slice(0, 400), at:Date.now()}).catch(() => {}); };
+const warn = () => { if(alone && !held && (mine().v || mine().note)) $("bad").textContent = "沒存到"; };      /* 兩邊都存不了，不能只顯示「已選」 */
 const put = k => db.doc("picks/" + k).set({v:ans[k].v, note:ans[k].note, at:ans[k].at || Date.now()});
 async function save(p){
-  const k = id(); ans[k] = Object.assign({}, mine(), p, {at:Date.now()}); ls.set(ans); paint(); if(!db || !loaded) return;      /* 還在載：載好會補存 */
+  const k = id(); ans[k] = Object.assign({}, mine(), p, {at:Date.now()}); ls.set(ans); paint(); warn(); if(!db || !loaded) return;      /* 還在載：載好會補存 */
   try{ await put(k); $("bad").textContent = ""; }catch(e){ $("bad").textContent = "沒存上雲端"; }
 }
 /* 雲端可能慢半分鐘才連上，那之前按的先留在這台；連上之後比時間，雲端新的拿回來，這台新的補送上去 */
 (async () => { try{
-  db = window.claude && window.claude.use ? await window.claude.use("db") : null; if(!db) return;
+  db = window.claude && window.claude.use ? await window.claude.use("db") : null; if(!db){ alone = true; return warn(); }
   let q = null; for(let n = 1; !q; n++){ try{ const x = await db.collection("picks").get(); if(!(x.metadata && x.metadata.fromCache)) q = x; }catch(e){ /* 再試 */ } if(!q) await new Promise(ok => setTimeout(ok, Math.min(4000, 1000 * n))); }
   const up = new Set(TOPICS.map(t => id(t)).filter(k => ans[k])); q.docs.forEach(d => { if(!/^look5_/.test(d.id)) return; const x = d.data(), me = ans[d.id]; if(me && (me.at || 0) > (x.at || 0)) return; up.delete(d.id); ans[d.id] = {v:x.v || "", note:x.note || "", at:x.at || 0}; });
   loaded = true; ls.set(ans); paint(); for(const k of up) await put(k); await db.doc("diag/look5_open").set({at:Date.now(), w:innerWidth, h:innerHeight});
-}catch(e){ console.info("沒有雲端，存在這台"); } })();
+}catch(e){ console.info("沒有雲端，存在這台"); if(!db){ alone = true; warn(); } } })();
 
 /* ================= 牌桌 =================
    新、舊兩版各一個 iframe。電腦留著兩份，沒在看的那一份停著不畫，切過去就是翻面；手機的顯示記憶體小，同時只准有一份：
@@ -147,7 +149,7 @@ function fail(w){ at.f = null; miss = true; clearTimeout(at.late); paint(); $("b
 /* 擺好了：換上去 */
 function land(f){
   const o = cur; cur = f; f.el.classList.add("on"); f.el.tabIndex = 0; lift(); if(o && o !== f){ o.el.classList.remove("on"); o.el.classList.add("off"); o.el.tabIndex = -1; o.rest = true; o.m = {rest:1}; post(o, o.m); }
-  LOOK.ms = Math.round(performance.now() - at.t); LOOK.log.push([was, key(), LOOK.ms]); was = key(); at.f = null; clearTimeout(at.late); $("bad").textContent = ""; paint();
+  LOOK.ms = Math.round(performance.now() - at.t); LOOK.log.push([was, key(), LOOK.ms]); was = key(); at.f = null; clearTimeout(at.late); $("bad").textContent = ""; paint(); warn();
   /* 電腦：另一份趁沒事的時候先在底下開好，第一次切過去也不用等 */
   if(!ONE && !ready){ ready = 1; const b = f.b === "old" ? "new" : "old"; setTimeout(() => { if(slot[b]) return; const x = make(b); x.rest = true; give(x, {rest:1}); }, 1200); }
 }
@@ -158,7 +160,7 @@ addEventListener("message", e => {
   if(m.gone){ if(f.off) f.off(); return; }
   if(m.rested){ if(f.rest && f !== cur) f.el.classList.add("off"); return; }
   if(m.at !== undefined){ if(m.at === at.n && at.f === f.b) land(f); return; }
-  if(m.go){ if(f === cur && kind() === "wait") gone = true; return; }
+  if(m.go){ if(f !== cur || kind() !== "wait") return; gone = true; const x = T().s.find(y => y[0] === "sit"); if(x){ s = x[0]; was = key(); paint(); hash(); } return; }      /* 自己按了桌上的「開始」：亮著的跟著換 */
   if(m.s !== undefined){ if(f === cur && !at.f && kind() === "wait" && T().s.some(x => x[0] === m.s)){ s = m.s; was = key(); paint(); } return; }
   if(m.key) return press(m.key);
   if(m.err){ oops(f.b + " " + key(), m.err); if(m.bad === at.n && at.f) fail("沒載到"); }
