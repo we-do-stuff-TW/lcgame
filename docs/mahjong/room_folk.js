@@ -58,7 +58,9 @@ export function folk(K, o){
   /* 椅子被他帶開幾成。進來：手搭上去才開始，坐下去就靠進來。走掉：站起來的時候往後推，走到扶手外面才放 */
   const claim = (x, q, t) => { if(x.away) return t < x.trip.UP || beside(x, q) < BY ? lim(0, (t - 30) / 260, 1) : 0; const p = x.pull; if(!p) return 0; const k = lim(0, (x.t - p.at - BRAKE * .8) / DRAG, 1); if(k && p.from === undefined) p.from = push[x.r]; return (k ? mix(p.from, 1, k) : 0) * (1 - q.chair[1]); };
   const stroll = (x, ms) => {
-    if(queue(x)) return; x.t += ms; const w = x.trip, c = seatOf(x), g = x.g, t = Math.min(legsAt(x, x.t), w.all), q = w.at(t), e = q.stand, k = c.k, lx = Math.cos(q.h), lz = -Math.sin(q.h), px = q.x + x.dx, pz = q.z; g.visible = true; g.scale.setScalar(k);
+    if(queue(x)) return;
+    /* 輪到他走出來了，桌子卻快收好：要快過三倍才走得完，衝進來像閃了一下。先不出來，下一頁他會在；沒開成再走進來（hurry）。要在這一格問：模型一到就問的話，排隊的時候才按開始就漏掉了 */
+    if(!x.away && !x.g.visible && due && long(x) - x.t > 3 * (due - performance.now())){ x.trip = null; rest(x); x.wait = true; return; } x.t += ms; const w = x.trip, c = seatOf(x), g = x.g, t = Math.min(legsAt(x, x.t), w.all), q = w.at(t), e = q.stand, k = c.k, lx = Math.cos(q.h), lz = -Math.sin(q.h), px = q.x + x.dx, pz = q.z; g.visible = true; g.scale.setScalar(k);
     /* 走路的時候照路線，坐下去那一下漸漸換成椅子上的位置 */
     g.position.set(mix(c.p[0], px, e) + lx * q.sway * e, mix(c.p[1], FLOOR + k * tall(x), e) + q.lift * k, mix(c.p[2], pz, e) + lz * q.sway * e); const tw = twist(x, px, pz, q.yaw), yw = q.yaw + tw; g.rotation.y = yw + near(c.face + c.to - yw) * (1 - e);
     /* 跨著步的時候身體會低一截：先低下去再伸手，不然手會搆在椅背下面 */ const F = q.feet && q.feet.map(n => Object.assign({}, n, {x:n.x + x.dx, yaw:n.yaw + tw * .7})); if(F) g.position.y -= sink(x, g.position.x, g.position.y, g.position.z, yw, k, F, FLOOR) * e;
@@ -93,11 +95,11 @@ export function folk(K, o){
     if(unseen){ drop(was); was = null; if(walk === null) walk = true; } const stay = walk === null && !!ch && !reduced;
     if(old && !(stay && (was || old.flat))){ o.card(r, false); if(was && !reduced && r && walk !== null && was.port === port){ gone.add(was); /* 走進來走到一半的：走完坐下再起來走，不准一格不見 */ if(was.trip){ was.quit = true; was.todo = null; } else begin(was, true); } else if(was) drop(was); } if(!ch) return;
     const x = on[r] = {key, r, port, ch, prev:stay ? was : null, flat:!!(stay && old && old.flat)}; if(x.flat) o.card(r, true);
-    const flat = () => { if(K.dead || on[r] !== x || x.a || x.flat) return; if(x.prev && x.prev.trip) return void K.later(300, flat); x.flat = true; if(x.prev){ drop(x.prev); x.prev = null; } o.card(r, true); if(r) o.sat(r); }; K.later(r ? LATE : MINE, flat);
+    const flat = () => { if(K.dead || on[r] !== x || x.a || x.flat) return; if(x.prev && x.prev.trip || [...gone].some(y => y.r === r && y.trip)) return void K.later(300, flat); /* 前一位還在：照片先不蓋上去，不然兩個人疊在同一張椅子上 */ x.flat = true; if(x.prev){ drop(x.prev); x.prev = null; } o.card(r, true); if(r) o.sat(r); }; K.later(r ? LATE : MINE, flat);
     const a = await actor(ch); if(K.dead || on[r] !== x){ if(a) a.dispose(); return; } if(!a) return flat();
     const g = new THREE.Group(); g.add(a.root); S.scene.add(g); x.off = K.own(() => { a.dispose(); g.removeFromParent(); }); g.visible = false; await warm(g); /* 舊的樣子還在走過來：等他坐好才換 */ while(x.prev && x.prev.trip && !K.dead && on[r] === x) await sleep(40); if(K.dead || on[r] !== x){ if(!K.dead) x.off(); return; }
     x.A = x.a = a; x.g = g; tint(x); const here = !!(x.prev || x.flat); if(x.prev){ drop(x.prev); x.prev = null; } x.flat = false; face(x); o.card(r, false);
-    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; begin(x, false); /* 桌子快收好了模型才到：要快過三倍才走得完，衝進來像閃了一下。先不出來，下一頁他會在；沒開成再走進來 */ if(due && queue(x) + long(x) - x.t > 3 * (due - performance.now())){ x.trip = null; rest(x); x.g.visible = false; x.wait = true; } } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
+    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; begin(x, false); x.g.visible = false; } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
   };
   /* ---- 換頁 ---- 換樣子換到一半的，交現在畫著的那一個。照片沒有骨頭，交不了 */
   const seen3 = () => [1, 2, 3].map(r => on[r] && (on[r].prev || on[r])).filter(x => x && x.a && x.g.visible);

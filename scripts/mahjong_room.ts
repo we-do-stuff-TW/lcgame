@@ -336,7 +336,7 @@ async function seat() {
     const M = P as { t: number; c: number; f?: Walk[number]["f"][number] }[], early = M.find((l) => l.c > .02 && (!l.f || l.f.on < .5)), far = M.find((l) => l.c > .02 && l.f && side(r, l.f) > 2), pull = M.filter((l, i) => i && l.f && l.c > .1 && l.c < .75 && l.c > M[i - 1].c), top = Math.max(...M.map((l) => l.c));
     ok(!early && !far, `${t}：人走到旁邊了椅子才動${early ? `（第 ${early.t.toFixed(0)} 毫秒椅子已經開了 ${early.c.toFixed(2)}，他的上半身只有 ${((early.f?.on ?? 0) * 100).toFixed(0)}% 在畫面裡）` : far ? `（開始動的時候他離椅子 ${side(r, far.f!).toFixed(1)}）` : ""}`);
     const j = jumps(L, r); ok(!j && top > OPEN - .03, `${t}：椅子是連續拉開的，拉到底${j ? "：" + j : top > OPEN - .03 ? "" : `：只開了 ${top.toFixed(2)}`}`);
-    const face = Math.min(...pull.map((l) => l.f!.head)); ok(pull.length > 5 && face > -12, `${t}：拉椅子的時候臉在畫面裡（離邊 ${face.toFixed(0)} 點）`);
+    const face = Math.min(...pull.map((l) => l.f!.head)); ok(pull.length > 5 && face > -12, `${t}：拉椅子的時候臉的中間沒有跑出畫面（離邊 ${face.toFixed(0)} 點）`);
     const gap = pull.map((l) => Math.min(...l.f!.h.flatMap((h) => grip(r, l.c).map((g) => Math.hypot(h[0] - g[0], h[1] - g[1], h[2] - g[2]))))); ok(pull.length > 5 && Math.max(...gap) < .4, `${t}：拉的時候手搭在椅子上（${pull.length} 格，手腕最遠離開 ${gap.length ? Math.max(...gap).toFixed(2) : "量不到"}）`);
     const n = M.findIndex((l) => l.c > OPEN * .85), hit = (n < 0 ? M : M.slice(0, n)).find((l) => l.f && side(r, l.f) < 1.2); ok(!hit, `${t}：椅子拉開了人才走進去${hit ? `（第 ${hit.t.toFixed(0)} 毫秒椅子只開了 ${hit.c.toFixed(2)}，他已經在椅子前面）` : ""}`);
     ok(M.at(-1)!.c < .01 && M.at(-1)!.f!.on > .8, `${t}：坐好了，椅子靠進來`);
@@ -363,6 +363,8 @@ async function seat() {
       { const L = await walk(6500, `__wait.set({n:2});const later=()=>__wait.set({n:1});${mid}`), l = L.at(-1)!; ok(!tell(L) && opened(L) && !l.f.length && l.c[1]! < .01, `走到一半被移除：坐下再起身走掉，椅子跟著人${tell(L)}${l.f.length ? "：人還在" : ""}`); }
       { const L = await walk(4200, `__wait.set({n:2});const later=()=>__wait.swap(2,9);${mid}`), l = L.at(-1)!, a = L.find((x) => x.f.length)!.f[0].id; ok(!tell(L) && opened(L) && l.f.length === 1 && l.f[0].id !== a && l.c[1]! < .01, `走到一半換角色：走完坐好才換樣子${tell(L)}${l.f[0]?.id === a ? "：沒換到" : ""}${l.f.length === 1 && l.c[1]! < .01 && opened(L) ? "" : `：最後 ${l.f.length} 個人、椅子 ${l.c[1]!.toFixed(2)}、最多開 ${Math.max(...L.map((x) => x.c[1]!)).toFixed(2)}`}`); }
       { const L = await walk(7500, "delete __wait.st.pid[2];__wait.st.ch[2]=5;__wait.set({});setTimeout(()=>__wait.swap(2,6),700)"), l = L.at(-1)!, old = L[0].f[0].id, n = l.f[0]?.id, a = L.findIndex((x) => x.f.some((f) => f.id !== old)); ok(!tell(L) && l.f.length === 1 && n !== old && a > 0 && L[a].f.find((f) => f.id !== old)!.on < .5 && l.c[1]! < .01, `還在等前一位走的時候換角色：照樣從外面走進來${tell(L)}${a > 0 && L[a].f.find((f) => f.id !== old)!.on >= .5 ? "：憑空出現在桌邊" : ""}`); }
+      /* 換人之後馬上按開始：來不及的先不出來，不准衝進來、不准憑空坐好 */
+      { await sleep(500); const L = await walk(2600, "delete __wait.st.pid[2];__wait.st.ch[2]=8;__wait.set({});setTimeout(()=>document.querySelector('.r2 [data-k=go]').click(),500)"), old = L[0].f[0].id, N = L.map((l) => l.f.find((f) => f.id !== old)), a = N.findIndex(Boolean); let m = 0; for (let i = 1; i < N.length; i++) if (N[i] && N[i - 1]) m = Math.max(m, Math.hypot(N[i]!.x - N[i - 1]!.x, N[i]!.z - N[i - 1]!.z)); ok(L.at(-1)!.f.every((f) => f.id !== old) && m < 1.2 && (a < 0 || Math.hypot(N[a]!.x, N[a]!.z + 6.9) > 3), `換人之後馬上按開始：下一位不衝、也不憑空坐好（${a < 0 ? "先不出來" : `一格最多走 ${m.toFixed(1)}`}）`); }
     }
     if (!only || only === "橫拿") {
       /* 走到一半轉方向：直接坐好，椅子回原位 */
