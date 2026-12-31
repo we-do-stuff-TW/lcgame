@@ -10,10 +10,10 @@ import { CAST } from "./cast.js";
 import { MAHJONG } from "./lobby.js";
 import { scene } from "./room_scene.js";
 
-const st = {n:1, names:["右邊", "對面", "左邊"], talk:false, away:false, me:"我自己", code:"8K3M", ch:[0, 3, 1, 4], yes:true /* 按了開始，伺服器要不要說好 */, lag:170 /* 幾毫秒之後說，跟真的來回差不多 */}, ORDER = [2, 1, 3];
+const st = {n:1, names:["右邊", "對面", "左邊"], talk:false, away:false, me:"我自己", code:"8K3M", ch:[0, 3, 1, 4], pid:{} /* 同一個人換角色：pid 不變（swap） */, yes:true /* 按了開始，伺服器要不要說好 */, lag:170 /* 幾毫秒之後說，跟真的來回差不多 */}, ORDER = [2, 1, 3];
 let R = null, K = null;
-const seats = () => [0, 1, 2, 3].map(r => { const on = !r || ORDER.indexOf(r) < st.n - 1, ch = CAST[st.ch[r]]; if(!on) return {kind:"open", ch:"", name:""}; const ai = r && ORDER.indexOf(r) === 2; return {kind:ai ? "ai" : "human", ch, pid:r + ch, name:r ? st.names[r - 1] : st.me, away:!!r && !ai && st.away, keep:!r}; });
-globalThis.__wait = {st, set(o){ Object.assign(st, o); R.sync(); }, fresh(){ R = null; const {SHOW, NET} = globalThis.MJ; NET.room = null; st.busy = false; SHOW.enter(""); SHOW.enter("start"); }, get on(){ return !!R; }, get K(){ return K; }};
+const seats = () => [0, 1, 2, 3].map(r => { const on = !r || ORDER.indexOf(r) < st.n - 1, ch = CAST[st.ch[r]]; if(!on) return {kind:"open", ch:"", name:""}; const ai = r && ORDER.indexOf(r) === 2; return {kind:ai ? "ai" : "human", ch, pid:r + (st.pid[r] || ch), name:r ? st.names[r - 1] : st.me, away:!!r && !ai && st.away, keep:!r}; });
+globalThis.__wait = {st, set(o){ Object.assign(st, o); R.sync(); }, swap(r, i){ st.pid[r] = st.pid[r] || CAST[st.ch[r]]; st.ch[r] = i; R.sync(); }, fresh(){ R = null; const {SHOW, NET} = globalThis.MJ; NET.room = null; st.busy = false; SHOW.enter(""); SHOW.enter("start"); }, get on(){ return !!R; }, get K(){ return K; }};
 export default async k => {
   K = k; const {MJ} = k, old = document.getElementById("start"); k.own(() => old.style.removeProperty("visibility")); old.style.visibility = "hidden"; await Promise.all([PPL.names(), PPL.face(CAST[0])]); k.live();
   const cfg = () => { const [base, unit] = MJ.pref.stake.split("/").map(Number); return {rounds:MJ.pref.rounds, base, unit}; };
@@ -74,13 +74,13 @@ globalThis.__wait.press = ms => new Promise(done => {
   at(0); document.querySelector(GO).click(); const t0 = performance.now(), run = () => { const t = performance.now() - t0; at(t); t < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
 });
 /* 走進來、走掉：每畫一格記一次椅子離原位多遠、每個人在哪。人和椅子都從場景裡找，不問 room_folk.js「你現在拉了幾成」。
-   一格＝{t 第幾毫秒, c:[右,對面,左 的椅子離原位幾個單位；沒畫出來的是 null], f:[{id, x, z 屁股在哪, y 屁股多高, on 上半身有幾成在畫面裡, h:[左手, 右手 各在哪]}]}。
+   一格＝{t 第幾毫秒, c:[右,對面,左 的椅子離原位幾個單位；沒畫出來的是 null], f:[{id, x, z 屁股在哪, y 屁股多高, on 上半身有幾成在畫面裡, head 臉離畫面邊多遠, h:[左手, 右手 各在哪]}]}。
    go＝記了三格之後要做的事（改 st、按開始），第一筆永遠是還沒開始動的樣子 */
 const UPPER = ["Head", "UpperChest", "Chest", "Hips", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm"];
 globalThis.__wait.walk = (ms, go) => new Promise(done => {
   const S = K.S, L = [], v = new THREE.Vector3(), Y = -K.TB.debug().X.TABLE_H; let n = 0, t0 = 0, t1 = 0;
   const chairs = [1, 2, 3].map(r => S.scene.children.find(o => o.isGroup && o !== S.deck && o !== S.room.g && Math.abs(o.position.y - Y) < .01 && Math.abs(o.rotation.y - r * Math.PI / 2 - Math.PI) < .01));
   const run = () => { const t = performance.now(); if(n++ === 3){ t0 = t; go(); } S.scene.updateMatrixWorld(true); const f = [];
-    for(const g of S.scene.children){ if(!g.isGroup || !g.visible) continue; let m = null; g.traverse(o => { if(o.isSkinnedMesh) m = m || o; }); if(!m) continue; const B = {}; for(const b of m.skeleton.bones) B[b.name] = b; const at = b => v.setFromMatrixPosition(b.matrixWorld), P = UPPER.filter(k => B[k]); let on = 0; for(const k of P){ const q = px(at(B[k]), S); if(q[0] > 0 && q[0] < S.boxW && q[1] > 0 && q[1] < S.boxH) on++; } at(B.Hips); f.push({id:g.id, x:v.x, y:v.y - Y, z:v.z, yaw:g.rotation.y, on:on / P.length, h:["LeftHand", "RightHand"].map(k => at(B[k]).toArray())}); }
+    for(const g of S.scene.children){ if(!g.isGroup || !g.visible) continue; let m = null; g.traverse(o => { if(o.isSkinnedMesh) m = m || o; }); if(!m) continue; const B = {}; for(const b of m.skeleton.bones) B[b.name] = b; const at = b => v.setFromMatrixPosition(b.matrixWorld), P = UPPER.filter(k => B[k]); let on = 0; for(const k of P){ const q = px(at(B[k]), S); if(q[0] > 0 && q[0] < S.boxW && q[1] > 0 && q[1] < S.boxH) on++; } const top = px(at(B.Head).add(new THREE.Vector3(0, .8 * g.scale.x, 0)), S)[0]; at(B.Hips); f.push({id:g.id, head:Math.min(top, S.boxW - top) /* 臉的中間離畫面左右邊幾點，負的是在外面 */, x:v.x, y:v.y - Y, z:v.z, yaw:g.rotation.y, on:on / P.length, h:["LeftHand", "RightHand"].map(k => at(B[k]).toArray())}); }
     L.push({t:t0 ? t - t0 : -1, c:chairs.map(c => c && seen(c) ? Math.hypot(c.position.x, c.position.z) - 7.55 : null), f}); !t0 || t - t0 < ms ? requestAnimationFrame(run) : done(L); }; requestAnimationFrame(run);
 });

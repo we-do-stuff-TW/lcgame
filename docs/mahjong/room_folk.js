@@ -21,8 +21,8 @@ export const CHAIR = {
   port:{top:TABLE.port.top, 0:{p:[0, -.88, 6.85], face:Math.PI, to:0, k:1}, 1:{p:[3.45, -.82, -7.0], face:0, to:-.12, k:.98}, 2:{p:[0, -.82, -7.0], face:0, to:0, k:.98}, 3:{p:[-3.45, -.82, -7.0], face:0, to:.12, k:.98}}
 };
 const LATE = 2600 /* 立體的人這麼久還沒到，先讓紙板坐著 */, MINE = 420 /* 換角色的時候我自己：正看著那張椅子，不能等那麼久 */, STEP = 880;
-/* 拉椅子：走到離椅子中間 BY 遠（剛好在扶手外面）停下來，BRAKE 慢下來、HOLD 站著、再花 BRAKE 走起來；手搭著椅背的角往後帶，DRAG 拉到底 */
-const BY = 1.72, BRAKE = 240, HOLD = 260, DRAG = 430, BACK = 700 /* 人走了，椅子多久靠回去 */, GRIP = [.80, 2.93, -.98] /* 椅背上緣的角，椅子自己的座標（table_set.js 的 buildChairs） */;
+/* 拉椅子：走到離椅子中間 BY 遠（剛好在扶手外面）停下來，BRAKE 慢下來、HOLD 站著、再花 BRAKE 走起來；手搭著椅子往後帶，DRAG 拉到底 */
+const BY = 1.72, BRAKE = 240, HOLD = 260, DRAG = 430, BACK = 700 /* 人走了，椅子多久靠回去 */, GRIP = {back:[.80, 2.93, -.98], arm:[.99, 1.80, .35]} /* 手搭哪裡，椅子自己的座標（table_set.js 的 buildChairs）：對面那位搭椅背的角；左右兩家的椅背貼著畫面邊，去搭椅背頭就探出畫面，改搭扶手前面 */;
 const ramp = (t, ms) => t <= 0 ? 0 : t >= ms ? t - ms / 2 : ((k => k * k * k - k * k * k * k / 2)(t / ms)) * ms;      /* 速度從 0 緩緩到 1，走了多少 */
 
 /* o：chairs(r) 第 r 張椅子；card(r, on) 紙板要不要出來；sat(r) 他坐好了；eye(r) 坐在 r 的人看哪個鏡頭；me() 我自己現在要不要畫；out(x, y, z) 這一點在畫面外面嗎；step(p) 踩一步的聲音；seen() 這一頁給人看了沒 */
@@ -30,7 +30,7 @@ export function folk(K, o){
   const S = K.S, FLOOR = -K.TB.debug().X.TABLE_H + .03, on = {}, gone = new Set(), push = [0, 0, 0, 0], feet = []; let idle = 4200, dirty = false, last = 0, hw = new THREE.Vector3(), beatAt = 0, due = 0 /* 桌子什麼時候收好（performance.now 的時間），0＝沒有在收 */;
   const seatOf = x => CHAIR[x.port ? "port" : "wide"][x.r];
   /* 坐好：臉朝著鏡頭 */
-  const face = x => { const {g, a, port, r} = x, c = seatOf(x); g.visible = r > 0 || o.me(); g.position.set(...c.p); g.rotation.set(0, c.face + c.to, 0); g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = r && (r === 2 || !port) ? wall(g, r, o.eye(r)) : null; a.rebase({}); a.rebase(Object.assign(port && r ? {lean:2} : {}, facing(g, a, {position:o.eye(r)}))); dirty = true; };
+  const face = x => { const {g, a, port, r} = x, c = seatOf(x); g.visible = (r > 0 || o.me()) && !x.wait; g.position.set(...c.p); g.rotation.set(0, c.face + c.to, 0); g.scale.setScalar(c.k); g.updateMatrixWorld(true); a.wall = r && (r === 2 || !port) ? wall(g, r, o.eye(r)) : null; a.rebase({}); a.rebase(Object.assign(port && r ? {lean:2} : {}, facing(g, a, {position:o.eye(r)}))); dirty = true; };
   /* 先在背後把他的著色器編好才請他出來，不然他出現的那一格整桌停住（people.js 的 come 同一招） */
   const warm = async g => { const {comp} = K.TB.fps(), r = S.r; r.setRenderTarget(comp ? comp.renderTarget1 : null); const m = [...r.compile(g, S.camera, S.scene)]; r.setRenderTarget(null); const raw = q => { const p = r.properties.get(q).currentProgram; return !p || !p.isReady(); }; for(let i = 0; i < 24 && m.some(raw); i++) await sleep(30);
     /* 貼圖也先送上顯示卡：留到出現那一格才送，一次一百多毫秒 */ const T = new Set(); g.traverse(q => { for(const n of [q.material].flat()) if(n) for(const k of ["map", "normalMap", "roughnessMap", "emissiveMap", "alphaMap"]) if(n[k]) T.add(n[k]); }); for(const t of T){ if(K.dead) return; r.initTexture(t); await sleep(16); } };
@@ -41,16 +41,16 @@ export function folk(K, o){
   const drop = x => { if(x.off) x.off(); rest(x); gone.delete(x); };
 
   /* ---- 走 ---- 直拿時三家排在對面，都當成走去對面那個位子，再整條路往旁邊挪：左邊那位從左邊繞、另外兩位從右邊繞（從我這一側繞的話，會從桌子上面穿過去） */
-  const route = (x, away) => { const {r, port} = x, me = port ? 2 : r, c = seatOf(x), far = [7.0, me === 2 ? 4.6 : 3.4 /* 左右兩家的椅子貼著畫面邊：靠桌子走，拉椅子的時候人才在畫面裡 */, 0], wide = {1:0, 2:port && r === 3 ? 3 : 1, 3:0}[me], d = ((me - wide + 4) % 4) === 1 ? 1 : -1; x.dx = port ? c.p[0] : 0; return away ? [me, wide, {d:-d, lane:far.slice().reverse()}] : [wide, me, {d, lane:far}]; };
-  const begin = (x, away) => { const [p, to, r] = route(x, away), l = legs(x), k = seatOf(x).k, c = o.chairs(x.r); x.away = away; x.pull = !away && c && c.visible ? {} : null; x.late = 0;
+  const route = (x, away) => { const {r, port} = x, me = port ? 2 : r, c = seatOf(x), far = [7.0, me === 2 ? 4.6 : 1.3 /* 左右兩家的椅子貼著畫面邊：靠桌子走，拉椅子的時候人才在畫面裡 */, 0], wide = {1:0, 2:port && r === 3 ? 3 : 1, 3:0}[me], d = ((me - wide + 4) % 4) === 1 ? 1 : -1; x.dx = port ? c.p[0] : 0; return away ? [me, wide, {d:-d, lane:far.slice().reverse()}] : [wide, me, {d, lane:far}]; };
+  const begin = (x, away) => { const [p, to, r] = route(x, away), l = legs(x), k = seatOf(x).k, c = o.chairs(x.r); x.away = away; x.claim = 0; x.pull = !away && c && c.visible ? {} : null;
     /* 左右兩家的椅子就在畫面邊邊，看得到的只有最後兩三步；照整條路的速度走，不到半秒就坐在那裡，等於憑空冒出來。看得到的那一段至少走 STEP 毫秒 */
     const go = pace => { const w = x.trip = trip(x, p, to, r, {leg:(l.a + l.b) * k, k, pace, turn:x.pull ? 2.4 : 0}), out = t => { const q = w.at(t); return o.out(q.x + x.dx, 1.6, q.z); }; let t = away ? w.UP : w.end; if(away) while(t < w.end && !out(t)) t += 40; else while(t > w.UP && !out(t)) t -= 40; return t; };
     let from = go(.86); const vis = away ? from - x.trip.UP : x.trip.end - from; if(vis < STEP) from = go(.86 * Math.min(1.9, STEP / Math.max(1, vis)));
     x.foot = x.foot || feet.pop() || shade(K); x.was = Object.assign({}, x.a.cur); x.a.wall = null; x.t = away ? 0 : from;      /* 進來的：還在畫面外面的那一段不用演 */
-    x.exit = away ? from : 0; if(away) return;
-    /* 同一個位子剛有人站起來：等他走出去再進來，不然兩個人在同一張椅子前面疊在一起 */
-    for(const y of gone) if(y.r === x.r && y.trip) x.late = Math.max(x.late, y.exit - y.t); if(x.late) x.g.visible = false;
+    x.exit = away ? from : 0; if(away) return; if(queue(x)) x.g.visible = false;
     if(x.pull){ const w = x.trip; let t = w.end; while(t > from && beside(x, w.at(t)) < BY) t -= 10; x.pull.at = Math.max(from, t - BRAKE / 2); } };
+  /* 同一個位子的前一位還沒走出畫面：等他走了再進來，不然兩個人在同一張椅子前面疊在一起。回傳大約還要多久 */
+  const queue = x => { let m = 0; if(!x.away && !x.quit) for(const y of gone) if(y !== x && y.r === x.r && y.trip) m = Math.max(m, 1, y.away ? y.exit - y.t : long(y) - y.t + 1500); return m; };
   /* 他離椅子的中線多遠（順著桌邊量） */
   const beside = (x, q) => { const a = (x.port ? 2 : x.r) * Math.PI / 2; return Math.abs(q.x * Math.cos(a) - q.z * Math.sin(a)); };
   /* x.t 是他自己的時間，拉椅子停下來的那一下也算在裡面；走路那一份（trip）不知道有停這回事，換算給它。long＝全程多久 */
@@ -58,7 +58,7 @@ export function folk(K, o){
   /* 椅子被他帶開幾成。進來：手搭上去才開始，坐下去就靠進來。走掉：站起來的時候往後推，走到扶手外面才放 */
   const claim = (x, q, t) => { if(x.away) return t < x.trip.UP || beside(x, q) < BY ? lim(0, (t - 30) / 260, 1) : 0; const p = x.pull; if(!p) return 0; const k = lim(0, (x.t - p.at - BRAKE * .8) / DRAG, 1); if(k && p.from === undefined) p.from = push[x.r]; return (k ? mix(p.from, 1, k) : 0) * (1 - q.chair[1]); };
   const stroll = (x, ms) => {
-    if(x.late > 0){ x.late -= ms; return; } x.t += ms; const w = x.trip, c = seatOf(x), g = x.g, t = Math.min(legsAt(x, x.t), w.all), q = w.at(t), e = q.stand, k = c.k, lx = Math.cos(q.h), lz = -Math.sin(q.h), px = q.x + x.dx, pz = q.z; g.visible = true; g.scale.setScalar(k);
+    if(queue(x)) return; x.t += ms; const w = x.trip, c = seatOf(x), g = x.g, t = Math.min(legsAt(x, x.t), w.all), q = w.at(t), e = q.stand, k = c.k, lx = Math.cos(q.h), lz = -Math.sin(q.h), px = q.x + x.dx, pz = q.z; g.visible = true; g.scale.setScalar(k);
     /* 走路的時候照路線，坐下去那一下漸漸換成椅子上的位置 */
     g.position.set(mix(c.p[0], px, e) + lx * q.sway * e, mix(c.p[1], FLOOR + k * tall(x), e) + q.lift * k, mix(c.p[2], pz, e) + lz * q.sway * e); const tw = twist(x, px, pz, q.yaw), yw = q.yaw + tw; g.rotation.y = yw + near(c.face + c.to - yw) * (1 - e);
     /* 跨著步的時候身體會低一截：先低下去再伸手，不然手會搆在椅背下面 */ const F = q.feet && q.feet.map(n => Object.assign({}, n, {x:n.x + x.dx, yaw:n.yaw + tw * .7})); if(F) g.position.y -= sink(x, g.position.x, g.position.y, g.position.z, yw, k, F, FLOOR) * e;
@@ -66,13 +66,13 @@ export function folk(K, o){
     if(F){ g.updateMatrixWorld(true); F.forEach((n, i) => { plant(x, i ? "Right" : "Left", n, FLOOR, e); const m = x.foot.foot[i]; m.position.set(n.x, FLOOR + .012, n.z); m.rotation.y = n.yaw; m.material.opacity = e * .5 * (1 - lim(0, n.up * 2.4, .8)); }); }
     x.foot.g.visible = e > .02; x.foot.body.position.set(g.position.x, FLOOR + .006, g.position.z); x.foot.body.material.opacity = e * .45; x.claim = claim(x, q, t); if(q.step) o.step(g.position);
     if(x.away){ if(t > w.UP && o.out(px, 1.6, pz) || t >= w.all) drop(x); }
-    else if(!x.hit && t > w.hit){ x.hit = true; o.sat(x.r); } if(!x.away && t >= w.all){ x.trip = null; rest(x); const cur = Object.assign({}, x.a.cur); face(x); x.a.set(cur); if(x.todo) { const f = x.todo; x.todo = null; f(); } else x.a.play("rest", {T:460}); }
+    else if(!x.hit && t > w.hit){ x.hit = true; if(!x.quit) o.sat(x.r); } if(!x.away && t >= w.all){ x.trip = null; rest(x); if(x.quit){ face(x); return begin(x, true); } const cur = Object.assign({}, x.a.cur); face(x); x.a.set(cur); if(x.todo) { const f = x.todo; x.todo = null; f(); } else x.a.play("rest", {T:460}); }
   };
-  /* 椅背靠他那一邊的角在哪（房間的座標）。哪一邊、用哪隻手，第一次問的時候定下來 */
-  const grip = x => { const p = x.pull, c = o.chairs(x.r); c.updateMatrixWorld(true); if(!p.side) p.side = Math.sign(c.worldToLocal(hw.copy(x.g.position)).x) || 1; return c.localToWorld(hw.set(GRIP[0] * p.side, GRIP[1], GRIP[2])); };
-  /* 拉的時候身體轉過去對著椅背，腳跟著轉大半；拉完再轉回來坐 */
-  const twist = (x, px, pz, yaw) => { const p = x.pull; if(!p) return 0; const u = x.t - p.at, k = sm((u + 130) / (BRAKE + 90)) * (1 - sm((u - BRAKE * .8 - DRAG * .8) / 330)); if(k <= 0) return 0; const h = grip(x), d = near(Math.atan2(h.x - px, h.z - pz) - yaw); const most = x.r === 2 ? 1.25 : .8 /* 左右兩家轉太多，頭就探到畫面外面去了 */; return k * lim(-most, d - Math.sign(d) * Math.min(.3, Math.abs(d)), most); };
-  /* 手搭在椅背的角上，跟著椅子往後帶；快到底就放手，椅子自己滑完最後一點 */
+  /* 他手搭的那一點在哪（房間的座標）。哪一邊、用哪隻手，第一次問的時候定下來 */
+  const grip = x => { const p = x.pull, c = o.chairs(x.r); c.updateMatrixWorld(true); if(!p.side) p.side = Math.sign(c.worldToLocal(hw.copy(x.g.position)).x) || 1; const [a, b, d] = x.port || x.r === 2 ? GRIP.back : GRIP.arm; return c.localToWorld(hw.set(a * p.side, b, d)); };
+  /* 拉的時候身體轉過去對著椅子，腳跟著轉大半；拉完再轉回來坐 */
+  const twist = (x, px, pz, yaw) => { const p = x.pull; if(!p) return 0; const u = x.t - p.at, k = sm((u + 130) / (BRAKE + 90)) * (1 - sm((u - BRAKE * .8 - DRAG * .8) / 330)); if(k <= 0) return 0; const h = grip(x), d = near(Math.atan2(h.x - px, h.z - pz) - yaw); const most = x.r === 2 ? 1.25 : .4 /* 左右兩家轉太多，頭就探到畫面外面去了 */; return k * lim(-most, d - Math.sign(d) * Math.min(.3, Math.abs(d)), most); };
+  /* 手搭在椅子上，跟著椅子往後帶；快到底就放手，椅子自己滑完最後一點 */
   const reach = (x, P) => { const p = x.pull, A = x.a, B = A.base; if(!p) return; const u = x.t - p.at, k = sm((u + 90) / (BRAKE * .8 + 90)) * (1 - sm((u - BRAKE * .8 - DRAG * .78) / 240)); if(k <= 0) return; const v = grip(x); x.g.updateMatrixWorld(true); x.g.worldToLocal(v);
     const h = p.side > 0 ? "r" : "l" /* 臉朝椅子的時候，靠外面（牆那邊）的那隻手 */, at = {x:v.x, y:v.y + .14, z:v.z - .10, o:.1, p:14, w:0, r:0, c:.34, t:.2, f:1}, was = {}, desk = A.desk;
     /* 手在哪，actor.js 每一格都從 base（平常擱在桌上的樣子）重新拿，set() 給的不算：借 base 用這一格，畫完馬上還。桌面也借低一點：他是站著的，不借的話手會被頂到坐著時的桌面那麼高 */
@@ -87,21 +87,23 @@ export function folk(K, o){
      回傳的 Promise＝他坐好了、開始走了，或確定拿不到 */
   const set = async (r, ch, port, walk) => {
     const old = on[r], key = ch ? ch + port : ""; if(old && old.key === key) return;
-    if(old && old.ch === ch){ Object.assign(old, {key, port}); if(old.prev){ old.prev.port = port; face(old.prev); } if(old.a) settle(old); else if(old.flat) o.card(r, true); return; }
-    const was = old && (old.prev || (old.a ? old : null)), stay = walk === null && !!ch && !reduced; delete on[r];
-    if(old && !(stay && (was || old.flat))){ o.card(r, false); if(old.prev) drop(old.prev); if(old.a && !reduced && r && walk !== null && !old.trip && old.port === port){ gone.add(old); begin(old, true); } else drop(old); } if(!ch) return;
-    const x = on[r] = {key, r, port, ch, prev:stay ? was : null, flat:!!(stay && old && old.flat)}; if(x.prev && x.prev.trip) settle(x.prev); if(x.flat) o.card(r, true);
-    const flat = () => { if(K.dead || on[r] !== x || x.a || x.flat) return; x.flat = true; if(x.prev){ drop(x.prev); x.prev = null; } o.card(r, true); if(r) o.sat(r); }; K.later(r ? LATE : MINE, flat);
+    if(old && old.ch === ch){ Object.assign(old, {key, port}); if(old.prev){ old.prev.port = port; settle(old.prev); } if(old.a) settle(old); else if(old.flat) o.card(r, true); return; }
+    let was = old && (old.prev || (old.a ? old : null)); const unseen = was && r && (was.wait || was.trip && !was.g.visible); delete on[r];
+    /* 換樣子的時候人還沒走進來（在等前一位、在等桌子）：畫面上還沒有他，當成剛進來的，用新的樣子走進來 */
+    if(unseen){ drop(was); was = null; if(walk === null) walk = true; } const stay = walk === null && !!ch && !reduced;
+    if(old && !(stay && (was || old.flat))){ o.card(r, false); if(was && !reduced && r && walk !== null && was.port === port){ gone.add(was); /* 走進來走到一半的：走完坐下再起來走，不准一格不見 */ if(was.trip){ was.quit = true; was.todo = null; } else begin(was, true); } else if(was) drop(was); } if(!ch) return;
+    const x = on[r] = {key, r, port, ch, prev:stay ? was : null, flat:!!(stay && old && old.flat)}; if(x.flat) o.card(r, true);
+    const flat = () => { if(K.dead || on[r] !== x || x.a || x.flat) return; if(x.prev && x.prev.trip) return void K.later(300, flat); x.flat = true; if(x.prev){ drop(x.prev); x.prev = null; } o.card(r, true); if(r) o.sat(r); }; K.later(r ? LATE : MINE, flat);
     const a = await actor(ch); if(K.dead || on[r] !== x){ if(a) a.dispose(); return; } if(!a) return flat();
-    const g = new THREE.Group(); g.add(a.root); S.scene.add(g); x.off = K.own(() => { a.dispose(); g.removeFromParent(); }); g.visible = false; await warm(g); if(K.dead || on[r] !== x){ if(!K.dead) x.off(); return; }
+    const g = new THREE.Group(); g.add(a.root); S.scene.add(g); x.off = K.own(() => { a.dispose(); g.removeFromParent(); }); g.visible = false; await warm(g); /* 舊的樣子還在走過來：等他坐好才換 */ while(x.prev && x.prev.trip && !K.dead && on[r] === x) await sleep(40); if(K.dead || on[r] !== x){ if(!K.dead) x.off(); return; }
     x.A = x.a = a; x.g = g; tint(x); const here = !!(x.prev || x.flat); if(x.prev){ drop(x.prev); x.prev = null; } x.flat = false; face(x); o.card(r, false);
-    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; /* 桌子快收好了模型才到：走不完，衝進來像閃了一下。先不出來，下一頁他會在；沒開成再走進來 */ if(due && due - performance.now() < 420){ x.g.visible = false; x.wait = true; } else begin(x, false); } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
+    if(r && !reduced && !here && (walk || o.seen())){ x.legs = null; begin(x, false); /* 桌子快收好了模型才到：要快過三倍才走得完，衝進來像閃了一下。先不出來，下一頁他會在；沒開成再走進來 */ if(due && queue(x) + long(x) - x.t > 3 * (due - performance.now())){ x.trip = null; rest(x); x.g.visible = false; x.wait = true; } } else{ o.sat(r); if(!r && !reduced && g.visible) x.bump = 1; } dirty = true; K.wake();
   };
   /* ---- 換頁 ---- 換樣子換到一半的，交現在畫著的那一個。照片沒有骨頭，交不了 */
   const seen3 = () => [1, 2, 3].map(r => on[r] && (on[r].prev || on[r])).filter(x => x && x.a && x.g.visible);
   K.own(seam.people(() => seen3().map(x => entry(x.r, x.ch, x.g, x.a))));
   /* 這一格走多少：收桌的時候照剩下的路和剩下的時間分，慢的人快一點。正在走掉的不用坐，快到兩倍半為止 */
-  const pace = (x, dt, ms) => { if(!due) return dt; const k = (x.late + long(x) - x.t) / Math.max(dt, due - ms); return dt * lim(1, k, x.away ? 2.5 : 1e4); };
+  const pace = (x, dt, ms) => { if(!due) return dt; const k = (queue(x) + long(x) - x.t) / Math.max(dt, due - ms); return dt * lim(1, k, x.away ? 2.5 : 1e4); };
   const hurry = ms => { due = ms ? performance.now() + ms : 0; for(const x of seen3()) if(ms && x.a.acting === "stack") x.a.play("rest", {T:460}); /* 牌都收走了，手不要還在推 */ if(!ms) for(const r of [1, 2, 3]){ const x = on[r]; if(x && x.wait){ x.wait = false; begin(x, false); } } };
   /* 坐到牌桌上那張椅子去（people.js 的 seat 同一套擺法），用 folk.js 那一支換過去。eye＝牌桌的鏡頭。回傳的那支＝不演了，直接坐好 */
   const desk = (eye, ms) => { if(reduced) return () => {}; const L = seen3().map(x => {
@@ -113,7 +115,7 @@ export function folk(K, o){
     for(const x of [...gone]){ stroll(x, pace(x, dt, ms)); any = true; }
     for(const x of L){ x.a.gap = gap; /* 幾個人同一拍呼吸：各數各的，加起來每一格都有人在動，畫面就停不下來 */ x.a.beat = x.trip ? undefined : beat; if(x.trip){ stroll(x, pace(x, dt, ms)); any = true; continue; } if(x.bump){ x.bump = Math.max(0, x.bump - dt / 260); x.g.position.y = seatOf(x).p[1] + .34 * x.bump * x.bump; any = true; } if(x.a.tick(dt)) any = true; }
     /* 椅子：照正在走的那幾個人現在帶開多少（同一張椅子有人剛走、有人要坐，聽帶得最開的那個）；沒有人帶著就慢慢靠回原位 */
-    for(const r of [1, 2, 3]){ const c = o.chairs(r); if(!c) continue; const W = [on[r], ...gone].filter(x => x && x.r === r && x.trip && !(x.late > 0)), to = Math.max(0, ...W.map(x => x.claim || 0)), sit = W.some(x => !x.away && x.claim < 1 && x.t > x.pull?.at + BRAKE + HOLD + DRAG), was = push[r]; push[r] = Math.max(to, was - dt / (sit ? 120 : BACK)); if(push[r] !== was) any = true; const d = 7.55 + OUT * .8 * sm(push[r]); if(any){ c.position.x = Math.sin(c.rotation.y - Math.PI) * d + (c.userData.dx || 0); c.position.z = Math.cos(c.rotation.y - Math.PI) * d; } }
+    for(const r of [1, 2, 3]){ const c = o.chairs(r); if(!c) continue; const W = [on[r] && (on[r].prev || on[r]) /* 換樣子換到一半的，走的是舊的那個 */, ...gone].filter(x => x && x.r === r && x.trip), to = Math.max(0, ...W.map(x => x.claim || 0)), sit = W.some(x => !x.away && x.claim < 1 && x.t > x.pull?.at + BRAKE + HOLD + DRAG), was = push[r]; push[r] = Math.max(to, was - dt / (sit ? 120 : BACK)); if(push[r] !== was) any = true; const d = 7.55 + OUT * .8 * sm(push[r]); if(any){ c.position.x = Math.sin(c.rotation.y - Math.PI) * d + (c.userData.dx || 0); c.position.z = Math.cos(c.rotation.y - Math.PI) * d; } }
     const F = L.filter(x => !x.trip && x.r); if(!reduced && F.length && (idle -= dt) < 0){ const a = F[Math.floor(Math.random() * F.length)].a; if(!a.acting) a.go(Math.random() < .7 ? "idle" : "think"); idle = 4500 + Math.random() * 5500; }
     return any;
   });
