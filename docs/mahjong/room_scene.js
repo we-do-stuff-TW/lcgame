@@ -41,11 +41,11 @@ import { folk, CHAIR } from "./room_folk.js";
 import { desk } from "./room_desk.js";
 import { overdue } from "./room_late.js";
 import { seam, eye as spot, between, stand } from "./seam.js";
-import { fitter, shade as cover, from as peek, inked, GAP, HIGH, DEEP, lying } from "./room_fit.js";
+import { fitter, shade as cover, from as peek, inked, GAP, LEAST, HIGH, DEEP, lying } from "./room_fit.js";
 
 const CREAM = "#e9e4cf", GOLD = "#f2cf86", INK = "#1d1a17", RED = "#a3231f", DIM = "#a7a593", START_WORD = "開始", N = CAST.length, F = 96;
 const mix = (a, b, k) => a + (b - a) * k, lim = (a, x, b) => Math.max(a, Math.min(b, x)), sm = k => { k = lim(0, k, 1); return k * k * (3 - 2 * k); };
-const HALF = .67 /* 半張牌高 */, CODE = [10, 9, 8, 7];      /* 房號是我那排上層中間這四張 */
+const HALF = .67 /* 半張牌高 */, LIE = .94 /* 印在布上的字壓成幾成（room_fit.js 的 lying） */, CODE = [10, 9, 8, 7];      /* 房號是我那排上層中間這四張 */
 
 export function scene(K, A){
   const R = real(K), {S, cam} = R, snd = (n, o) => { const f = K.SND.sfx[n]; if(f) f(o || {}); }, img = [];
@@ -127,14 +127,14 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
   /* 印在桌布上的字。lines：[字, 顏色]；字高用畫面上的點指定，遠近都一樣清楚。
      桌子兩邊的字照透視會歪成斜體，往回扳到幾乎正的；遠的那一排會被壓扁，照那個位置真正的壓縮量補回來 */
   const prints = [], print = () => { const m = R.print(6, 1.5, 200, null, .46); m.matrixAutoUpdate = false; T.add(m); prints.push(m); m.w = .1; m.n = 1;
-    m.say = (...l) => { const key = JSON.stringify(l); if(m.key === key) return false; m.key = key; m.lines = l; m.w = 0; m.n = l.length; m.redraw((g, w, h) => { g.textAlign = "center"; g.textBaseline = "middle"; m.full = m.least = 0; g.font = `700 ${F}px ${SERIF}`; m.ink = inked(g, F, l.map(([t, , tail]) => t + (tail || ""))); l.forEach(([t, c, tail], i) => { g.font = `700 ${F}px ${SERIF}`; const top = F * (m.cap || 8), all = tail || ""; let x = g.measureText(t + all).width; m.full = Math.max(m.full, Math.min(x, top) / F); m.least = Math.max(m.least, Math.min(x, top, g.measureText([...t][0] + "…" + all).width) / F); if(m.cut && x > F * m.cut){ let s = [...t]; while(s.length > 1 && x > F * m.cut){ s.pop(); x = g.measureText(s.join("") + "…" + all).width; } t = s.join("") + "…"; } t += all; if(x > top){ g.font = `700 ${F * top / x}px ${SERIF}`; x = top; } m.w = Math.max(m.w, x / 200); g.fillStyle = c; g.fillText(t, w / 2, h / 2 + (i - (l.length - 1) / 2) * F * 1.42); }); }); m.w = m.w || .1; return true; };
+    m.say = (...l) => { const key = JSON.stringify(l); if(m.key === key) return false; m.key = key; m.lines = l; m.w = 0; m.n = l.length; m.redraw((g, w, h) => { g.textAlign = "center"; g.textBaseline = "middle"; m.full = m.least = 0; g.font = `700 ${F}px ${SERIF}`; const L = l.map(([t, , tail]) => t + (tail || "")); m.ink = inked(g, F, L); m.real = inked(g, F, L, [0, 0]); l.forEach(([t, c, tail], i) => { g.font = `700 ${F}px ${SERIF}`; const top = F * (m.cap || 8), all = tail || ""; let x = g.measureText(t + all).width; m.full = Math.max(m.full, Math.min(x, top) / F); m.least = Math.max(m.least, Math.min(x, top, g.measureText([...t][0] + "…" + all).width) / F); if(m.cut && x > F * m.cut){ let s = [...t]; while(s.length > 1 && x > F * m.cut){ s.pop(); x = g.measureText(s.join("") + "…" + all).width; } t = s.join("") + "…"; } t += all; if(x > top){ g.font = `700 ${F * top / x}px ${SERIF}`; x = top; } m.w = Math.max(m.w, x / 200); g.fillStyle = c; g.fillText(t, w / 2, h / 2 + (i - (l.length - 1) / 2) * F * 1.42); }); }); m.w = m.w || .1; return true; };
     /* 長名字：放不下 max 點就截短加「…」（字高 px）。full＝整行有幾個字高那麼長，不看現在截了沒，才不會越截越短；least＝截到只剩一個字的時候多長 */
     m.clip = cut => { if((m.cut || 0) === cut || !m.lines) return; m.cut = cut; m.key = ""; m.say(...m.lines); };
     m.trim = (px, max) => m.clip(m.full * px > max ? Math.max(2, Math.floor(max / px * 4) / 4) : 0);
-    m.set = (x, z, px) => { plot(m, m.matrix, x, z, px / F, lying(.94, px)); m.updateMatrixWorld(true); };
+    m.set = (x, z, px) => { plot(m, m.matrix, x, z, px / F, lying(LIE, px)); m.updateMatrixWorld(true); };
     m.box = () => { const x = m.w / 2, y = m.n * F * .71 / 200; return R.rect(m, [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]]); }; return m; };
   /* 平躺在 x,z 的一塊字要多大，畫布上一個點才等於畫面上 s 個點 */
-  const plot = (m, M, x, z, s, f = .94) => { const a = R.px(V(x - .5, 0, z)), b = R.px(V(x + .5, 0, z)), up = R.px(V(x, 0, z - 1))[0] - (a[0] + b[0]) / 2, w1 = R.px(V(x + 1, 0, z - 1))[0] - R.px(V(x, 0, z - 1))[0], k = s * (m.ppu || 200) / (b[0] - a[0]), ky = k * f * (b[0] - a[0]) / (R.px(V(x, 0, z + .5))[1] - R.px(V(x, 0, z - .5))[1]); M.makeBasis(V(k, 0, 0), V(-up / w1 * ky * .85, 0, -ky), V(0, Math.abs(k), 0)).setPosition(x, .012, z); };
+  const plot = (m, M, x, z, s, f = LIE) => { const a = R.px(V(x - .5, 0, z)), b = R.px(V(x + .5, 0, z)), up = R.px(V(x, 0, z - 1))[0] - (a[0] + b[0]) / 2, w1 = R.px(V(x + 1, 0, z - 1))[0] - R.px(V(x, 0, z - 1))[0], k = s * (m.ppu || 200) / (b[0] - a[0]), ky = k * f * (b[0] - a[0]) / (R.px(V(x, 0, z + .5))[1] - R.px(V(x, 0, z - .5))[1]); M.makeBasis(V(k, 0, 0), V(-up / w1 * ky * .85, 0, -ky), V(0, Math.abs(k), 0)).setPosition(x, .012, z); };
   const share = print(), rule = Object.assign(print(), {cap:12}), wait = print(), nam = [0, 1, 2, 3].map(() => Object.assign(print(), {cap:12})), mine = print(), done = print(); done.say(["好了", GOLD]);
   /* 開始：毛筆字寫在桌子正中間。還沒到齊是小的、還沒上漆，到齊了變大、填上金漆。兩個大小各算一次擺法，中間直接走。
      暗的那一個是換顏色，不是調不透明度：有後處理的機器是疊好了才壓亮度（stage11.js 的 fxTier：寬 820 以上），六成六的不透明壓完看起來還有八成多，跟到齊的分不出來；直拿手機沒有後處理，才是真的六成六 */
@@ -211,10 +211,16 @@ ${[1, 3, 2].map(r => `<button class="hit" data-k="ai${r}" hidden></button><div c
     const {port, low, W} = o, none = r => seated[r].kind === "open", all = everyone(), px = (x, y, z) => R.px(V(x, y, z)), top = (h, z) => px(0, h, z)[1], felt = fit3.felt();
     /* 四個人都到了，牌牆等一下會往中間推（IN）：推之前、推之後都不能碰到，不然名字要跟著跳一下 */
     const outs = r => all ? [B.outs[r], IN] : [B.outs[r]], face = r => (Math.min(...outs(r)) - DEEP) * U, lo = r => none(r) ? 10.84 * U : face(r) /* 散牌最遠推到哪（room_tiles.js 的 edge，再加一張牌的半個對角線） */;
-    const men = [1, 2, 3].filter(r => !none(r)), near = [0, ...men].flatMap(r => outs(r).map(q => fit3.wall(r, q))).concat(men.flatMap(r => port ? fit3.person(2, CHAIR.port[r].p[0]) : fit3.person(r)), fit3.rect(rule.box()), fit3.rect(nam[0].box()), fit3.rect(boss ? go.at[+all] : wait.box()), talk ? fit3.pad(port ? (W - o.pw) / 2 : o.px, o.py, o.pw, o.ph) : []);
-    const word = (r, at, y) => ({r, at, y, wide:nam[r].full, ink:nam[r].ink, n:nam[r].n, line:1.42, keep:none(r) ? 0 : Math.max(3, nam[r].least)}), put = (homes, size, solids) => { const s = fit3.settle(homes.map(L => [L]), size, solids, felt); homes[0].forEach((w, i) => { const q = s.spots[0][i], p = fit3.ground(q.x, q.y), m = nam[w.r]; m.clip(q.cut); m.set(p.x, p.z, s.px); }); };
-    const t0 = Math.max(top(0, -5.47), none(2) ? 0 : top(0, -5.36)) /* 有人坐著：從他擱在桌沿的手前面算，不然字得往旁邊躲，就不在他正前方了 */, t1 = none(2) ? top(.84 * U, -lo(2)) : top(HIGH, -(B.outs[2] + DEEP) * U), [up, down] = [0, 1].map(i => Math.max(...(port ? [1, 2, 3] : [2]).map(r => nam[r].ink[i]))), tall = (t1 - t0 - GAP * 2) / (up + down) /* 對面那條布，金線（或他的手）到牌牆（或散牌）的頂，放得下多大的字 */, mid = (t0 + t1) / 2 + (up - down) / 2 * Math.min(big, tall);
-    if(port) put([[3, 2, 1].map(r => { const c = CHAIR.port[r].p[0], z = fit3.ground(W / 2, mid).z, u = px(1, 0, z)[0] - px(0, 0, z)[0]; return word(r, [W / 2 + Math.sign(c) * Math.max(Math.abs(c) * .92 * u, W * .3), mid]); })], Math.min(big, tall), near);
+    const men = [1, 2, 3].filter(r => !none(r)), bricks = r => [fit3.wall(r, B.outs[r])].concat(all ? fit3.wall(r, IN, true) : []), folks = r => port ? fit3.person(2, CHAIR.port[r].p[0]) : fit3.person(r), near = [0, ...men].flatMap(bricks).concat(men.flatMap(folks), fit3.rect(rule.box()), fit3.rect(nam[0].box()), fit3.rect(boss ? go.at[+all] : wait.box()), talk ? fit3.pad(port ? (W - o.pw) / 2 : o.px, o.py, o.pw, o.ph) : []);
+    const word = (r, at, y) => ({r, at, y, wide:nam[r].full, ink:port ? nam[r].real : nam[r].ink, n:nam[r].n, line:1.42, keep:none(r) ? 0 : Math.max(3, nam[r].least)}), put = (homes, size, solids, gap) => { const s = fit3.settle(homes.map(L => [L]), size, solids, felt, gap); homes[0].forEach((w, i) => { const q = s.spots[0][i], p = fit3.ground(q.x, q.y), m = nam[w.r]; m.clip(q.cut); m.set(p.x, p.z, s.px); }); };
+    /* 對面那條布多高：上面（a）是金線和他擱在桌沿的手，下面（b）是牌牆的頂，還沒有人坐就是散牌。量的就是等一下不准碰的那幾塊，不另外寫一份數字。
+       直拿三個人排一列，每個人各量各的：右邊那面牆的頭比對面那面多伸出來一點，以前只算對面的，字高算得剛剛好就塞不下，被推到旁邊去，印在兩個人中間 */
+    const lie = port ? LIE : 1, lanes = (port ? [1, 2, 3] : [2]).map(r => { const [up, low] = nam[r][port ? "real" : "ink"], on = [2, r].filter(q => !none(q)); return {up, low, a:Math.max(felt.y0, ...none(r) ? [] : folks(r).map(s => s.y1)), b:Math.min(none(2) ? top(.84 * U, -lo(2)) : 1e9, ...on.flatMap(bricks).map(s => s.y0))}; });
+    /* 一排字的高低一樣：誰的頭、誰的尾巴最先碰到，兩兩都算 */
+    const least = f => Math.min(...lanes.flatMap(p => lanes.map(q => f(q.b - p.a, p.up + q.low)))), tall = least((h, ink) => (h - GAP * 2) / ink) / lie /* 放得下多大的字 */, size = Math.max(LEAST, Math.min(big, tall)), t0 = lanes[0].a, high = size * (port ? lying(lie, size) : 1), mid = (Math.max(...lanes.map(l => l.a + l.up * high)) + Math.min(...lanes.map(l => l.b - l.low * high))) / 2;
+    /* 直拿：名字在他那雙手的正下方（畫面上同一條直線），塞不下就縮小，不往旁邊挪：挪開一點就像是隔壁那位的。
+       那條布連最小的字都留不出 GAP（摺疊手機、開著聊天的矮手機）：名字還是在他面前，上下剩多少縫就平分 */
+    if(port) put([[3, 2, 1].map(r => ({...word(r, [px(CHAIR.port[r].p[0], 0, -5.8)[0], mid]), lie, stay:true}))], size, near, Math.min(GAP, least((h, ink) => (h - LEAST * ink) / 2)));
     else{
       /* 對面。空位沒有牌牆：字照樣靠著他那邊的金線寫 */
       const thin = tall < big, y2 = !thin ? mid : none(2) ? t0 + GAP + big * .5 : top(0, -face(2)) + GAP + big * .5; put([[word(2, [px(0, 0, fit3.ground(W / 2, y2).z)[0] /* 桌子的中線：旁邊開著聊天的時候桌子往左讓，不在畫面正中間 */, y2])]], big, near); near.push(fit3.rect(nam[2].box()));
